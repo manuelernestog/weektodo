@@ -16,7 +16,8 @@
 	import { Button } from '$lib/components/ui/button';
 	import WeekDatePicker from '$lib/components/week/WeekDatePicker.svelte';
 	import WeekPanel from '$lib/components/week/WeekPanel.svelte';
-	import { checkDueReminders } from '$lib/domain/notifications';
+	import { todayDateKey } from '$lib/domain/dates';
+	import { checkDueReminders, sendTaskReminder } from '$lib/domain/notifications';
 	import { t } from '$lib/i18n';
 	import { plannerStore } from '$lib/stores/planner.svelte';
 	import { uiStore } from '$lib/stores/ui.svelte';
@@ -27,8 +28,20 @@
 	const notifiedReminderKeys = new Set<string>();
 
 	onMount(() => {
-		void plannerStore.init().then(() => {
-			void checkDueReminders(plannerStore.weekTasks, notifiedReminderKeys);
+		void plannerStore.init().then(async () => {
+			if (uiStore.startupSummaryNotification) {
+				const todayPendingCount = plannerStore
+					.getRootTasksForDay(todayDateKey())
+					.filter((task) => !task.completed && !task.isSkipped).length;
+				if (todayPendingCount > 0) {
+					const body =
+						todayPendingCount === 1
+							? t('todaySummarySingle')
+							: t('todaySummaryPlural').replace('{count}', String(todayPendingCount));
+					await sendTaskReminder('WeekToDo', body);
+				}
+			}
+			await checkDueReminders(plannerStore.weekTasks, notifiedReminderKeys);
 		});
 		const timer = setInterval(() => {
 			void checkDueReminders(plannerStore.weekTasks, notifiedReminderKeys);

@@ -117,7 +117,13 @@ const DICTIONARY = {
 		notificationsSection: 'Notificaciones',
 		testNotification: 'Probar notificación',
 		notificationTestSent: 'Notificación de prueba enviada.',
-		notificationDenied: 'Permiso de notificación denegado.'
+		notificationDenied: 'Permiso de notificación denegado.',
+		launchAtStartup: 'Iniciar con el sistema',
+		launchAtStartupDesc: 'Arranca minimizado en la barra de menú para mantener activas tus alarmas.',
+		startupSummaryNotif: 'Resumen diario al iniciar',
+		startupSummaryNotifDesc: 'Envía una notificación con la cantidad de tareas planificadas para hoy.',
+		todaySummarySingle: 'Tienes 1 tarea planificada para hoy.',
+		todaySummaryPlural: 'Tienes {count} tareas planificadas para hoy.'
 	},
 	en: {
 		appName: 'WeekToDo',
@@ -232,7 +238,13 @@ const DICTIONARY = {
 		notificationsSection: 'Notifications',
 		testNotification: 'Test notification',
 		notificationTestSent: 'Test notification sent.',
-		notificationDenied: 'Notification permission denied.'
+		notificationDenied: 'Notification permission denied.',
+		launchAtStartup: 'Launch at startup',
+		launchAtStartupDesc: 'Starts minimized in the menu bar to keep your alarms active.',
+		startupSummaryNotif: 'Daily summary on startup',
+		startupSummaryNotifDesc: 'Sends a notification with how many tasks you have planned for today.',
+		todaySummarySingle: 'You have 1 task planned for today.',
+		todaySummaryPlural: 'You have {count} tasks planned for today.'
 	}
 } as const;
 

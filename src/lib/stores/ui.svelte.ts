@@ -12,7 +12,8 @@ const KEYS = {
 	weekStartsOn: 'weektodo_week_starts_on',
 	hideWeekends: 'weektodo_hide_weekends',
 	timeFormat: 'weektodo_time_format',
-	splitRatio: 'weektodo_split_ratio'
+	splitRatio: 'weektodo_split_ratio',
+	startupSummaryNotification: 'weektodo_startup_summary_notif'
 } as const;
 
 function readStorage(key: string): string | null {
@@ -59,6 +60,9 @@ class UiStore {
 	focusTaskId = $state<string | null>(null);
 	draggingTaskId = $state<string | null>(null);
 	autoRollover = $state<boolean>(loadBoolean(KEYS.autoRollover, false));
+	startupSummaryNotification = $state<boolean>(
+		loadBoolean(KEYS.startupSummaryNotification, true)
+	);
 	weekStartsOn = $state<0 | 1>(loadWeekStartsOn());
 	hideWeekends = $state<boolean>(loadBoolean(KEYS.hideWeekends, false));
 	timeFormat = $state<TimeFormat>(loadTimeFormat());
@@ -134,6 +138,11 @@ class UiStore {
 
 	toggleAutoRollover() {
 		this.setAutoRollover(!this.autoRollover);
+	}
+
+	setStartupSummaryNotification(enabled: boolean) {
+		this.startupSummaryNotification = enabled;
+		writeStorage(KEYS.startupSummaryNotification, String(enabled));
 	}
 
 	setWeekStartsOn(day: 0 | 1) {
