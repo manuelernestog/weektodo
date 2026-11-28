@@ -41,7 +41,7 @@ export async function sendTaskReminder(title: string, body?: string): Promise<bo
 	if (isTauriRuntime()) {
 		try {
 			const api = await import('@tauri-apps/plugin-notification');
-			api.sendNotification({ title, body });
+			api.sendNotification({ title, body, sound: 'default' });
 			return true;
 		} catch {
 			return false;
