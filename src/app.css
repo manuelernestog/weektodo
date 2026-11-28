@@ -1,0 +1,83 @@
+@import "tailwindcss";
+
+@custom-variant dark (&:where(.dark, .dark *));
+
+:root {
+	--background: oklch(0.99 0.002 240);
+	--foreground: oklch(0.18 0.01 250);
+	--card: oklch(1 0 0);
+	--card-foreground: oklch(0.18 0.01 250);
+	--popover: oklch(1 0 0);
+	--popover-foreground: oklch(0.18 0.01 250);
+	--primary: oklch(0.24 0.015 250);
+	--primary-foreground: oklch(0.985 0 0);
+	--secondary: oklch(0.955 0.005 240);
+	--secondary-foreground: oklch(0.24 0.015 250);
+	--muted: oklch(0.96 0.004 240);
+	--muted-foreground: oklch(0.52 0.012 250);
+	--accent: oklch(0.95 0.008 240);
+	--accent-foreground: oklch(0.2 0.015 250);
+	--destructive: oklch(0.58 0.22 27);
+	--destructive-foreground: oklch(0.985 0 0);
+	--border: oklch(0.91 0.005 240);
+	--input: oklch(0.91 0.005 240);
+	--ring: oklch(0.65 0.02 250);
+	--radius: 0.5rem;
+}
+
+.dark {
+	--background: oklch(0.15 0.008 250);
+	--foreground: oklch(0.95 0.005 240);
+	--card: oklch(0.18 0.008 250);
+	--card-foreground: oklch(0.95 0.005 240);
+	--popover: oklch(0.18 0.008 250);
+	--popover-foreground: oklch(0.95 0.005 240);
+	--primary: oklch(0.94 0.005 240);
+	--primary-foreground: oklch(0.16 0.01 250);
+	--secondary: oklch(0.23 0.01 250);
+	--secondary-foreground: oklch(0.95 0.005 240);
+	--muted: oklch(0.22 0.01 250);
+	--muted-foreground: oklch(0.68 0.01 240);
+	--accent: oklch(0.24 0.012 250);
+	--accent-foreground: oklch(0.95 0.005 240);
+	--destructive: oklch(0.65 0.2 25);
+	--destructive-foreground: oklch(0.985 0 0);
+	--border: oklch(0.27 0.01 250);
+	--input: oklch(0.27 0.01 250);
+	--ring: oklch(0.55 0.02 250);
+}
+
+@theme inline {
+	--color-background: var(--background);
+	--color-foreground: var(--foreground);
+	--color-card: var(--card);
+	--color-card-foreground: var(--card-foreground);
+	--color-popover: var(--popover);
+	--color-popover-foreground: var(--popover-foreground);
+	--color-primary: var(--primary);
+	--color-primary-foreground: var(--primary-foreground);
+	--color-secondary: var(--secondary);
+	--color-secondary-foreground: var(--secondary-foreground);
+	--color-muted: var(--muted);
+	--color-muted-foreground: var(--muted-foreground);
+	--color-accent: var(--accent);
+	--color-accent-foreground: var(--accent-foreground);
+	--color-destructive: var(--destructive);
+	--color-destructive-foreground: var(--destructive-foreground);
+	--color-border: var(--border);
+	--color-input: var(--input);
+	--color-ring: var(--ring);
+	--radius-sm: calc(var(--radius) - 2px);
+	--radius-md: var(--radius);
+	--radius-lg: calc(var(--radius) + 2px);
+}
+
+@layer base {
+	* {
+		@apply border-border;
+	}
+	body {
+		@apply bg-background text-foreground;
+		font-feature-settings: "rlig" 1, "calt" 1;
+	}
+}
