@@ -8,28 +8,99 @@
 	import ListTodo from 'lucide-svelte/icons/list-todo';
 	import Moon from 'lucide-svelte/icons/moon';
 	import RotateCcw from 'lucide-svelte/icons/rotate-ccw';
+	import Settings from 'lucide-svelte/icons/settings';
 	import Sun from 'lucide-svelte/icons/sun';
 	import { onMount } from 'svelte';
-	import { Button } from '$lib/components/ui/button';
 	import ListsPanel from '$lib/components/lists/ListsPanel.svelte';
+	import SettingsSheet from '$lib/components/settings/SettingsSheet.svelte';
 	import TaskDetailSheet from '$lib/components/tasks/TaskDetailSheet.svelte';
+	import { Button } from '$lib/components/ui/button';
 	import WeekPanel from '$lib/components/week/WeekPanel.svelte';
+	import { t } from '$lib/i18n';
 	import { plannerStore } from '$lib/stores/planner.svelte';
 	import { uiStore } from '$lib/stores/ui.svelte';
+	import { cn } from '$lib/utils';
+
+	let splitContainer = $state<HTMLElement | null>(null);
+	let isResizing = $state(false);
 
 	onMount(() => {
 		void plannerStore.init();
 	});
+
+	function isEditableElement(target: EventTarget | null): boolean {
+		if (!(target instanceof HTMLElement)) return false;
+		const tag = target.tagName;
+		return (
+			tag === 'INPUT' ||
+			tag === 'TEXTAREA' ||
+			tag === 'SELECT' ||
+			target.isContentEditable
+		);
+	}
+
+	function handleGlobalKeydown(event: KeyboardEvent) {
+		if (event.ctrlKey || event.metaKey) return;
+		if (uiStore.selectedTaskId !== null || uiStore.settingsOpen) return;
+		if (isEditableElement(event.target)) return;
+
+		if (event.altKey && event.key === 'ArrowLeft') {
+			event.preventDefault();
+			void plannerStore.prevWeek();
+			return;
+		}
+		if (event.altKey && event.key === 'ArrowRight') {
+			event.preventDefault();
+			void plannerStore.nextWeek();
+			return;
+		}
+		if (event.altKey) return;
+
+		if (event.key === '1') {
+			uiStore.setLayoutMode('week');
+		} else if (event.key === '2') {
+			uiStore.setLayoutMode('split');
+		} else if (event.key === '3') {
+			uiStore.setLayoutMode('lists');
+		} else if (event.key === 'v' || event.key === 'V') {
+			uiStore.setWeekViewMode(uiStore.weekViewMode === 'list' ? 'blocks' : 'list');
+		} else if (event.key === 't' || event.key === 'T') {
+			void plannerStore.goToToday();
+		}
+	}
+
+	function startSplitResize(event: PointerEvent) {
+		event.preventDefault();
+		isResizing = true;
+	}
+
+	function handlePointerMove(event: PointerEvent) {
+		if (!isResizing || !splitContainer) return;
+		const rect = splitContainer.getBoundingClientRect();
+		if (rect.height <= 0) return;
+		const ratio = (event.clientY - rect.top) / rect.height;
+		uiStore.setSplitRatio(ratio);
+	}
+
+	function stopSplitResize() {
+		isResizing = false;
+	}
 </script>
 
-<div class="flex h-dvh flex-col overflow-hidden bg-background">
+<svelte:window
+	onkeydown={handleGlobalKeydown}
+	onpointermove={handlePointerMove}
+	onpointerup={stopSplitResize}
+/>
+
+<div class={cn('flex h-dvh flex-col overflow-hidden bg-background', isResizing && 'select-none')}>
 	<header class="flex h-12 shrink-0 items-center justify-between gap-2 border-b px-3 sm:px-4">
 		<div class="flex items-center gap-1.5">
-			<span class="mr-2 text-sm font-semibold tracking-tight">WeekToDo</span>
+			<span class="mr-2 text-sm font-semibold tracking-tight">{t('appName')}</span>
 			<Button
 				variant="ghost"
 				size="icon"
-				aria-label="Semana anterior"
+				aria-label={t('prevWeek')}
 				onclick={() => void plannerStore.prevWeek()}
 			>
 				<ChevronLeft class="size-4" />
@@ -37,7 +108,7 @@
 			<Button
 				variant="ghost"
 				size="icon"
-				aria-label="Semana siguiente"
+				aria-label={t('nextWeek')}
 				onclick={() => void plannerStore.nextWeek()}
 			>
 				<ChevronRight class="size-4" />
@@ -48,7 +119,7 @@
 				class="hidden sm:inline-flex"
 				onclick={() => void plannerStore.goToToday()}
 			>
-				Hoy
+				{t('today')}
 			</Button>
 			<span class="ml-1 hidden text-xs font-medium text-muted-foreground md:inline">
 				{plannerStore.weekRangeLabel}
@@ -61,25 +132,14 @@
 					variant="outline"
 					size="sm"
 					class="h-7 px-2 text-xs"
-					title="Mover tareas pendientes de días anteriores a Hoy"
+					title={t('rolloverTitle')}
 					onclick={() => void plannerStore.rolloverOverdue()}
 				>
 					<RotateCcw class="size-3" />
 					<span>{plannerStore.overdueCount}</span>
-					<span class="hidden md:inline">a Hoy</span>
+					<span class="hidden md:inline">{t('toToday')}</span>
 				</Button>
 			{/if}
-
-			<Button
-				variant={uiStore.autoRollover ? 'secondary' : 'ghost'}
-				size="sm"
-				class="hidden h-7 px-2 text-xs lg:inline-flex"
-				title="Mover automáticamente tareas atrasadas a Hoy al iniciar"
-				onclick={() => uiStore.toggleAutoRollover()}
-			>
-				<RotateCcw class="size-3" />
-				Auto-rollover
-			</Button>
 
 			<div class="inline-flex rounded-md border bg-muted/40 p-0.5">
 				<Button
@@ -89,7 +149,7 @@
 					onclick={() => uiStore.setWeekViewMode('list')}
 				>
 					<ListTodo class="size-3.5" />
-					<span class="hidden sm:inline">Lista</span>
+					<span class="hidden sm:inline">{t('viewList')}</span>
 				</Button>
 				<Button
 					variant={uiStore.weekViewMode === 'blocks' ? 'secondary' : 'ghost'}
@@ -98,7 +158,7 @@
 					onclick={() => uiStore.setWeekViewMode('blocks')}
 				>
 					<Columns3 class="size-3.5" />
-					<span class="hidden sm:inline">Bloques</span>
+					<span class="hidden sm:inline">{t('viewBlocks')}</span>
 				</Button>
 			</div>
 
@@ -110,7 +170,7 @@
 					onclick={() => uiStore.setLayoutMode('week')}
 				>
 					<CalendarDays class="size-3.5" />
-					Semana
+					{t('layoutWeek')}
 				</Button>
 				<Button
 					variant={uiStore.layoutMode === 'split' ? 'secondary' : 'ghost'}
@@ -119,7 +179,7 @@
 					onclick={() => uiStore.setLayoutMode('split')}
 				>
 					<LayoutPanelTop class="size-3.5" />
-					Dividida
+					{t('layoutSplit')}
 				</Button>
 				<Button
 					variant={uiStore.layoutMode === 'lists' ? 'secondary' : 'ghost'}
@@ -127,14 +187,14 @@
 					class="h-7 px-2 text-xs"
 					onclick={() => uiStore.setLayoutMode('lists')}
 				>
-					Listas
+					{t('layoutLists')}
 				</Button>
 			</div>
 
 			<Button
 				variant="ghost"
 				size="icon"
-				aria-label="Cambiar tema"
+				aria-label={t('toggleTheme')}
 				onclick={() => uiStore.toggleDarkMode()}
 			>
 				{#if uiStore.darkMode}
@@ -142,6 +202,16 @@
 				{:else}
 					<Moon class="size-4" />
 				{/if}
+			</Button>
+
+			<Button
+				variant="ghost"
+				size="icon"
+				aria-label={t('settings')}
+				title={t('settings')}
+				onclick={() => uiStore.openSettings()}
+			>
+				<Settings class="size-4" />
 			</Button>
 		</div>
 	</header>
@@ -154,13 +224,13 @@
 				class="underline cursor-pointer"
 				onclick={() => (plannerStore.error = null)}
 			>
-				Cerrar
+				{t('close')}
 			</button>
 		</div>
 	{/if}
 
 	<!-- Desktop: 3 modos de layout -->
-	<main class="hidden min-h-0 flex-1 flex-col sm:flex">
+	<main bind:this={splitContainer} class="hidden min-h-0 flex-1 flex-col sm:flex">
 		{#if uiStore.layoutMode === 'week'}
 			<div class="min-h-0 flex-1">
 				<WeekPanel mode={uiStore.weekViewMode} />
@@ -170,8 +240,20 @@
 				<ListsPanel />
 			</div>
 		{:else}
-			<div class="min-h-0 flex-[1.2] border-b">
+			<div class="min-h-0" style="flex: 0 0 {uiStore.splitRatio * 100}%">
 				<WeekPanel mode={uiStore.weekViewMode} />
+			</div>
+			<div
+				role="separator"
+				aria-orientation="horizontal"
+				aria-label="Redimensionar paneles"
+				onpointerdown={startSplitResize}
+				class={cn(
+					'group flex h-1.5 shrink-0 cursor-row-resize items-center justify-center border-y bg-muted/40 transition-colors hover:bg-primary/20',
+					isResizing && 'bg-primary/25'
+				)}
+			>
+				<span class="h-0.5 w-8 rounded-full bg-border transition-colors group-hover:bg-primary/50"></span>
 			</div>
 			<div class="min-h-0 flex-1">
 				<ListsPanel />
@@ -200,7 +282,7 @@
 			onclick={() => uiStore.setMobileTab('week')}
 		>
 			<CalendarDays class="size-4" />
-			Semana
+			{t('layoutWeek')}
 		</Button>
 		<Button
 			variant={uiStore.mobileTab === 'lists' ? 'secondary' : 'ghost'}
@@ -209,9 +291,10 @@
 			onclick={() => uiStore.setMobileTab('lists')}
 		>
 			<ListChecks class="size-4" />
-			Listas
+			{t('layoutLists')}
 		</Button>
 	</nav>
 
 	<TaskDetailSheet />
+	<SettingsSheet />
 </div>

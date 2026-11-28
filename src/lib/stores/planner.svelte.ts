@@ -1,7 +1,19 @@
 import { commands } from '$lib/commands';
 import type { UpdateTaskInput } from '$lib/db';
-import { addDays, formatWeekRange, getWeekDays, todayDateKey } from '$lib/domain/dates';
+import {
+	parseBackupJson,
+	type BackupPayload,
+	type ImportBackupResult
+} from '$lib/domain/backup';
+import {
+	addDays,
+	formatWeekRange,
+	getWeekDays,
+	getWeekQueryBounds,
+	todayDateKey
+} from '$lib/domain/dates';
 import type { Space, Task, TaskList } from '$lib/domain/types';
+import { i18n } from '$lib/i18n';
 import { uiStore } from './ui.svelte';
 
 class PlannerStore {
@@ -16,8 +28,10 @@ class PlannerStore {
 	loading = $state<boolean>(false);
 	error = $state<string | null>(null);
 
-	weekDays = $derived(getWeekDays(this.anchorDate, 1));
-	weekRangeLabel = $derived(formatWeekRange(this.weekDays));
+	weekDays = $derived(
+		getWeekDays(this.anchorDate, uiStore.weekStartsOn, i18n.locale, uiStore.hideWeekends)
+	);
+	weekRangeLabel = $derived(formatWeekRange(this.weekDays, i18n.locale));
 
 	private async runAction<T>(fn: () => Promise<T>): Promise<T> {
 		this.error = null;
@@ -59,12 +73,8 @@ class PlannerStore {
 	}
 
 	async refreshWeek(): Promise<void> {
-		const days = this.weekDays;
-		if (days.length === 0) {
-			this.weekTasks = [];
-			return;
-		}
-		this.weekTasks = await commands.listWeekTasks(days[0].dateKey, days[days.length - 1].dateKey);
+		const { startDate, endDate } = getWeekQueryBounds(this.anchorDate, uiStore.weekStartsOn);
+		this.weekTasks = await commands.listWeekTasks(startDate, endDate);
 	}
 
 	async refreshLists(spaceId: string | null = uiStore.activeSpaceId): Promise<void> {
@@ -242,6 +252,19 @@ class PlannerStore {
 			const moved = await commands.rolloverOverdueTasks(todayDateKey());
 			await this.refreshAllTaskViews();
 			return moved;
+		});
+	}
+
+	async exportBackup(): Promise<BackupPayload> {
+		return this.runAction(() => commands.exportBackup());
+	}
+
+	async importBackup(rawText: string): Promise<ImportBackupResult> {
+		return this.runAction(async () => {
+			const payload = parseBackupJson(rawText);
+			const result = await commands.importBackup(payload);
+			await Promise.all([this.refreshSpaces(), this.refreshAllTaskViews()]);
+			return result;
 		});
 	}
 

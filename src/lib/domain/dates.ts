@@ -1,26 +1,25 @@
+import type { Locale } from '$lib/i18n';
+
+export type TimeFormat = '24h' | '12h';
+
 export interface WeekDayInfo {
 	dateKey: string;
+	dayOfWeek: number;
 	weekdayLabel: string;
 	dayNumber: number;
 	monthShort: string;
 	isToday: boolean;
 }
 
-const WEEKDAY_SHORT_ES = ['Dom', 'Lun', 'Mar', 'Mié', 'Jue', 'Vie', 'Sáb'];
-const MONTH_SHORT_ES = [
-	'ene',
-	'feb',
-	'mar',
-	'abr',
-	'may',
-	'jun',
-	'jul',
-	'ago',
-	'sep',
-	'oct',
-	'nov',
-	'dic'
-];
+const WEEKDAY_SHORT: Record<Locale, string[]> = {
+	es: ['Dom', 'Lun', 'Mar', 'Mié', 'Jue', 'Vie', 'Sáb'],
+	en: ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat']
+};
+
+const MONTH_SHORT: Record<Locale, string[]> = {
+	es: ['ene', 'feb', 'mar', 'abr', 'may', 'jun', 'jul', 'ago', 'sep', 'oct', 'nov', 'dic'],
+	en: ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec']
+};
 
 export function toDateKey(date: Date): string {
 	const y = date.getFullYear();
@@ -58,7 +57,12 @@ export function getWeekStartKey(anchorDateKey: string, weekStartsOn: 0 | 1 = 1):
 	return toDateKey(d);
 }
 
-export function getWeekDays(anchorDateKey: string, weekStartsOn: 0 | 1 = 1): WeekDayInfo[] {
+export function getWeekDays(
+	anchorDateKey: string,
+	weekStartsOn: 0 | 1 = 1,
+	locale: Locale = 'es',
+	hideWeekends = false
+): WeekDayInfo[] {
 	const startKey = getWeekStartKey(anchorDateKey, weekStartsOn);
 	const todayKey = todayDateKey();
 	const days: WeekDayInfo[] = [];
@@ -66,11 +70,16 @@ export function getWeekDays(anchorDateKey: string, weekStartsOn: 0 | 1 = 1): Wee
 	for (let i = 0; i < 7; i++) {
 		const dateKey = addDays(startKey, i);
 		const d = parseDateKey(dateKey);
+		const dow = d.getDay();
+		if (hideWeekends && (dow === 0 || dow === 6)) {
+			continue;
+		}
 		days.push({
 			dateKey,
-			weekdayLabel: WEEKDAY_SHORT_ES[d.getDay()],
+			dayOfWeek: dow,
+			weekdayLabel: WEEKDAY_SHORT[locale][dow],
 			dayNumber: d.getDate(),
-			monthShort: MONTH_SHORT_ES[d.getMonth()],
+			monthShort: MONTH_SHORT[locale][d.getMonth()],
 			isToday: dateKey === todayKey
 		});
 	}
@@ -78,32 +87,63 @@ export function getWeekDays(anchorDateKey: string, weekStartsOn: 0 | 1 = 1): Wee
 	return days;
 }
 
-export function formatWeekRange(days: WeekDayInfo[]): string {
+export function getWeekQueryBounds(anchorDateKey: string, weekStartsOn: 0 | 1 = 1): {
+	startDate: string;
+	endDate: string;
+} {
+	const startDate = getWeekStartKey(anchorDateKey, weekStartsOn);
+	return { startDate, endDate: addDays(startDate, 6) };
+}
+
+export function formatWeekRange(days: WeekDayInfo[], locale: Locale = 'es'): string {
 	if (days.length === 0) return '';
 	const first = parseDateKey(days[0].dateKey);
 	const last = parseDateKey(days[days.length - 1].dateKey);
+	const months = MONTH_SHORT[locale];
 	const sameMonth = first.getMonth() === last.getMonth() && first.getFullYear() === last.getFullYear();
 	const sameYear = first.getFullYear() === last.getFullYear();
 
 	if (sameMonth) {
-		return `${first.getDate()}–${last.getDate()} ${MONTH_SHORT_ES[last.getMonth()]}, ${last.getFullYear()}`;
+		return `${first.getDate()}–${last.getDate()} ${months[last.getMonth()]}, ${last.getFullYear()}`;
 	}
 	if (sameYear) {
-		return `${first.getDate()} ${MONTH_SHORT_ES[first.getMonth()]} – ${last.getDate()} ${MONTH_SHORT_ES[last.getMonth()]}, ${last.getFullYear()}`;
+		return `${first.getDate()} ${months[first.getMonth()]} – ${last.getDate()} ${months[last.getMonth()]}, ${last.getFullYear()}`;
 	}
-	return `${first.getDate()} ${MONTH_SHORT_ES[first.getMonth()]} ${first.getFullYear()} – ${last.getDate()} ${MONTH_SHORT_ES[last.getMonth()]} ${last.getFullYear()}`;
+	return `${first.getDate()} ${months[first.getMonth()]} ${first.getFullYear()} – ${last.getDate()} ${months[last.getMonth()]} ${last.getFullYear()}`;
 }
 
-export function formatMinutes(minutes: number): string {
+export function formatMinutes(minutes: number, timeFormat: TimeFormat = '24h'): string {
 	const norm = ((minutes % 1440) + 1440) % 1440;
-	const hh = String(Math.floor(norm / 60)).padStart(2, '0');
+	const hours24 = Math.floor(norm / 60);
 	const mm = String(norm % 60).padStart(2, '0');
-	return `${hh}:${mm}`;
+	if (timeFormat === '24h') {
+		return `${String(hours24).padStart(2, '0')}:${mm}`;
+	}
+	const suffix = hours24 >= 12 ? 'p' : 'a';
+	const h12 = hours24 % 12 === 0 ? 12 : hours24 % 12;
+	return `${h12}:${mm}${suffix}`;
 }
 
-export function formatTimeRange(startMinute: number, durationMinutes?: number | null): string {
-	const start = formatMinutes(startMinute);
+export function formatMinutes24Input(minutes: number): string {
+	return formatMinutes(minutes, '24h');
+}
+
+export function formatHourLabel(hour24: number, timeFormat: TimeFormat = '24h'): string {
+	if (timeFormat === '24h') {
+		return `${String(hour24).padStart(2, '0')}:00`;
+	}
+	const suffix = hour24 >= 12 ? 'PM' : 'AM';
+	const h12 = hour24 % 12 === 0 ? 12 : hour24 % 12;
+	return `${h12} ${suffix}`;
+}
+
+export function formatTimeRange(
+	startMinute: number,
+	durationMinutes?: number | null,
+	timeFormat: TimeFormat = '24h'
+): string {
+	const start = formatMinutes(startMinute, timeFormat);
 	if (!durationMinutes || durationMinutes <= 0) return start;
-	const end = formatMinutes(startMinute + durationMinutes);
+	const end = formatMinutes(startMinute + durationMinutes, timeFormat);
 	return `${start}–${end}`;
 }

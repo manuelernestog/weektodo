@@ -1,8 +1,9 @@
 <script lang="ts">
 	import Plus from 'lucide-svelte/icons/plus';
 	import TaskItem from '$lib/components/tasks/TaskItem.svelte';
-	import { formatTimeRange } from '$lib/domain/dates';
+	import { formatHourLabel, formatTimeRange } from '$lib/domain/dates';
 	import type { WeekViewMode } from '$lib/domain/types';
+	import { t } from '$lib/i18n';
 	import { plannerStore } from '$lib/stores/planner.svelte';
 	import { uiStore } from '$lib/stores/ui.svelte';
 	import { cn } from '$lib/utils';
@@ -21,6 +22,7 @@
 	const START_HOUR = 6;
 	const END_HOUR = 22;
 	const HOUR_HEIGHT_PX = 48;
+	const dayCount = $derived(Math.max(1, plannerStore.weekDays.length));
 	const hours = Array.from({ length: END_HOUR - START_HOUR + 1 }, (_, i) => START_HOUR + i);
 
 	function extractDraggedTaskId(event: DragEvent): string | null {
@@ -83,7 +85,10 @@
 <section class="flex h-full min-h-0 flex-col bg-background">
 	{#if mode === 'list'}
 		<div
-			class="grid flex-1 min-h-0 grid-cols-1 divide-y overflow-auto md:grid-cols-7 md:divide-x md:divide-y-0"
+			class={cn(
+				'grid flex-1 min-h-0 grid-cols-1 divide-y overflow-auto md:divide-x md:divide-y-0',
+				dayCount === 5 ? 'md:grid-cols-5' : 'md:grid-cols-7'
+			)}
 		>
 			{#each plannerStore.weekDays as day (day.dateKey)}
 				{@const rootTasks = plannerStore.getRootTasksForDay(day.dateKey)}
@@ -132,7 +137,7 @@
 							</span>
 						</div>
 						{#if day.isToday}
-							<span class="size-1.5 rounded-full bg-primary" title="Hoy"></span>
+							<span class="size-1.5 rounded-full bg-primary" title={t('today')}></span>
 						{/if}
 					</header>
 
@@ -151,7 +156,7 @@
 							<input
 								type="text"
 								bind:value={draftByDay[day.dateKey]}
-								placeholder="Añadir tarea..."
+								placeholder={t('addTaskPlaceholder')}
 								class="w-full bg-transparent text-xs outline-none placeholder:text-muted-foreground/70"
 							/>
 						</div>
@@ -162,16 +167,17 @@
 	{:else}
 		<div class="flex flex-1 min-h-0 flex-col overflow-auto">
 			<div
-				class="grid min-w-[780px] grid-cols-[56px_repeat(7,minmax(0,1fr))] border-b bg-muted/30"
+				style="grid-template-columns: 56px repeat({dayCount}, minmax(0, 1fr));"
+				class="grid min-w-[680px] border-b bg-muted/30"
 			>
-				<div class="px-2 py-1.5 text-[11px] text-muted-foreground">Sin hora</div>
+				<div class="px-2 py-1.5 text-[11px] text-muted-foreground">{t('untimed')}</div>
 				{#each plannerStore.weekDays as day (day.dateKey)}
 					{@const untimed = plannerStore
 						.getRootTasksForDay(day.dateKey)
 						.filter((t) => t.startMinute === null)}
 					<div
 						role="region"
-						aria-label={`Sin hora ${day.weekdayLabel} ${day.dayNumber}`}
+						aria-label={`${t('untimed')} ${day.weekdayLabel} ${day.dayNumber}`}
 						ondragenter={(e) => {
 							if (!uiStore.draggingTaskId) return;
 							e.preventDefault();
@@ -220,11 +226,14 @@
 				{/each}
 			</div>
 
-			<div class="grid min-w-[780px] flex-1 grid-cols-[56px_repeat(7,minmax(0,1fr))]">
+			<div
+				style="grid-template-columns: 56px repeat({dayCount}, minmax(0, 1fr));"
+				class="grid min-w-[680px] flex-1"
+			>
 				<div class="divide-y border-r bg-muted/10">
 					{#each hours as hour (hour)}
 						<div class="h-12 px-2 py-1 text-right font-mono text-[11px] text-muted-foreground">
-							{String(hour).padStart(2, '0')}:00
+							{formatHourLabel(hour, uiStore.timeFormat)}
 						</div>
 					{/each}
 				</div>
@@ -280,7 +289,7 @@
 										{block.title}
 									</div>
 									<div class="mt-0.5 font-mono text-[10px] text-muted-foreground">
-										{formatTimeRange(block.startMinute, block.durationMinutes)}
+										{formatTimeRange(block.startMinute, block.durationMinutes, uiStore.timeFormat)}
 									</div>
 								</button>
 							{/if}

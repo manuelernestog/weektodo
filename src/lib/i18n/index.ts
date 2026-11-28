@@ -1,3 +1,7 @@
-export type Locale = 'es' | 'en';
-
-export const DEFAULT_LOCALE: Locale = 'es';
+export {
+	DEFAULT_LOCALE,
+	i18n,
+	t,
+	type Locale,
+	type TranslationKey
+} from './store.svelte';

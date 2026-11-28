@@ -8,6 +8,7 @@
 	import { Checkbox } from '$lib/components/ui/checkbox';
 	import { formatTimeRange } from '$lib/domain/dates';
 	import type { Task } from '$lib/domain/types';
+	import { t } from '$lib/i18n';
 	import { plannerStore } from '$lib/stores/planner.svelte';
 	import { uiStore } from '$lib/stores/ui.svelte';
 	import { cn, focusOnMount } from '$lib/utils';
@@ -31,7 +32,9 @@
 	const isRoot = $derived(task.parentId === null);
 	const completedSubtasks = $derived(subtasks.filter((s) => s.completed).length);
 	const timeBadge = $derived(
-		task.startMinute !== null ? formatTimeRange(task.startMinute, task.durationMinutes) : null
+		task.startMinute !== null
+			? formatTimeRange(task.startMinute, task.durationMinutes, uiStore.timeFormat)
+			: null
 	);
 	const durationBadge = $derived(
 		task.startMinute === null && task.durationMinutes ? `${task.durationMinutes}m` : null
@@ -194,7 +197,7 @@
 						<span class="rounded bg-secondary px-1.5 py-0.2">{linkedLabel}</span>
 					{/if}
 					{#if task.notes}
-						<span title="Tiene notas" class="inline-flex items-center">
+						<span title={t('hasNotes')} class="inline-flex items-center">
 							<FileText class="size-3" />
 						</span>
 					{/if}
@@ -222,8 +225,8 @@
 			{#if isRoot}
 				<button
 					type="button"
-					title="Añadir subtarea"
-					aria-label="Añadir subtarea"
+					title={t('addSubtask')}
+					aria-label={t('addSubtask')}
 					onclick={() => {
 						showSubtasks = true;
 						addingSubtask = !addingSubtask;
@@ -235,8 +238,8 @@
 			{/if}
 			<button
 				type="button"
-				title="Renombrar"
-				aria-label="Renombrar tarea"
+				title={t('rename')}
+				aria-label={t('rename')}
 				onclick={startEditing}
 				class="rounded p-1 text-muted-foreground hover:bg-secondary hover:text-foreground cursor-pointer"
 			>
@@ -244,8 +247,8 @@
 			</button>
 			<button
 				type="button"
-				title="Eliminar"
-				aria-label="Eliminar tarea"
+				title={t('delete')}
+				aria-label={t('delete')}
 				onclick={() => void plannerStore.deleteTask(task.id)}
 				class="rounded p-1 text-muted-foreground hover:bg-destructive/15 hover:text-destructive cursor-pointer"
 			>
@@ -265,7 +268,7 @@
 					<input
 						type="text"
 						bind:value={newSubtaskTitle}
-						placeholder="Nueva subtarea..."
+						placeholder={t('newSubtaskPlaceholder')}
 						onkeydown={(e) => {
 							if (e.key === 'Escape') {
 								addingSubtask = false;

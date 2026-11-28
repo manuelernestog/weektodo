@@ -9,6 +9,7 @@ import {
 	type UpdateSpaceInput,
 	type UpdateTaskInput
 } from '$lib/db';
+import type { BackupPayload, ImportBackupResult } from '$lib/domain/backup';
 import type { Space, Task, TaskList } from '$lib/domain/types';
 
 export interface CommandContext {
@@ -39,6 +40,8 @@ export interface AppCommands {
 	deleteTask(taskId: string): Promise<void>;
 	countOverdueTasks(todayDate: string): Promise<number>;
 	rolloverOverdueTasks(todayDate: string): Promise<number>;
+	exportBackup(): Promise<BackupPayload>;
+	importBackup(payload: BackupPayload): Promise<ImportBackupResult>;
 }
 
 /**
@@ -74,7 +77,9 @@ export function createCommandBus(ctx: CommandContext): AppCommands {
 		deleteTask: async (taskId) => (await ctx.getRepo()).deleteTask(taskId),
 		countOverdueTasks: async (todayDate) => (await ctx.getRepo()).countOverdueTasks(todayDate),
 		rolloverOverdueTasks: async (todayDate) =>
-			(await ctx.getRepo()).rolloverOverdueTasks(todayDate)
+			(await ctx.getRepo()).rolloverOverdueTasks(todayDate),
+		exportBackup: async () => (await ctx.getRepo()).exportBackupData(),
+		importBackup: async (payload) => (await ctx.getRepo()).importBackupData(payload)
 	};
 }
 

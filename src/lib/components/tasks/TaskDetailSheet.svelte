@@ -7,7 +7,12 @@
 	import { Button } from '$lib/components/ui/button';
 	import { Checkbox } from '$lib/components/ui/checkbox';
 	import { TASK_COLORS } from '$lib/domain/colors';
-	import { formatMinutes, formatTimeRange, todayDateKey } from '$lib/domain/dates';
+	import {
+		formatMinutes24Input,
+		formatTimeRange,
+		todayDateKey
+	} from '$lib/domain/dates';
+	import { t } from '$lib/i18n';
 	import { plannerStore } from '$lib/stores/planner.svelte';
 	import { uiStore } from '$lib/stores/ui.svelte';
 	import { cn } from '$lib/utils';
@@ -33,7 +38,7 @@
 		draftTitle = task.title;
 		draftNotes = task.notes ?? '';
 		draftDate = task.scheduledDate ?? '';
-		draftStartTime = task.startMinute !== null ? formatMinutes(task.startMinute) : '';
+		draftStartTime = task.startMinute !== null ? formatMinutes24Input(task.startMinute) : '';
 	});
 
 	function handleWindowKeydown(event: KeyboardEvent) {
@@ -110,13 +115,13 @@
 	<div class="fixed inset-0 z-50 flex justify-end">
 		<button
 			type="button"
-			aria-label="Cerrar editor de tarea"
+			aria-label={t('closeTaskEditor')}
 			onclick={() => uiStore.closeTaskDetail()}
 			class="fixed inset-0 bg-black/30 backdrop-blur-[1px]"
 		></button>
 
 		<aside
-			aria-label="Detalle de tarea"
+			aria-label={t('taskLabel')}
 			class="fixed inset-x-0 bottom-0 z-10 flex max-h-[85dvh] flex-col rounded-t-2xl border-t bg-background shadow-xl sm:inset-y-0 sm:right-0 sm:left-auto sm:max-h-none sm:w-96 sm:rounded-none sm:border-t-0 sm:border-l"
 		>
 			<header class="flex items-center justify-between border-b px-4 py-3">
@@ -126,13 +131,13 @@
 						onCheckedChange={(val) => void plannerStore.toggleTask(task.id, Boolean(val))}
 					/>
 					<span class="text-xs font-medium text-muted-foreground">
-						{isRoot ? 'Tarea' : 'Subtarea'}
+						{isRoot ? t('taskLabel') : t('subtaskLabel')}
 					</span>
 				</div>
 				<Button
 					variant="ghost"
 					size="icon"
-					aria-label="Cerrar"
+					aria-label={t('close')}
 					onclick={() => uiStore.closeTaskDetail()}
 				>
 					<X class="size-4" />
@@ -160,25 +165,25 @@
 
 				<div>
 					<label for="task-notes" class="mb-1.5 block text-xs font-medium text-muted-foreground">
-						Notas
+						{t('notes')}
 					</label>
 					<textarea
 						id="task-notes"
 						rows="3"
 						bind:value={draftNotes}
 						onblur={() => void saveNotes()}
-						placeholder="Añadir detalles o enlaces..."
+						placeholder={t('notesPlaceholder')}
 						class="w-full resize-none rounded-md border border-input bg-background px-3 py-2 text-sm placeholder:text-muted-foreground focus:outline-none focus:ring-2 focus:ring-ring"
 					></textarea>
 				</div>
 
 				<div>
-					<span class="mb-1.5 block text-xs font-medium text-muted-foreground">Color</span>
+					<span class="mb-1.5 block text-xs font-medium text-muted-foreground">{t('color')}</span>
 					<div class="flex flex-wrap items-center gap-2">
 						<button
 							type="button"
-							title="Sin color"
-							aria-label="Sin color"
+							title={t('noColor')}
+							aria-label={t('noColor')}
 							onclick={() => void plannerStore.updateTask(task.id, { color: null })}
 							class={cn(
 								'flex size-6 items-center justify-center rounded-full border text-[10px] text-muted-foreground cursor-pointer',
@@ -209,11 +214,11 @@
 						<div class="flex items-center justify-between">
 							<span class="flex items-center gap-1.5 text-xs font-medium text-muted-foreground">
 								<Clock class="size-3.5" />
-								{task.scheduledDate ? 'Horario y duración' : 'Duración estimada'}
+								{task.scheduledDate ? t('scheduleAndDuration') : t('estimatedDuration')}
 							</span>
 							{#if task.startMinute !== null}
 								<span class="font-mono text-xs text-muted-foreground">
-									{formatTimeRange(task.startMinute, task.durationMinutes)}
+									{formatTimeRange(task.startMinute, task.durationMinutes, uiStore.timeFormat)}
 								</span>
 							{/if}
 						</div>
@@ -233,7 +238,7 @@
 										class="h-8 text-xs"
 										onclick={() => void setStartTime('')}
 									>
-										Quitar hora
+										{t('removeTime')}
 									</Button>
 								{/if}
 							</div>
@@ -257,7 +262,7 @@
 									class="h-7 px-2 text-xs"
 									onclick={() => void setDuration(null)}
 								>
-									Ninguna
+									{t('none')}
 								</Button>
 							{/if}
 						</div>
@@ -267,7 +272,7 @@
 				<div class="space-y-2">
 					<span class="flex items-center gap-1.5 text-xs font-medium text-muted-foreground">
 						<Calendar class="size-3.5" />
-						Mover a día o lista
+						{t('moveToDayOrList')}
 					</span>
 					<div class="flex flex-wrap items-center gap-2">
 						<Button
@@ -276,7 +281,7 @@
 							class="h-8 text-xs"
 							onclick={() => void handleMoveToDate(todayDateKey())}
 						>
-							Hoy
+							{t('today')}
 						</Button>
 						<input
 							type="date"
@@ -306,7 +311,7 @@
 				{#if isRoot}
 					<div class="space-y-2">
 						<span class="block text-xs font-medium text-muted-foreground">
-							Subtareas ({subtasks.filter((s) => s.completed).length}/{subtasks.length})
+							{t('subtasks')} ({subtasks.filter((s) => s.completed).length}/{subtasks.length})
 						</span>
 						<div class="space-y-1">
 							{#each subtasks as sub (sub.id)}
@@ -322,7 +327,7 @@
 									</span>
 									<button
 										type="button"
-										aria-label="Eliminar subtarea"
+										aria-label={t('deleteSubtask')}
 										onclick={() => void plannerStore.deleteTask(sub.id)}
 										class="text-muted-foreground hover:text-destructive cursor-pointer"
 									>
@@ -335,10 +340,10 @@
 							<input
 								type="text"
 								bind:value={newSubtaskTitle}
-								placeholder="Añadir subtarea..."
+								placeholder={t('newSubtaskPlaceholder')}
 								class="h-8 flex-1 rounded-md border border-input bg-background px-2.5 text-xs placeholder:text-muted-foreground focus:outline-none focus:ring-2 focus:ring-ring"
 							/>
-							<Button type="submit" variant="secondary" size="icon" class="size-8" aria-label="Añadir subtarea">
+							<Button type="submit" variant="secondary" size="icon" class="size-8" aria-label={t('addSubtask')}>
 								<Plus class="size-3.5" />
 							</Button>
 						</form>
@@ -354,10 +359,10 @@
 					onclick={() => void plannerStore.deleteTask(task.id)}
 				>
 					<Trash2 class="size-3.5" />
-					Eliminar
+					{t('delete')}
 				</Button>
 				<Button variant="secondary" size="sm" onclick={() => uiStore.closeTaskDetail()}>
-					Listo
+					{t('done')}
 				</Button>
 			</footer>
 		</aside>

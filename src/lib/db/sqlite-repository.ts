@@ -1,4 +1,5 @@
 import type Database from '@tauri-apps/plugin-sql';
+import type { BackupPayload, ImportBackupResult } from '$lib/domain/backup';
 import { nowUtcMs, uuidv7 } from '$lib/domain/id';
 import type {
 	RecurrenceRule,
@@ -881,5 +882,178 @@ export class SqliteRepository implements DbRepository {
 			'SELECT * FROM recurrence_rules WHERE deleted_at IS NULL ORDER BY start_date ASC, id ASC'
 		);
 		return rows.map(mapRecurrenceRule);
+	}
+
+	async exportBackupData(): Promise<BackupPayload> {
+		const db = this.requireDb();
+		const [spaceRows, listRows, taskRows, ruleRows] = await Promise.all([
+			db.select<SpaceRow[]>('SELECT * FROM spaces WHERE deleted_at IS NULL ORDER BY sort_order ASC'),
+			db.select<ListRow[]>('SELECT * FROM lists WHERE deleted_at IS NULL ORDER BY sort_order ASC'),
+			db.select<TaskRow[]>('SELECT * FROM tasks WHERE deleted_at IS NULL ORDER BY sort_order ASC'),
+			db.select<RecurrenceRuleRow[]>(
+				'SELECT * FROM recurrence_rules WHERE deleted_at IS NULL ORDER BY start_date ASC'
+			)
+		]);
+		return {
+			version: 3,
+			exportedAt: nowUtcMs(),
+			spaces: spaceRows.map(mapSpace),
+			lists: listRows.map(mapList),
+			tasks: taskRows.map(mapTask),
+			recurrenceRules: ruleRows.map(mapRecurrenceRule)
+		};
+	}
+
+	async importBackupData(payload: BackupPayload): Promise<ImportBackupResult> {
+		const db = this.requireDb();
+		const now = nowUtcMs();
+
+		for (const space of payload.spaces) {
+			if (space.deletedAt !== null) continue;
+			const nextSpace: Space = { ...space, updatedAt: now };
+			await db.execute(
+				`INSERT INTO spaces (id, title, color, icon, sort_order, is_archived, updated_at, deleted_at)
+				 VALUES ($1, $2, $3, $4, $5, $6, $7, NULL)
+				 ON CONFLICT(id) DO UPDATE SET
+				   title = excluded.title, color = excluded.color, icon = excluded.icon,
+				   sort_order = excluded.sort_order, is_archived = excluded.is_archived,
+				   updated_at = excluded.updated_at, deleted_at = NULL`,
+				[
+					nextSpace.id,
+					nextSpace.title,
+					nextSpace.color,
+					nextSpace.icon,
+					nextSpace.sortOrder,
+					nextSpace.isArchived ? 1 : 0,
+					now
+				]
+			);
+			await this.appendOplog('space', nextSpace.id, 'upsert', nextSpace, now);
+		}
+
+		for (const list of payload.lists) {
+			if (list.deletedAt !== null) continue;
+			const nextList: TaskList = { ...list, updatedAt: now };
+			await db.execute(
+				`INSERT INTO lists (id, space_id, title, description, color, icon, due_date, sort_order, is_archived, updated_at, deleted_at)
+				 VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, NULL)
+				 ON CONFLICT(id) DO UPDATE SET
+				   space_id = excluded.space_id, title = excluded.title, description = excluded.description,
+				   color = excluded.color, icon = excluded.icon, due_date = excluded.due_date,
+				   sort_order = excluded.sort_order, is_archived = excluded.is_archived,
+				   updated_at = excluded.updated_at, deleted_at = NULL`,
+				[
+					nextList.id,
+					nextList.spaceId,
+					nextList.title,
+					nextList.description,
+					nextList.color,
+					nextList.icon,
+					nextList.dueDate,
+					nextList.sortOrder,
+					nextList.isArchived ? 1 : 0,
+					now
+				]
+			);
+			await this.appendOplog('list', nextList.id, 'upsert', nextList, now);
+		}
+
+		for (const rule of payload.recurrenceRules) {
+			if (rule.deletedAt !== null) continue;
+			const nextRule: RecurrenceRule = { ...rule, updatedAt: now };
+			await db.execute(
+				`INSERT INTO recurrence_rules (id, title, notes, rrule, start_date, end_date, start_minute, duration_minutes, color, reminder_offset_minutes, linked_list_id, linked_space_id, subtask_templates_json, updated_at, deleted_at)
+				 VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, NULL)
+				 ON CONFLICT(id) DO UPDATE SET
+				   title = excluded.title, notes = excluded.notes, rrule = excluded.rrule,
+				   start_date = excluded.start_date, end_date = excluded.end_date,
+				   start_minute = excluded.start_minute, duration_minutes = excluded.duration_minutes,
+				   color = excluded.color, reminder_offset_minutes = excluded.reminder_offset_minutes,
+				   linked_list_id = excluded.linked_list_id, linked_space_id = excluded.linked_space_id,
+				   subtask_templates_json = excluded.subtask_templates_json,
+				   updated_at = excluded.updated_at, deleted_at = NULL`,
+				[
+					nextRule.id,
+					nextRule.title,
+					nextRule.notes,
+					nextRule.rrule,
+					nextRule.startDate,
+					nextRule.endDate,
+					nextRule.startMinute,
+					nextRule.durationMinutes,
+					nextRule.color,
+					nextRule.reminderOffsetMinutes,
+					nextRule.linkedListId,
+					nextRule.linkedSpaceId,
+					JSON.stringify(nextRule.subtaskTemplates),
+					now
+				]
+			);
+			await this.appendOplog('recurrence_rule', nextRule.id, 'upsert', nextRule, now);
+		}
+
+		const activeTasks = payload.tasks.filter((t) => t.deletedAt === null);
+		const orderedTasks = [
+			...activeTasks.filter((t) => t.parentId === null),
+			...activeTasks.filter((t) => t.parentId !== null)
+		];
+		const taskMap = new Map(activeTasks.map((t) => [t.id, t]));
+
+		for (const task of orderedTasks) {
+			const parent = task.parentId ? (taskMap.get(task.parentId) ?? null) : null;
+			validateTaskInvariants(task, parent);
+			const nextTask: Task = { ...task, updatedAt: now };
+			await db.execute(
+				`INSERT INTO tasks (
+					id, parent_id, title, notes, completed, completed_at,
+					scheduled_date, start_minute, duration_minutes, color, reminder_at,
+					list_id, linked_list_id, linked_space_id, recurrence_id, occurrence_date,
+					is_skipped, sort_order, updated_at, deleted_at
+				) VALUES (
+					$1, $2, $3, $4, $5, $6,
+					$7, $8, $9, $10, $11,
+					$12, $13, $14, $15, $16,
+					$17, $18, $19, NULL
+				)
+				ON CONFLICT(id) DO UPDATE SET
+					parent_id = excluded.parent_id, title = excluded.title, notes = excluded.notes,
+					completed = excluded.completed, completed_at = excluded.completed_at,
+					scheduled_date = excluded.scheduled_date, start_minute = excluded.start_minute,
+					duration_minutes = excluded.duration_minutes, color = excluded.color,
+					reminder_at = excluded.reminder_at, list_id = excluded.list_id,
+					linked_list_id = excluded.linked_list_id, linked_space_id = excluded.linked_space_id,
+					recurrence_id = excluded.recurrence_id, occurrence_date = excluded.occurrence_date,
+					is_skipped = excluded.is_skipped, sort_order = excluded.sort_order,
+					updated_at = excluded.updated_at, deleted_at = NULL`,
+				[
+					nextTask.id,
+					nextTask.parentId,
+					nextTask.title,
+					nextTask.notes,
+					nextTask.completed ? 1 : 0,
+					nextTask.completedAt,
+					nextTask.scheduledDate,
+					nextTask.startMinute,
+					nextTask.durationMinutes,
+					nextTask.color,
+					nextTask.reminderAt,
+					nextTask.listId,
+					nextTask.linkedListId,
+					nextTask.linkedSpaceId,
+					nextTask.recurrenceId,
+					nextTask.occurrenceDate,
+					nextTask.isSkipped ? 1 : 0,
+					nextTask.sortOrder,
+					now
+				]
+			);
+			await this.appendOplog('task', nextTask.id, 'upsert', nextTask, now);
+		}
+
+		return {
+			spaces: payload.spaces.filter((s) => s.deletedAt === null).length,
+			lists: payload.lists.filter((l) => l.deletedAt === null).length,
+			tasks: orderedTasks.length
+		};
 	}
 }

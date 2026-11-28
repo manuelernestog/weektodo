@@ -1,3 +1,4 @@
+import type { BackupPayload, ImportBackupResult } from '$lib/domain/backup';
 import type { RecurrenceRule, Space, Task, TaskList } from '$lib/domain/types';
 
 export interface CreateSpaceInput {
@@ -102,6 +103,8 @@ export interface DbRepository {
 	deleteTask(taskId: string): Promise<void>;
 	countOverdueTasks(todayDate: string): Promise<number>;
 	rolloverOverdueTasks(todayDate: string): Promise<number>;
+	exportBackupData(): Promise<BackupPayload>;
+	importBackupData(payload: BackupPayload): Promise<ImportBackupResult>;
 
 	listActiveRecurrenceRules(): Promise<RecurrenceRule[]>;
 }

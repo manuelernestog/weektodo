@@ -6,6 +6,7 @@
 	import { Button } from '$lib/components/ui/button';
 	import { Select, SelectContent, SelectItem, SelectTrigger } from '$lib/components/ui/select';
 	import TaskItem from '$lib/components/tasks/TaskItem.svelte';
+	import { t } from '$lib/i18n';
 	import { plannerStore } from '$lib/stores/planner.svelte';
 	import {
 		DEFAULT_SPACE_VALUE,
@@ -23,9 +24,9 @@
 
 	const selectedSpaceValue = $derived(uiStore.activeSpaceId ?? DEFAULT_SPACE_VALUE);
 	const selectedLabel = $derived.by(() => {
-		if (uiStore.activeSpaceId === null) return 'Principal';
+		if (uiStore.activeSpaceId === null) return t('principalSpace');
 		const found = plannerStore.spaces.find((s) => s.id === uiStore.activeSpaceId);
-		return found?.title ?? 'Principal';
+		return found?.title ?? t('principalSpace');
 	});
 
 	function handleSpaceChange(value: string) {
@@ -76,13 +77,13 @@
 <section class="flex h-full min-h-0 flex-col bg-muted/15">
 	<div class="flex flex-wrap items-center justify-between gap-2 border-b px-4 py-2">
 		<div class="flex items-center gap-2">
-			<span class="text-xs font-medium text-muted-foreground">Espacio</span>
+			<span class="text-xs font-medium text-muted-foreground">{t('spaceLabel')}</span>
 			{#if creatingSpace}
 				<form onsubmit={handleCreateSpace} class="flex items-center gap-1">
 					<input
 						type="text"
 						bind:value={newSpaceTitle}
-						placeholder="Nombre del espacio..."
+						placeholder={t('newSpacePlaceholder')}
 						use:focusOnMount
 						onkeydown={(e) => {
 							if (e.key === 'Escape') {
@@ -92,14 +93,14 @@
 						}}
 						class="h-8 w-44 rounded-md border border-input bg-background px-2.5 text-xs outline-none focus:ring-2 focus:ring-ring"
 					/>
-					<Button type="submit" variant="secondary" size="icon" class="size-8" aria-label="Guardar espacio">
+					<Button type="submit" variant="secondary" size="icon" class="size-8" aria-label={t('saveSpace')}>
 						<Check class="size-3.5" />
 					</Button>
 					<Button
 						variant="ghost"
 						size="icon"
 						class="size-8"
-						aria-label="Cancelar"
+						aria-label={t('cancel')}
 						onclick={() => {
 							creatingSpace = false;
 							newSpaceTitle = '';
@@ -114,11 +115,11 @@
 						<span class="truncate">{selectedLabel}</span>
 					</SelectTrigger>
 					<SelectContent>
-						<SelectItem value={DEFAULT_SPACE_VALUE} label="Principal" />
+						<SelectItem value={DEFAULT_SPACE_VALUE} label={t('principalSpace')} />
 						{#each plannerStore.spaces as space (space.id)}
 							<SelectItem value={space.id} label={space.title} />
 						{/each}
-						<SelectItem value={NEW_SPACE_OPTION} label="+ Nuevo espacio" />
+						<SelectItem value={NEW_SPACE_OPTION} label={t('newSpaceOption')} />
 					</SelectContent>
 				</Select>
 				{#if uiStore.activeSpaceId !== null}
@@ -126,8 +127,8 @@
 						variant="ghost"
 						size="icon"
 						class="size-7 text-muted-foreground hover:text-destructive"
-						title="Eliminar espacio"
-						aria-label="Eliminar espacio"
+						title={t('deleteSpace')}
+						aria-label={t('deleteSpace')}
 						onclick={() => {
 							if (uiStore.activeSpaceId) void plannerStore.deleteSpace(uiStore.activeSpaceId);
 						}}
@@ -143,7 +144,7 @@
 				<input
 					type="text"
 					bind:value={newListTitle}
-					placeholder="Nombre de la lista..."
+					placeholder={t('newListPlaceholder')}
 					use:focusOnMount
 					onkeydown={(e) => {
 						if (e.key === 'Escape') {
@@ -154,13 +155,13 @@
 					class="h-8 w-44 rounded-md border border-input bg-background px-2.5 text-xs outline-none focus:ring-2 focus:ring-ring"
 				/>
 				<Button type="submit" variant="secondary" size="sm" class="h-8 text-xs">
-					Crear
+					{t('create')}
 				</Button>
 				<Button
 					variant="ghost"
 					size="icon"
 					class="size-8"
-					aria-label="Cancelar"
+					aria-label={t('cancel')}
 					onclick={() => {
 						creatingList = false;
 						newListTitle = '';
@@ -172,7 +173,7 @@
 		{:else}
 			<Button variant="ghost" size="sm" onclick={() => (creatingList = true)}>
 				<Plus class="size-3.5" />
-				Nueva lista
+				{t('newList')}
 			</Button>
 		{/if}
 	</div>
@@ -181,11 +182,11 @@
 		{#if plannerStore.lists.length === 0 && !creatingList}
 			<div class="flex flex-1 flex-col items-center justify-center rounded-lg border border-dashed p-6 text-center">
 				<p class="text-sm text-muted-foreground">
-					No hay listas en <span class="font-medium text-foreground">{selectedLabel}</span>.
+					{t('noListsInSpace')} <span class="font-medium text-foreground">{selectedLabel}</span>.
 				</p>
 				<Button variant="outline" size="sm" class="mt-3" onclick={() => (creatingList = true)}>
 					<Plus class="size-3.5" />
-					Crear primera lista
+					{t('createFirstList')}
 				</Button>
 			</div>
 		{:else}
@@ -229,8 +230,8 @@
 							</span>
 							<button
 								type="button"
-								title="Eliminar lista"
-								aria-label="Eliminar lista"
+								title={t('deleteList')}
+								aria-label={t('deleteList')}
 								onclick={() => void plannerStore.deleteList(list.id)}
 								class="rounded p-1 text-muted-foreground opacity-0 transition-opacity hover:bg-destructive/15 hover:text-destructive group-hover/list:opacity-100 cursor-pointer"
 							>
@@ -261,7 +262,7 @@
 							<input
 								type="text"
 								bind:value={draftByList[list.id]}
-								placeholder="Añadir tarea..."
+								placeholder={t('addTaskPlaceholder')}
 								class="w-full bg-transparent text-xs outline-none placeholder:text-muted-foreground/70"
 							/>
 						</div>

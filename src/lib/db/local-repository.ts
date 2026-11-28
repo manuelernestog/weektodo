@@ -1,3 +1,4 @@
+import type { BackupPayload, ImportBackupResult } from '$lib/domain/backup';
 import { nowUtcMs, uuidv7 } from '$lib/domain/id';
 import type {
 	RecurrenceRule,
@@ -557,5 +558,67 @@ export class LocalRepository implements DbRepository {
 
 	async listActiveRecurrenceRules(): Promise<RecurrenceRule[]> {
 		return this.state.recurrenceRules.filter((r) => r.deletedAt === null);
+	}
+
+	async exportBackupData(): Promise<BackupPayload> {
+		return {
+			version: 3,
+			exportedAt: nowUtcMs(),
+			spaces: this.state.spaces.filter((s) => s.deletedAt === null),
+			lists: this.state.lists.filter((l) => l.deletedAt === null),
+			tasks: this.state.tasks.filter((t) => t.deletedAt === null),
+			recurrenceRules: this.state.recurrenceRules.filter((r) => r.deletedAt === null)
+		};
+	}
+
+	async importBackupData(payload: BackupPayload): Promise<ImportBackupResult> {
+		const now = nowUtcMs();
+
+		const upsertById = <T extends { id: string }>(arr: T[], item: T) => {
+			const idx = arr.findIndex((existing) => existing.id === item.id);
+			if (idx >= 0) arr[idx] = item;
+			else arr.push(item);
+		};
+
+		const activeSpaces = payload.spaces.filter((s) => s.deletedAt === null);
+		for (const space of activeSpaces) {
+			const next: Space = { ...space, updatedAt: now };
+			upsertById(this.state.spaces, next);
+			this.recordOp('space', next.id, 'upsert', next, now);
+		}
+
+		const activeLists = payload.lists.filter((l) => l.deletedAt === null);
+		for (const list of activeLists) {
+			const next: TaskList = { ...list, updatedAt: now };
+			upsertById(this.state.lists, next);
+			this.recordOp('list', next.id, 'upsert', next, now);
+		}
+
+		for (const rule of payload.recurrenceRules.filter((r) => r.deletedAt === null)) {
+			const next: RecurrenceRule = { ...rule, updatedAt: now };
+			upsertById(this.state.recurrenceRules, next);
+			this.recordOp('recurrence_rule', next.id, 'upsert', next, now);
+		}
+
+		const activeTasks = payload.tasks.filter((t) => t.deletedAt === null);
+		const orderedTasks = [
+			...activeTasks.filter((t) => t.parentId === null),
+			...activeTasks.filter((t) => t.parentId !== null)
+		];
+		const taskMap = new Map(activeTasks.map((t) => [t.id, t]));
+		for (const task of orderedTasks) {
+			const parent = task.parentId ? (taskMap.get(task.parentId) ?? null) : null;
+			validateTaskInvariants(task, parent);
+			const next: Task = { ...task, updatedAt: now };
+			upsertById(this.state.tasks, next);
+			this.recordOp('task', next.id, 'upsert', next, now);
+		}
+
+		this.persist();
+		return {
+			spaces: activeSpaces.length,
+			lists: activeLists.length,
+			tasks: orderedTasks.length
+		};
 	}
 }
