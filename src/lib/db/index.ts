@@ -6,6 +6,14 @@ export interface CreateSpaceInput {
 	icon?: string | null;
 }
 
+export interface UpdateSpaceInput {
+	title?: string;
+	color?: string | null;
+	icon?: string | null;
+	sortOrder?: number;
+	isArchived?: boolean;
+}
+
 export interface CreateListInput {
 	spaceId?: string | null;
 	title: string;
@@ -13,6 +21,17 @@ export interface CreateListInput {
 	color?: string | null;
 	icon?: string | null;
 	dueDate?: string | null;
+}
+
+export interface UpdateListInput {
+	spaceId?: string | null;
+	title?: string;
+	description?: string | null;
+	color?: string | null;
+	icon?: string | null;
+	dueDate?: string | null;
+	sortOrder?: number;
+	isArchived?: boolean;
 }
 
 export interface CreateTaskInput {
@@ -29,37 +48,76 @@ export interface CreateTaskInput {
 	linkedSpaceId?: string | null;
 }
 
+export interface UpdateTaskInput {
+	title?: string;
+	notes?: string | null;
+	color?: string | null;
+	startMinute?: number | null;
+	durationMinutes?: number | null;
+	reminderAt?: number | null;
+	linkedListId?: string | null;
+	linkedSpaceId?: string | null;
+	sortOrder?: number;
+}
+
+export type MoveTaskTarget =
+	| {
+			type: 'list';
+			listId: string;
+			sortOrder?: number;
+	  }
+	| {
+			type: 'day';
+			scheduledDate: string;
+			startMinute?: number | null;
+			durationMinutes?: number | null;
+			sortOrder?: number;
+	  }
+	| {
+			type: 'subtask';
+			parentId: string;
+			sortOrder?: number;
+	  };
+
 export interface DbRepository {
 	init(): Promise<void>;
 	listSpaces(): Promise<Space[]>;
 	createSpace(input: CreateSpaceInput): Promise<Space>;
+	updateSpace(id: string, patch: UpdateSpaceInput): Promise<Space>;
+	deleteSpace(id: string): Promise<void>;
+
 	listTaskLists(spaceId?: string | null): Promise<TaskList[]>;
+	listAllTaskLists(): Promise<TaskList[]>;
 	createTaskList(input: CreateListInput): Promise<TaskList>;
+	updateTaskList(id: string, patch: UpdateListInput): Promise<TaskList>;
+	deleteTaskList(id: string): Promise<void>;
+
+	getTaskById(id: string): Promise<Task | null>;
 	listTasksForWeek(startDate: string, endDate: string): Promise<Task[]>;
-	listTasksForList(listId: string): Promise<Task[]>;
+	listTasksForLists(listIds: string[]): Promise<Task[]>;
 	createTask(input: CreateTaskInput): Promise<Task>;
+	updateTask(id: string, patch: UpdateTaskInput): Promise<Task>;
 	toggleTaskCompleted(taskId: string, completed: boolean): Promise<Task>;
+	moveTask(taskId: string, target: MoveTaskTarget): Promise<Task>;
+	deleteTask(taskId: string): Promise<void>;
+
 	listActiveRecurrenceRules(): Promise<RecurrenceRule[]>;
 }
 
-const DB_URL = 'sqlite:weektodo.db';
+export function isTauriRuntime(): boolean {
+	return typeof window !== 'undefined' && '__TAURI_INTERNALS__' in window;
+}
 
-let dbPromise: Promise<unknown> | null = null;
-
-/**
- * Abre la conexión SQLite vía tauri-plugin-sql cuando se ejecuta dentro de Tauri.
- * En modo preview de navegador sin runtime Tauri devuelve null.
- */
-export async function getSqliteDatabase(): Promise<unknown | null> {
-	if (typeof window === 'undefined' || !('__TAURI_INTERNALS__' in window)) {
-		return null;
+export async function createRepository(): Promise<DbRepository> {
+	if (isTauriRuntime()) {
+		const { SqliteRepository } = await import('./sqlite-repository');
+		const repo = new SqliteRepository();
+		await repo.init();
+		return repo;
 	}
 
-	if (!dbPromise) {
-		dbPromise = import('@tauri-apps/plugin-sql').then(({ default: Database }) =>
-			Database.load(DB_URL)
-		);
-	}
-
-	return dbPromise;
+	const { LocalRepository } = await import('./local-repository');
+	const repo = new LocalRepository();
+	await repo.init();
+	return repo;
 }

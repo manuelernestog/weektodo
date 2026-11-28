@@ -1,4 +1,6 @@
-import type { LayoutMode, Space, WeekViewMode } from '$lib/domain/types';
+import type { LayoutMode, WeekViewMode } from '$lib/domain/types';
+
+export type MobileTab = 'week' | 'lists';
 
 export const NEW_SPACE_OPTION = '__new_space__';
 export const DEFAULT_SPACE_VALUE = '__principal__';
@@ -6,9 +8,9 @@ export const DEFAULT_SPACE_VALUE = '__principal__';
 class UiStore {
 	weekViewMode = $state<WeekViewMode>('list');
 	layoutMode = $state<LayoutMode>('split');
+	mobileTab = $state<MobileTab>('week');
 	activeSpaceId = $state<string | null>(null);
 	darkMode = $state<boolean>(false);
-	spaces = $state<Space[]>([]);
 
 	setWeekViewMode(mode: WeekViewMode) {
 		this.weekViewMode = mode;
@@ -16,6 +18,10 @@ class UiStore {
 
 	setLayoutMode(mode: LayoutMode) {
 		this.layoutMode = mode;
+	}
+
+	setMobileTab(tab: MobileTab) {
+		this.mobileTab = tab;
 	}
 
 	setActiveSpace(spaceId: string | null) {

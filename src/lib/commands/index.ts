@@ -1,31 +1,90 @@
-import type {
-	CreateListInput,
-	CreateSpaceInput,
-	CreateTaskInput,
-	DbRepository
+import {
+	createRepository,
+	type CreateListInput,
+	type CreateSpaceInput,
+	type CreateTaskInput,
+	type DbRepository,
+	type MoveTaskTarget,
+	type UpdateListInput,
+	type UpdateSpaceInput,
+	type UpdateTaskInput
 } from '$lib/db';
 import type { Space, Task, TaskList } from '$lib/domain/types';
 
 export interface CommandContext {
-	repo: DbRepository;
+	getRepo: () => Promise<DbRepository>;
 }
 
 export interface AppCommands {
+	init(): Promise<void>;
+
+	listSpaces(): Promise<Space[]>;
 	createSpace(input: CreateSpaceInput): Promise<Space>;
+	updateSpace(id: string, patch: UpdateSpaceInput): Promise<Space>;
+	deleteSpace(id: string): Promise<void>;
+
+	listLists(spaceId?: string | null): Promise<TaskList[]>;
+	listAllLists(): Promise<TaskList[]>;
 	createList(input: CreateListInput): Promise<TaskList>;
+	updateList(id: string, patch: UpdateListInput): Promise<TaskList>;
+	deleteList(id: string): Promise<void>;
+
+	listWeekTasks(startDate: string, endDate: string): Promise<Task[]>;
+	listTasksForLists(listIds: string[]): Promise<Task[]>;
+
 	createTask(input: CreateTaskInput): Promise<Task>;
+	updateTask(id: string, patch: UpdateTaskInput): Promise<Task>;
 	toggleTask(taskId: string, completed: boolean): Promise<Task>;
+	moveTask(taskId: string, target: MoveTaskTarget): Promise<Task>;
+	deleteTask(taskId: string): Promise<void>;
 }
 
 /**
  * Capa única de comandos (Tool-First).
- * Todas las mutaciones de UI, atajos, sincronización e IA futura pasarán por aquí.
+ * Todas las mutaciones de UI, atajos, sincronización e IA futura pasan por aquí.
  */
 export function createCommandBus(ctx: CommandContext): AppCommands {
 	return {
-		createSpace: (input) => ctx.repo.createSpace(input),
-		createList: (input) => ctx.repo.createTaskList(input),
-		createTask: (input) => ctx.repo.createTask(input),
-		toggleTask: (taskId, completed) => ctx.repo.toggleTaskCompleted(taskId, completed)
+		init: async () => {
+			await ctx.getRepo();
+		},
+
+		listSpaces: async () => (await ctx.getRepo()).listSpaces(),
+		createSpace: async (input) => (await ctx.getRepo()).createSpace(input),
+		updateSpace: async (id, patch) => (await ctx.getRepo()).updateSpace(id, patch),
+		deleteSpace: async (id) => (await ctx.getRepo()).deleteSpace(id),
+
+		listLists: async (spaceId = null) => (await ctx.getRepo()).listTaskLists(spaceId),
+		listAllLists: async () => (await ctx.getRepo()).listAllTaskLists(),
+		createList: async (input) => (await ctx.getRepo()).createTaskList(input),
+		updateList: async (id, patch) => (await ctx.getRepo()).updateTaskList(id, patch),
+		deleteList: async (id) => (await ctx.getRepo()).deleteTaskList(id),
+
+		listWeekTasks: async (startDate, endDate) =>
+			(await ctx.getRepo()).listTasksForWeek(startDate, endDate),
+		listTasksForLists: async (listIds) => (await ctx.getRepo()).listTasksForLists(listIds),
+
+		createTask: async (input) => (await ctx.getRepo()).createTask(input),
+		updateTask: async (id, patch) => (await ctx.getRepo()).updateTask(id, patch),
+		toggleTask: async (taskId, completed) =>
+			(await ctx.getRepo()).toggleTaskCompleted(taskId, completed),
+		moveTask: async (taskId, target) => (await ctx.getRepo()).moveTask(taskId, target),
+		deleteTask: async (taskId) => (await ctx.getRepo()).deleteTask(taskId)
 	};
 }
+
+let repoPromise: Promise<DbRepository> | null = null;
+
+function getDefaultRepo(): Promise<DbRepository> {
+	if (!repoPromise) {
+		repoPromise = createRepository().catch((err) => {
+			repoPromise = null;
+			throw err;
+		});
+	}
+	return repoPromise;
+}
+
+export const commands: AppCommands = createCommandBus({
+	getRepo: getDefaultRepo
+});

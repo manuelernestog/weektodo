@@ -1,0 +1,831 @@
+import type Database from '@tauri-apps/plugin-sql';
+import { nowUtcMs, uuidv7 } from '$lib/domain/id';
+import type {
+	RecurrenceRule,
+	Space,
+	SyncEntityType,
+	SyncOpAction,
+	Task,
+	TaskList
+} from '$lib/domain/types';
+import { normalizeTitle, validateTaskInvariants } from '$lib/domain/validation';
+import type {
+	CreateListInput,
+	CreateSpaceInput,
+	CreateTaskInput,
+	DbRepository,
+	MoveTaskTarget,
+	UpdateListInput,
+	UpdateSpaceInput,
+	UpdateTaskInput
+} from './index';
+
+const DB_URL = 'sqlite:weektodo.db';
+
+interface SpaceRow {
+	id: string;
+	title: string;
+	color: string | null;
+	icon: string | null;
+	sort_order: number;
+	is_archived: number;
+	updated_at: number;
+	deleted_at: number | null;
+}
+
+interface ListRow {
+	id: string;
+	space_id: string | null;
+	title: string;
+	description: string | null;
+	color: string | null;
+	icon: string | null;
+	due_date: string | null;
+	sort_order: number;
+	is_archived: number;
+	updated_at: number;
+	deleted_at: number | null;
+}
+
+interface TaskRow {
+	id: string;
+	parent_id: string | null;
+	title: string;
+	notes: string | null;
+	completed: number;
+	completed_at: number | null;
+	scheduled_date: string | null;
+	start_minute: number | null;
+	duration_minutes: number | null;
+	color: string | null;
+	reminder_at: number | null;
+	list_id: string | null;
+	linked_list_id: string | null;
+	linked_space_id: string | null;
+	recurrence_id: string | null;
+	occurrence_date: string | null;
+	is_skipped: number;
+	sort_order: number;
+	updated_at: number;
+	deleted_at: number | null;
+}
+
+interface RecurrenceRuleRow {
+	id: string;
+	title: string;
+	notes: string | null;
+	rrule: string;
+	start_date: string;
+	end_date: string | null;
+	start_minute: number | null;
+	duration_minutes: number | null;
+	color: string | null;
+	reminder_offset_minutes: number | null;
+	linked_list_id: string | null;
+	linked_space_id: string | null;
+	subtask_templates_json: string | null;
+	updated_at: number;
+	deleted_at: number | null;
+}
+
+function mapSpace(row: SpaceRow): Space {
+	return {
+		id: row.id,
+		title: row.title,
+		color: row.color,
+		icon: row.icon,
+		sortOrder: row.sort_order,
+		isArchived: row.is_archived === 1,
+		updatedAt: row.updated_at,
+		deletedAt: row.deleted_at
+	};
+}
+
+function mapList(row: ListRow): TaskList {
+	return {
+		id: row.id,
+		spaceId: row.space_id,
+		title: row.title,
+		description: row.description,
+		color: row.color,
+		icon: row.icon,
+		dueDate: row.due_date,
+		sortOrder: row.sort_order,
+		isArchived: row.is_archived === 1,
+		updatedAt: row.updated_at,
+		deletedAt: row.deleted_at
+	};
+}
+
+function mapTask(row: TaskRow): Task {
+	return {
+		id: row.id,
+		parentId: row.parent_id,
+		title: row.title,
+		notes: row.notes,
+		completed: row.completed === 1,
+		completedAt: row.completed_at,
+		scheduledDate: row.scheduled_date,
+		startMinute: row.start_minute,
+		durationMinutes: row.duration_minutes,
+		color: row.color,
+		reminderAt: row.reminder_at,
+		listId: row.list_id,
+		linkedListId: row.linked_list_id,
+		linkedSpaceId: row.linked_space_id,
+		recurrenceId: row.recurrence_id,
+		occurrenceDate: row.occurrence_date,
+		isSkipped: row.is_skipped === 1,
+		sortOrder: row.sort_order,
+		updatedAt: row.updated_at,
+		deletedAt: row.deleted_at
+	};
+}
+
+function mapRecurrenceRule(row: RecurrenceRuleRow): RecurrenceRule {
+	let subtaskTemplates: string[] = [];
+	if (row.subtask_templates_json) {
+		try {
+			const parsed = JSON.parse(row.subtask_templates_json);
+			if (Array.isArray(parsed)) {
+				subtaskTemplates = parsed.filter((v): v is string => typeof v === 'string');
+			}
+		} catch {
+			subtaskTemplates = [];
+		}
+	}
+	return {
+		id: row.id,
+		title: row.title,
+		notes: row.notes,
+		rrule: row.rrule,
+		startDate: row.start_date,
+		endDate: row.end_date,
+		startMinute: row.start_minute,
+		durationMinutes: row.duration_minutes,
+		color: row.color,
+		reminderOffsetMinutes: row.reminder_offset_minutes,
+		linkedListId: row.linked_list_id,
+		linkedSpaceId: row.linked_space_id,
+		subtaskTemplates,
+		updatedAt: row.updated_at,
+		deletedAt: row.deleted_at
+	};
+}
+
+export class SqliteRepository implements DbRepository {
+	private db: Database | null = null;
+	private deviceId = 'local-device';
+
+	private requireDb(): Database {
+		if (!this.db) {
+			throw new Error('SqliteRepository no ha sido inicializado.');
+		}
+		return this.db;
+	}
+
+	async init(): Promise<void> {
+		if (this.db) return;
+		const { default: SqlDatabase } = await import('@tauri-apps/plugin-sql');
+		this.db = await SqlDatabase.load(DB_URL);
+		await this.db.execute('PRAGMA foreign_keys = ON;');
+
+		const rows = await this.db.select<{ value: string }[]>(
+			'SELECT value FROM app_meta WHERE key = $1',
+			['device_id']
+		);
+		if (rows.length > 0) {
+			this.deviceId = rows[0].value;
+		} else {
+			this.deviceId = uuidv7();
+			await this.db.execute(
+				'INSERT INTO app_meta (key, value, updated_at) VALUES ($1, $2, $3)',
+				['device_id', this.deviceId, nowUtcMs()]
+			);
+		}
+	}
+
+	private async appendOplog(
+		entity: SyncEntityType,
+		entityId: string,
+		action: SyncOpAction,
+		payload: unknown,
+		ts: number
+	): Promise<void> {
+		const db = this.requireDb();
+		await db.execute(
+			`INSERT INTO sync_oplog (op_id, entity, entity_id, action, payload_json, hlc_timestamp, device_id, synced_at)
+			 VALUES ($1, $2, $3, $4, $5, $6, $7, NULL)`,
+			[
+				uuidv7(),
+				entity,
+				entityId,
+				action,
+				JSON.stringify(payload),
+				`${ts}:0:${this.deviceId}`,
+				this.deviceId
+			]
+		);
+	}
+
+	private async nextSortOrder(table: 'spaces' | 'lists' | 'tasks', whereSql: string, params: unknown[]): Promise<number> {
+		const db = this.requireDb();
+		const rows = await db.select<{ max_order: number | null }[]>(
+			`SELECT MAX(sort_order) AS max_order FROM ${table} WHERE ${whereSql}`,
+			params
+		);
+		const currentMax = rows[0]?.max_order;
+		return typeof currentMax === 'number' ? currentMax + 1000 : 1000;
+	}
+
+	async listSpaces(): Promise<Space[]> {
+		const db = this.requireDb();
+		const rows = await db.select<SpaceRow[]>(
+			`SELECT * FROM spaces WHERE deleted_at IS NULL AND is_archived = 0 ORDER BY sort_order ASC, id ASC`
+		);
+		return rows.map(mapSpace);
+	}
+
+	async createSpace(input: CreateSpaceInput): Promise<Space> {
+		const db = this.requireDb();
+		const id = uuidv7();
+		const title = normalizeTitle(input.title, 'nombre del espacio');
+		const now = nowUtcMs();
+		const sortOrder = await this.nextSortOrder('spaces', 'deleted_at IS NULL', []);
+
+		await db.execute(
+			`INSERT INTO spaces (id, title, color, icon, sort_order, is_archived, updated_at, deleted_at)
+			 VALUES ($1, $2, $3, $4, $5, 0, $6, NULL)`,
+			[id, title, input.color ?? null, input.icon ?? null, sortOrder, now]
+		);
+
+		const created: Space = {
+			id,
+			title,
+			color: input.color ?? null,
+			icon: input.icon ?? null,
+			sortOrder,
+			isArchived: false,
+			updatedAt: now,
+			deletedAt: null
+		};
+		await this.appendOplog('space', id, 'upsert', created, now);
+		return created;
+	}
+
+	async updateSpace(id: string, patch: UpdateSpaceInput): Promise<Space> {
+		const db = this.requireDb();
+		const rows = await db.select<SpaceRow[]>(
+			'SELECT * FROM spaces WHERE id = $1 AND deleted_at IS NULL',
+			[id]
+		);
+		if (rows.length === 0) throw new Error('Espacio no encontrado.');
+		const current = mapSpace(rows[0]);
+		const now = nowUtcMs();
+
+		const updated: Space = {
+			...current,
+			title: patch.title !== undefined ? normalizeTitle(patch.title, 'nombre del espacio') : current.title,
+			color: patch.color !== undefined ? patch.color : current.color,
+			icon: patch.icon !== undefined ? patch.icon : current.icon,
+			sortOrder: patch.sortOrder !== undefined ? patch.sortOrder : current.sortOrder,
+			isArchived: patch.isArchived !== undefined ? patch.isArchived : current.isArchived,
+			updatedAt: now
+		};
+
+		await db.execute(
+			`UPDATE spaces SET title = $1, color = $2, icon = $3, sort_order = $4, is_archived = $5, updated_at = $6
+			 WHERE id = $7`,
+			[
+				updated.title,
+				updated.color,
+				updated.icon,
+				updated.sortOrder,
+				updated.isArchived ? 1 : 0,
+				now,
+				id
+			]
+		);
+		await this.appendOplog('space', id, 'upsert', updated, now);
+		return updated;
+	}
+
+	async deleteSpace(id: string): Promise<void> {
+		const db = this.requireDb();
+		const now = nowUtcMs();
+		await db.execute(
+			'UPDATE lists SET space_id = NULL, updated_at = $1 WHERE space_id = $2 AND deleted_at IS NULL',
+			[now, id]
+		);
+		await db.execute(
+			'UPDATE tasks SET linked_space_id = NULL, updated_at = $1 WHERE linked_space_id = $2 AND deleted_at IS NULL',
+			[now, id]
+		);
+		await db.execute(
+			'UPDATE spaces SET deleted_at = $1, updated_at = $1 WHERE id = $2 AND deleted_at IS NULL',
+			[now, id]
+		);
+		await this.appendOplog('space', id, 'delete', { id, deletedAt: now }, now);
+	}
+
+	async listTaskLists(spaceId: string | null = null): Promise<TaskList[]> {
+		const db = this.requireDb();
+		const rows =
+			spaceId === null
+				? await db.select<ListRow[]>(
+						`SELECT * FROM lists WHERE deleted_at IS NULL AND is_archived = 0 AND space_id IS NULL ORDER BY sort_order ASC, id ASC`
+					)
+				: await db.select<ListRow[]>(
+						`SELECT * FROM lists WHERE deleted_at IS NULL AND is_archived = 0 AND space_id = $1 ORDER BY sort_order ASC, id ASC`,
+						[spaceId]
+					);
+		return rows.map(mapList);
+	}
+
+	async listAllTaskLists(): Promise<TaskList[]> {
+		const db = this.requireDb();
+		const rows = await db.select<ListRow[]>(
+			`SELECT * FROM lists WHERE deleted_at IS NULL AND is_archived = 0 ORDER BY sort_order ASC, id ASC`
+		);
+		return rows.map(mapList);
+	}
+
+	async createTaskList(input: CreateListInput): Promise<TaskList> {
+		const db = this.requireDb();
+		const id = uuidv7();
+		const title = normalizeTitle(input.title, 'nombre de la lista');
+		const spaceId = input.spaceId ?? null;
+		const now = nowUtcMs();
+		const sortOrder =
+			spaceId === null
+				? await this.nextSortOrder('lists', 'deleted_at IS NULL AND space_id IS NULL', [])
+				: await this.nextSortOrder('lists', 'deleted_at IS NULL AND space_id = $1', [spaceId]);
+
+		await db.execute(
+			`INSERT INTO lists (id, space_id, title, description, color, icon, due_date, sort_order, is_archived, updated_at, deleted_at)
+			 VALUES ($1, $2, $3, $4, $5, $6, $7, $8, 0, $9, NULL)`,
+			[
+				id,
+				spaceId,
+				title,
+				input.description ?? null,
+				input.color ?? null,
+				input.icon ?? null,
+				input.dueDate ?? null,
+				sortOrder,
+				now
+			]
+		);
+
+		const created: TaskList = {
+			id,
+			spaceId,
+			title,
+			description: input.description ?? null,
+			color: input.color ?? null,
+			icon: input.icon ?? null,
+			dueDate: input.dueDate ?? null,
+			sortOrder,
+			isArchived: false,
+			updatedAt: now,
+			deletedAt: null
+		};
+		await this.appendOplog('list', id, 'upsert', created, now);
+		return created;
+	}
+
+	async updateTaskList(id: string, patch: UpdateListInput): Promise<TaskList> {
+		const db = this.requireDb();
+		const rows = await db.select<ListRow[]>(
+			'SELECT * FROM lists WHERE id = $1 AND deleted_at IS NULL',
+			[id]
+		);
+		if (rows.length === 0) throw new Error('Lista no encontrada.');
+		const current = mapList(rows[0]);
+		const now = nowUtcMs();
+
+		const updated: TaskList = {
+			...current,
+			spaceId: patch.spaceId !== undefined ? patch.spaceId : current.spaceId,
+			title: patch.title !== undefined ? normalizeTitle(patch.title, 'nombre de la lista') : current.title,
+			description: patch.description !== undefined ? patch.description : current.description,
+			color: patch.color !== undefined ? patch.color : current.color,
+			icon: patch.icon !== undefined ? patch.icon : current.icon,
+			dueDate: patch.dueDate !== undefined ? patch.dueDate : current.dueDate,
+			sortOrder: patch.sortOrder !== undefined ? patch.sortOrder : current.sortOrder,
+			isArchived: patch.isArchived !== undefined ? patch.isArchived : current.isArchived,
+			updatedAt: now
+		};
+
+		await db.execute(
+			`UPDATE lists SET space_id = $1, title = $2, description = $3, color = $4, icon = $5, due_date = $6, sort_order = $7, is_archived = $8, updated_at = $9
+			 WHERE id = $10`,
+			[
+				updated.spaceId,
+				updated.title,
+				updated.description,
+				updated.color,
+				updated.icon,
+				updated.dueDate,
+				updated.sortOrder,
+				updated.isArchived ? 1 : 0,
+				now,
+				id
+			]
+		);
+		await this.appendOplog('list', id, 'upsert', updated, now);
+		return updated;
+	}
+
+	async deleteTaskList(id: string): Promise<void> {
+		const db = this.requireDb();
+		const now = nowUtcMs();
+		await db.execute(
+			`UPDATE tasks SET deleted_at = $1, updated_at = $1
+			 WHERE deleted_at IS NULL AND parent_id IN (SELECT id FROM tasks WHERE list_id = $2 AND deleted_at IS NULL)`,
+			[now, id]
+		);
+		await db.execute(
+			'UPDATE tasks SET deleted_at = $1, updated_at = $1 WHERE list_id = $2 AND deleted_at IS NULL',
+			[now, id]
+		);
+		await db.execute(
+			'UPDATE tasks SET linked_list_id = NULL, updated_at = $1 WHERE linked_list_id = $2 AND deleted_at IS NULL',
+			[now, id]
+		);
+		await db.execute(
+			'UPDATE lists SET deleted_at = $1, updated_at = $1 WHERE id = $2 AND deleted_at IS NULL',
+			[now, id]
+		);
+		await this.appendOplog('list', id, 'delete', { id, deletedAt: now }, now);
+	}
+
+	async getTaskById(id: string): Promise<Task | null> {
+		const db = this.requireDb();
+		const rows = await db.select<TaskRow[]>(
+			'SELECT * FROM tasks WHERE id = $1 AND deleted_at IS NULL',
+			[id]
+		);
+		return rows.length > 0 ? mapTask(rows[0]) : null;
+	}
+
+	async listTasksForWeek(startDate: string, endDate: string): Promise<Task[]> {
+		const db = this.requireDb();
+		const roots = await db.select<TaskRow[]>(
+			`SELECT * FROM tasks
+			 WHERE deleted_at IS NULL
+			   AND parent_id IS NULL
+			   AND scheduled_date >= $1
+			   AND scheduled_date <= $2
+			 ORDER BY scheduled_date ASC, sort_order ASC, id ASC`,
+			[startDate, endDate]
+		);
+		if (roots.length === 0) return [];
+
+		const subtasks = await db.select<TaskRow[]>(
+			`SELECT s.* FROM tasks s
+			 INNER JOIN tasks p ON s.parent_id = p.id
+			 WHERE s.deleted_at IS NULL
+			   AND p.deleted_at IS NULL
+			   AND p.parent_id IS NULL
+			   AND p.scheduled_date >= $1
+			   AND p.scheduled_date <= $2
+			 ORDER BY s.sort_order ASC, s.id ASC`,
+			[startDate, endDate]
+		);
+
+		return [...roots.map(mapTask), ...subtasks.map(mapTask)];
+	}
+
+	async listTasksForLists(listIds: string[]): Promise<Task[]> {
+		if (listIds.length === 0) return [];
+		const db = this.requireDb();
+		const placeholders = listIds.map((_, idx) => `$${idx + 1}`).join(', ');
+
+		const roots = await db.select<TaskRow[]>(
+			`SELECT * FROM tasks
+			 WHERE deleted_at IS NULL
+			   AND parent_id IS NULL
+			   AND list_id IN (${placeholders})
+			 ORDER BY sort_order ASC, id ASC`,
+			listIds
+		);
+		if (roots.length === 0) return [];
+
+		const subtasks = await db.select<TaskRow[]>(
+			`SELECT s.* FROM tasks s
+			 INNER JOIN tasks p ON s.parent_id = p.id
+			 WHERE s.deleted_at IS NULL
+			   AND p.deleted_at IS NULL
+			   AND p.parent_id IS NULL
+			   AND p.list_id IN (${placeholders})
+			 ORDER BY s.sort_order ASC, s.id ASC`,
+			listIds
+		);
+
+		return [...roots.map(mapTask), ...subtasks.map(mapTask)];
+	}
+
+	async createTask(input: CreateTaskInput): Promise<Task> {
+		const db = this.requireDb();
+		const id = uuidv7();
+		const title = normalizeTitle(input.title, 'título de la tarea');
+		const parentId = input.parentId ?? null;
+		const listId = input.listId ?? null;
+		const scheduledDate = input.scheduledDate ?? null;
+		const startMinute = input.startMinute ?? null;
+		const durationMinutes = input.durationMinutes ?? null;
+		const linkedListId = input.linkedListId ?? null;
+		const linkedSpaceId = input.linkedSpaceId ?? null;
+
+		const parentTask = parentId ? await this.getTaskById(parentId) : null;
+		if (parentId && !parentTask) {
+			throw new Error('La tarea padre no existe.');
+		}
+
+		validateTaskInvariants(
+			{
+				parentId,
+				listId,
+				scheduledDate,
+				startMinute,
+				durationMinutes,
+				linkedListId,
+				linkedSpaceId
+			},
+			parentTask
+		);
+
+		const now = nowUtcMs();
+		let sortOrder = 1000;
+		if (parentId) {
+			sortOrder = await this.nextSortOrder('tasks', 'deleted_at IS NULL AND parent_id = $1', [parentId]);
+		} else if (listId) {
+			sortOrder = await this.nextSortOrder('tasks', 'deleted_at IS NULL AND parent_id IS NULL AND list_id = $1', [
+				listId
+			]);
+		} else if (scheduledDate) {
+			sortOrder = await this.nextSortOrder(
+				'tasks',
+				'deleted_at IS NULL AND parent_id IS NULL AND scheduled_date = $1',
+				[scheduledDate]
+			);
+		}
+
+		await db.execute(
+			`INSERT INTO tasks (
+				id, parent_id, title, notes, completed, completed_at,
+				scheduled_date, start_minute, duration_minutes, color, reminder_at,
+				list_id, linked_list_id, linked_space_id, recurrence_id, occurrence_date,
+				is_skipped, sort_order, updated_at, deleted_at
+			) VALUES (
+				$1, $2, $3, $4, 0, NULL,
+				$5, $6, $7, $8, $9,
+				$10, $11, $12, NULL, NULL,
+				0, $13, $14, NULL
+			)`,
+			[
+				id,
+				parentId,
+				title,
+				input.notes ?? null,
+				scheduledDate,
+				startMinute,
+				durationMinutes,
+				input.color ?? null,
+				input.reminderAt ?? null,
+				listId,
+				linkedListId,
+				linkedSpaceId,
+				sortOrder,
+				now
+			]
+		);
+
+		const created: Task = {
+			id,
+			parentId,
+			title,
+			notes: input.notes ?? null,
+			completed: false,
+			completedAt: null,
+			scheduledDate,
+			startMinute,
+			durationMinutes,
+			color: input.color ?? null,
+			reminderAt: input.reminderAt ?? null,
+			listId,
+			linkedListId,
+			linkedSpaceId,
+			recurrenceId: null,
+			occurrenceDate: null,
+			isSkipped: false,
+			sortOrder,
+			updatedAt: now,
+			deletedAt: null
+		};
+		await this.appendOplog('task', id, 'upsert', created, now);
+		return created;
+	}
+
+	async updateTask(id: string, patch: UpdateTaskInput): Promise<Task> {
+		const db = this.requireDb();
+		const current = await this.getTaskById(id);
+		if (!current) throw new Error('Tarea no encontrada.');
+
+		const next: Task = {
+			...current,
+			title: patch.title !== undefined ? normalizeTitle(patch.title, 'título de la tarea') : current.title,
+			notes: patch.notes !== undefined ? patch.notes : current.notes,
+			color: patch.color !== undefined ? patch.color : current.color,
+			startMinute: patch.startMinute !== undefined ? patch.startMinute : current.startMinute,
+			durationMinutes:
+				patch.durationMinutes !== undefined ? patch.durationMinutes : current.durationMinutes,
+			reminderAt: patch.reminderAt !== undefined ? patch.reminderAt : current.reminderAt,
+			linkedListId: patch.linkedListId !== undefined ? patch.linkedListId : current.linkedListId,
+			linkedSpaceId: patch.linkedSpaceId !== undefined ? patch.linkedSpaceId : current.linkedSpaceId,
+			sortOrder: patch.sortOrder !== undefined ? patch.sortOrder : current.sortOrder,
+			updatedAt: nowUtcMs()
+		};
+
+		const parentTask = next.parentId ? await this.getTaskById(next.parentId) : null;
+		validateTaskInvariants(next, parentTask);
+
+		await db.execute(
+			`UPDATE tasks
+			 SET title = $1, notes = $2, color = $3, start_minute = $4, duration_minutes = $5,
+			     reminder_at = $6, linked_list_id = $7, linked_space_id = $8, sort_order = $9, updated_at = $10
+			 WHERE id = $11`,
+			[
+				next.title,
+				next.notes,
+				next.color,
+				next.startMinute,
+				next.durationMinutes,
+				next.reminderAt,
+				next.linkedListId,
+				next.linkedSpaceId,
+				next.sortOrder,
+				next.updatedAt,
+				id
+			]
+		);
+		await this.appendOplog('task', id, 'upsert', next, next.updatedAt);
+		return next;
+	}
+
+	async toggleTaskCompleted(taskId: string, completed: boolean): Promise<Task> {
+		const db = this.requireDb();
+		const current = await this.getTaskById(taskId);
+		if (!current) throw new Error('Tarea no encontrada.');
+
+		const now = nowUtcMs();
+		const completedAt = completed ? now : null;
+		await db.execute(
+			'UPDATE tasks SET completed = $1, completed_at = $2, updated_at = $3 WHERE id = $4',
+			[completed ? 1 : 0, completedAt, now, taskId]
+		);
+
+		const updated: Task = {
+			...current,
+			completed,
+			completedAt,
+			updatedAt: now
+		};
+		await this.appendOplog('task', taskId, 'upsert', updated, now);
+		return updated;
+	}
+
+	async moveTask(taskId: string, target: MoveTaskTarget): Promise<Task> {
+		const db = this.requireDb();
+		const current = await this.getTaskById(taskId);
+		if (!current) throw new Error('Tarea no encontrada.');
+
+		const now = nowUtcMs();
+		let next: Task;
+		let parentTask: Task | null = null;
+
+		if (target.type === 'subtask') {
+			if (target.parentId === taskId) {
+				throw new Error('Una tarea no puede ser subtarea de sí misma.');
+			}
+			const childRows = await db.select<{ id: string }[]>(
+				'SELECT id FROM tasks WHERE parent_id = $1 AND deleted_at IS NULL LIMIT 1',
+				[taskId]
+			);
+			if (childRows.length > 0) {
+				throw new Error('No se puede anidar una tarea que ya tiene subtareas (profundidad máx. 1).');
+			}
+			parentTask = await this.getTaskById(target.parentId);
+			if (!parentTask) throw new Error('La tarea padre destino no existe.');
+
+			const sortOrder =
+				target.sortOrder ??
+				(await this.nextSortOrder('tasks', 'deleted_at IS NULL AND parent_id = $1', [target.parentId]));
+
+			next = {
+				...current,
+				parentId: target.parentId,
+				listId: null,
+				scheduledDate: null,
+				startMinute: null,
+				linkedListId: null,
+				linkedSpaceId: null,
+				sortOrder,
+				updatedAt: now
+			};
+		} else if (target.type === 'list') {
+			const sortOrder =
+				target.sortOrder ??
+				(await this.nextSortOrder(
+					'tasks',
+					'deleted_at IS NULL AND parent_id IS NULL AND list_id = $1',
+					[target.listId]
+				));
+			next = {
+				...current,
+				parentId: null,
+				listId: target.listId,
+				scheduledDate: null,
+				startMinute: null,
+				linkedListId: null,
+				linkedSpaceId: null,
+				sortOrder,
+				updatedAt: now
+			};
+		} else {
+			const startMinute = target.startMinute !== undefined ? target.startMinute : current.startMinute;
+			const durationMinutes =
+				target.durationMinutes !== undefined
+					? target.durationMinutes
+					: startMinute !== null
+						? (current.durationMinutes ?? 60)
+						: current.durationMinutes;
+			const sortOrder =
+				target.sortOrder ??
+				(await this.nextSortOrder(
+					'tasks',
+					'deleted_at IS NULL AND parent_id IS NULL AND scheduled_date = $1',
+					[target.scheduledDate]
+				));
+
+			next = {
+				...current,
+				parentId: null,
+				listId: null,
+				scheduledDate: target.scheduledDate,
+				startMinute,
+				durationMinutes,
+				sortOrder,
+				updatedAt: now
+			};
+		}
+
+		validateTaskInvariants(next, parentTask);
+
+		await db.execute(
+			`UPDATE tasks
+			 SET parent_id = $1, list_id = $2, scheduled_date = $3, start_minute = $4,
+			     duration_minutes = $5, linked_list_id = $6, linked_space_id = $7,
+			     sort_order = $8, updated_at = $9
+			 WHERE id = $10`,
+			[
+				next.parentId,
+				next.listId,
+				next.scheduledDate,
+				next.startMinute,
+				next.durationMinutes,
+				next.linkedListId,
+				next.linkedSpaceId,
+				next.sortOrder,
+				now,
+				taskId
+			]
+		);
+
+		await this.appendOplog('task', taskId, 'upsert', next, now);
+		return next;
+	}
+
+	async deleteTask(taskId: string): Promise<void> {
+		const db = this.requireDb();
+		const now = nowUtcMs();
+		await db.execute(
+			'UPDATE tasks SET deleted_at = $1, updated_at = $1 WHERE parent_id = $2 AND deleted_at IS NULL',
+			[now, taskId]
+		);
+		await db.execute(
+			'UPDATE tasks SET deleted_at = $1, updated_at = $1 WHERE id = $2 AND deleted_at IS NULL',
+			[now, taskId]
+		);
+		await this.appendOplog('task', taskId, 'delete', { id: taskId, deletedAt: now }, now);
+	}
+
+	async listActiveRecurrenceRules(): Promise<RecurrenceRule[]> {
+		const db = this.requireDb();
+		const rows = await db.select<RecurrenceRuleRow[]>(
+			'SELECT * FROM recurrence_rules WHERE deleted_at IS NULL ORDER BY start_date ASC, id ASC'
+		);
+		return rows.map(mapRecurrenceRule);
+	}
+}

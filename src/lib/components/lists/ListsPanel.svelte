@@ -1,89 +1,236 @@
 <script lang="ts">
+	import Check from 'lucide-svelte/icons/check';
 	import Plus from 'lucide-svelte/icons/plus';
+	import Trash2 from 'lucide-svelte/icons/trash-2';
+	import X from 'lucide-svelte/icons/x';
 	import { Button } from '$lib/components/ui/button';
 	import { Select, SelectContent, SelectItem, SelectTrigger } from '$lib/components/ui/select';
 	import TaskItem from '$lib/components/tasks/TaskItem.svelte';
+	import { plannerStore } from '$lib/stores/planner.svelte';
 	import {
 		DEFAULT_SPACE_VALUE,
 		NEW_SPACE_OPTION,
 		uiStore
 	} from '$lib/stores/ui.svelte';
+	import { focusOnMount } from '$lib/utils';
 
-	let selectedSpaceValue = $state<string>(DEFAULT_SPACE_VALUE);
+	let creatingSpace = $state(false);
+	let newSpaceTitle = $state('');
+	let creatingList = $state(false);
+	let newListTitle = $state('');
+	let draftByList = $state<Record<string, string>>({});
 
+	const selectedSpaceValue = $derived(uiStore.activeSpaceId ?? DEFAULT_SPACE_VALUE);
 	const selectedLabel = $derived.by(() => {
-		if (selectedSpaceValue === DEFAULT_SPACE_VALUE) return 'Principal';
-		const found = uiStore.spaces.find((s) => s.id === selectedSpaceValue);
+		if (uiStore.activeSpaceId === null) return 'Principal';
+		const found = plannerStore.spaces.find((s) => s.id === uiStore.activeSpaceId);
 		return found?.title ?? 'Principal';
 	});
 
 	function handleSpaceChange(value: string) {
 		if (value === NEW_SPACE_OPTION) {
-			// Placeholder Fase 0: en Fase 1 abrirá el diálogo de creación de espacio
-			selectedSpaceValue = uiStore.activeSpaceId ?? DEFAULT_SPACE_VALUE;
+			creatingSpace = true;
+			newSpaceTitle = '';
 			return;
 		}
-		selectedSpaceValue = value;
-		uiStore.setActiveSpace(value === DEFAULT_SPACE_VALUE ? null : value);
+		void plannerStore.setActiveSpace(value === DEFAULT_SPACE_VALUE ? null : value);
+	}
+
+	async function handleCreateSpace(event: SubmitEvent) {
+		event.preventDefault();
+		const title = newSpaceTitle.trim();
+		if (!title) return;
+		newSpaceTitle = '';
+		creatingSpace = false;
+		await plannerStore.createSpace(title);
+	}
+
+	async function handleCreateList(event: SubmitEvent) {
+		event.preventDefault();
+		const title = newListTitle.trim();
+		if (!title) return;
+		newListTitle = '';
+		creatingList = false;
+		await plannerStore.createList(title, uiStore.activeSpaceId);
+	}
+
+	async function handleAddTask(event: SubmitEvent, listId: string) {
+		event.preventDefault();
+		const title = (draftByList[listId] ?? '').trim();
+		if (!title) return;
+		draftByList[listId] = '';
+		await plannerStore.createTaskInList(listId, title);
 	}
 </script>
 
 <section class="flex h-full min-h-0 flex-col bg-muted/15">
-	<div class="flex items-center justify-between border-b px-4 py-2">
+	<div class="flex flex-wrap items-center justify-between gap-2 border-b px-4 py-2">
 		<div class="flex items-center gap-2">
 			<span class="text-xs font-medium text-muted-foreground">Espacio</span>
-			<Select
-				type="single"
-				value={selectedSpaceValue}
-				onValueChange={handleSpaceChange}
-			>
-				<SelectTrigger class="w-44">
-					<span class="truncate">{selectedLabel}</span>
-				</SelectTrigger>
-				<SelectContent>
-					<SelectItem value={DEFAULT_SPACE_VALUE} label="Principal" />
-					{#each uiStore.spaces as space (space.id)}
-						<SelectItem value={space.id} label={space.title} />
-					{/each}
-					<SelectItem value={NEW_SPACE_OPTION} label="+ Nuevo espacio" />
-				</SelectContent>
-			</Select>
+			{#if creatingSpace}
+				<form onsubmit={handleCreateSpace} class="flex items-center gap-1">
+					<input
+						type="text"
+						bind:value={newSpaceTitle}
+						placeholder="Nombre del espacio..."
+						use:focusOnMount
+						onkeydown={(e) => {
+							if (e.key === 'Escape') {
+								creatingSpace = false;
+								newSpaceTitle = '';
+							}
+						}}
+						class="h-8 w-44 rounded-md border border-input bg-background px-2.5 text-xs outline-none focus:ring-2 focus:ring-ring"
+					/>
+					<Button type="submit" variant="secondary" size="icon" class="size-8" aria-label="Guardar espacio">
+						<Check class="size-3.5" />
+					</Button>
+					<Button
+						variant="ghost"
+						size="icon"
+						class="size-8"
+						aria-label="Cancelar"
+						onclick={() => {
+							creatingSpace = false;
+							newSpaceTitle = '';
+						}}
+					>
+						<X class="size-3.5" />
+					</Button>
+				</form>
+			{:else}
+				<Select type="single" value={selectedSpaceValue} onValueChange={handleSpaceChange}>
+					<SelectTrigger class="w-44">
+						<span class="truncate">{selectedLabel}</span>
+					</SelectTrigger>
+					<SelectContent>
+						<SelectItem value={DEFAULT_SPACE_VALUE} label="Principal" />
+						{#each plannerStore.spaces as space (space.id)}
+							<SelectItem value={space.id} label={space.title} />
+						{/each}
+						<SelectItem value={NEW_SPACE_OPTION} label="+ Nuevo espacio" />
+					</SelectContent>
+				</Select>
+				{#if uiStore.activeSpaceId !== null}
+					<Button
+						variant="ghost"
+						size="icon"
+						class="size-7 text-muted-foreground hover:text-destructive"
+						title="Eliminar espacio"
+						aria-label="Eliminar espacio"
+						onclick={() => {
+							if (uiStore.activeSpaceId) void plannerStore.deleteSpace(uiStore.activeSpaceId);
+						}}
+					>
+						<Trash2 class="size-3.5" />
+					</Button>
+				{/if}
+			{/if}
 		</div>
 
-		<Button variant="ghost" size="sm">
-			<Plus class="size-3.5" />
-			Nueva lista
-		</Button>
+		{#if creatingList}
+			<form onsubmit={handleCreateList} class="flex items-center gap-1">
+				<input
+					type="text"
+					bind:value={newListTitle}
+					placeholder="Nombre de la lista..."
+					use:focusOnMount
+					onkeydown={(e) => {
+						if (e.key === 'Escape') {
+							creatingList = false;
+							newListTitle = '';
+						}
+					}}
+					class="h-8 w-44 rounded-md border border-input bg-background px-2.5 text-xs outline-none focus:ring-2 focus:ring-ring"
+				/>
+				<Button type="submit" variant="secondary" size="sm" class="h-8 text-xs">
+					Crear
+				</Button>
+				<Button
+					variant="ghost"
+					size="icon"
+					class="size-8"
+					aria-label="Cancelar"
+					onclick={() => {
+						creatingList = false;
+						newListTitle = '';
+					}}
+				>
+					<X class="size-3.5" />
+				</Button>
+			</form>
+		{:else}
+			<Button variant="ghost" size="sm" onclick={() => (creatingList = true)}>
+				<Plus class="size-3.5" />
+				Nueva lista
+			</Button>
+		{/if}
 	</div>
 
 	<div class="flex flex-1 gap-3 overflow-x-auto p-3">
-		<article class="flex w-64 shrink-0 flex-col rounded-lg border bg-card p-3 shadow-xs">
-			<header class="mb-2 flex items-center justify-between">
-				<h3 class="text-sm font-medium">🗂 Backlog v3</h3>
-				<span class="text-[11px] text-muted-foreground">3/7</span>
-			</header>
-			<div class="mb-2.5 h-1 w-full overflow-hidden rounded-full bg-secondary">
-				<div class="h-full w-[43%] bg-primary/80"></div>
+		{#if plannerStore.lists.length === 0 && !creatingList}
+			<div class="flex flex-1 flex-col items-center justify-center rounded-lg border border-dashed p-6 text-center">
+				<p class="text-sm text-muted-foreground">
+					No hay listas en <span class="font-medium text-foreground">{selectedLabel}</span>.
+				</p>
+				<Button variant="outline" size="sm" class="mt-3" onclick={() => (creatingList = true)}>
+					<Plus class="size-3.5" />
+					Crear primera lista
+				</Button>
 			</div>
-			<div class="space-y-1">
-				<TaskItem title="Diseñar migración SQLite" completed={true} />
-				<TaskItem title="Capa de comandos Tool-First" />
-				<TaskItem title="Motor RRULE básico" />
-			</div>
-		</article>
+		{:else}
+			{#each plannerStore.lists as list (list.id)}
+				{@const rootTasks = plannerStore.getRootTasksForList(list.id)}
+				{@const completedCount = rootTasks.filter((t) => t.completed).length}
+				{@const progressPct = rootTasks.length > 0 ? Math.round((completedCount / rootTasks.length) * 100) : 0}
+				<article class="group/list flex w-72 shrink-0 flex-col rounded-lg border bg-card p-3 shadow-xs">
+					<header class="mb-2 flex items-center justify-between gap-2">
+						<h3 class="truncate text-sm font-medium">{list.title}</h3>
+						<div class="flex items-center gap-1.5">
+							<span class="text-[11px] text-muted-foreground">
+								{completedCount}/{rootTasks.length}
+							</span>
+							<button
+								type="button"
+								title="Eliminar lista"
+								aria-label="Eliminar lista"
+								onclick={() => void plannerStore.deleteList(list.id)}
+								class="rounded p-1 text-muted-foreground opacity-0 transition-opacity hover:bg-destructive/15 hover:text-destructive group-hover/list:opacity-100 cursor-pointer"
+							>
+								<Trash2 class="size-3" />
+							</button>
+						</div>
+					</header>
 
-		<article class="flex w-64 shrink-0 flex-col rounded-lg border bg-card p-3 shadow-xs">
-			<header class="mb-2 flex items-center justify-between">
-				<h3 class="text-sm font-medium">🏠 Personal</h3>
-				<span class="text-[11px] text-muted-foreground">1/3</span>
-			</header>
-			<div class="mb-2.5 h-1 w-full overflow-hidden rounded-full bg-secondary">
-				<div class="h-full w-[33%] bg-primary/80"></div>
-			</div>
-			<div class="space-y-1">
-				<TaskItem title="Comprar café" completed={true} />
-				<TaskItem title="Llamar al dentista" />
-			</div>
-		</article>
+					<div class="mb-2.5 h-1 w-full overflow-hidden rounded-full bg-secondary">
+						<div
+							class="h-full bg-primary/80 transition-all"
+							style="width: {progressPct}%"
+						></div>
+					</div>
+
+					<div class="flex-1 space-y-1 overflow-y-auto">
+						{#each rootTasks as task (task.id)}
+							<TaskItem
+								{task}
+								subtasks={plannerStore.getSubtasksFor(task.id, plannerStore.listTasks)}
+							/>
+						{/each}
+					</div>
+
+					<form onsubmit={(e) => void handleAddTask(e, list.id)} class="mt-2 border-t pt-2">
+						<div class="flex items-center gap-1 rounded-md px-1.5 py-1 text-muted-foreground focus-within:bg-accent/50 focus-within:text-foreground">
+							<Plus class="size-3.5 shrink-0" />
+							<input
+								type="text"
+								bind:value={draftByList[list.id]}
+								placeholder="Añadir tarea..."
+								class="w-full bg-transparent text-xs outline-none placeholder:text-muted-foreground/70"
+							/>
+						</div>
+					</form>
+				</article>
+			{/each}
+		{/if}
 	</div>
 </section>

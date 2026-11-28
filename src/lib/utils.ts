@@ -8,3 +8,7 @@ export function cn(...inputs: ClassValue[]) {
 export type WithElementRef<T, U extends HTMLElement = HTMLElement> = T & {
 	ref?: U | null;
 };
+
+export function focusOnMount(node: HTMLElement) {
+	queueMicrotask(() => node.focus());
+}

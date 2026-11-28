@@ -4,28 +4,52 @@
 	import ChevronRight from 'lucide-svelte/icons/chevron-right';
 	import Columns3 from 'lucide-svelte/icons/columns-3';
 	import LayoutPanelTop from 'lucide-svelte/icons/layout-panel-top';
+	import ListChecks from 'lucide-svelte/icons/list-checks';
 	import ListTodo from 'lucide-svelte/icons/list-todo';
 	import Moon from 'lucide-svelte/icons/moon';
 	import Sun from 'lucide-svelte/icons/sun';
+	import { onMount } from 'svelte';
 	import { Button } from '$lib/components/ui/button';
-	import WeekPanel from '$lib/components/week/WeekPanel.svelte';
 	import ListsPanel from '$lib/components/lists/ListsPanel.svelte';
+	import WeekPanel from '$lib/components/week/WeekPanel.svelte';
+	import { plannerStore } from '$lib/stores/planner.svelte';
 	import { uiStore } from '$lib/stores/ui.svelte';
+
+	onMount(() => {
+		void plannerStore.init();
+	});
 </script>
 
 <div class="flex h-dvh flex-col overflow-hidden bg-background">
 	<header class="flex h-12 shrink-0 items-center justify-between gap-2 border-b px-3 sm:px-4">
 		<div class="flex items-center gap-1.5">
 			<span class="mr-2 text-sm font-semibold tracking-tight">WeekToDo</span>
-			<Button variant="ghost" size="icon" aria-label="Semana anterior">
+			<Button
+				variant="ghost"
+				size="icon"
+				aria-label="Semana anterior"
+				onclick={() => void plannerStore.prevWeek()}
+			>
 				<ChevronLeft class="size-4" />
 			</Button>
-			<Button variant="ghost" size="icon" aria-label="Semana siguiente">
+			<Button
+				variant="ghost"
+				size="icon"
+				aria-label="Semana siguiente"
+				onclick={() => void plannerStore.nextWeek()}
+			>
 				<ChevronRight class="size-4" />
 			</Button>
-			<Button variant="outline" size="sm" class="hidden sm:inline-flex">Hoy</Button>
-			<span class="ml-1 text-xs font-medium text-muted-foreground hidden md:inline">
-				Nov 30 – Dic 6, 2026
+			<Button
+				variant="outline"
+				size="sm"
+				class="hidden sm:inline-flex"
+				onclick={() => void plannerStore.goToToday()}
+			>
+				Hoy
+			</Button>
+			<span class="ml-1 hidden text-xs font-medium text-muted-foreground md:inline">
+				{plannerStore.weekRangeLabel}
 			</span>
 		</div>
 
@@ -51,7 +75,7 @@
 				</Button>
 			</div>
 
-			<div class="hidden sm:inline-flex rounded-md border bg-muted/40 p-0.5">
+			<div class="hidden rounded-md border bg-muted/40 p-0.5 sm:inline-flex">
 				<Button
 					variant={uiStore.layoutMode === 'week' ? 'secondary' : 'ghost'}
 					size="sm"
@@ -95,7 +119,21 @@
 		</div>
 	</header>
 
-	<main class="flex min-h-0 flex-1 flex-col">
+	{#if plannerStore.error}
+		<div class="flex items-center justify-between border-b bg-destructive/10 px-4 py-1.5 text-xs text-destructive">
+			<span>{plannerStore.error}</span>
+			<button
+				type="button"
+				class="underline cursor-pointer"
+				onclick={() => (plannerStore.error = null)}
+			>
+				Cerrar
+			</button>
+		</div>
+	{/if}
+
+	<!-- Desktop: 3 modos de layout -->
+	<main class="hidden min-h-0 flex-1 flex-col sm:flex">
 		{#if uiStore.layoutMode === 'week'}
 			<div class="min-h-0 flex-1">
 				<WeekPanel mode={uiStore.weekViewMode} />
@@ -113,4 +151,38 @@
 			</div>
 		{/if}
 	</main>
+
+	<!-- Mobile: pestaña única + barra inferior -->
+	<main class="flex min-h-0 flex-1 flex-col sm:hidden">
+		{#if uiStore.mobileTab === 'week'}
+			<div class="min-h-0 flex-1">
+				<WeekPanel mode={uiStore.weekViewMode} />
+			</div>
+		{:else}
+			<div class="min-h-0 flex-1">
+				<ListsPanel />
+			</div>
+		{/if}
+	</main>
+
+	<nav class="flex h-12 shrink-0 items-center justify-around border-t bg-background sm:hidden">
+		<Button
+			variant={uiStore.mobileTab === 'week' ? 'secondary' : 'ghost'}
+			size="sm"
+			class="flex-1 mx-2"
+			onclick={() => uiStore.setMobileTab('week')}
+		>
+			<CalendarDays class="size-4" />
+			Semana
+		</Button>
+		<Button
+			variant={uiStore.mobileTab === 'lists' ? 'secondary' : 'ghost'}
+			size="sm"
+			class="flex-1 mx-2"
+			onclick={() => uiStore.setMobileTab('lists')}
+		>
+			<ListChecks class="size-4" />
+			Listas
+		</Button>
+	</nav>
 </div>
