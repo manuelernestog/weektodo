@@ -1,0 +1,168 @@
+<script lang="ts">
+	import Calendar from 'lucide-svelte/icons/calendar';
+	import ChevronDown from 'lucide-svelte/icons/chevron-down';
+	import ChevronLeft from 'lucide-svelte/icons/chevron-left';
+	import ChevronRight from 'lucide-svelte/icons/chevron-right';
+	import { Button } from '$lib/components/ui/button';
+	import {
+		formatMonthYear,
+		getMonthCalendarGrid,
+		getWeekdayHeaders,
+		parseDateKey
+	} from '$lib/domain/dates';
+	import { i18n, t } from '$lib/i18n';
+	import { plannerStore } from '$lib/stores/planner.svelte';
+	import { uiStore } from '$lib/stores/ui.svelte';
+	import { cn } from '$lib/utils';
+
+	let open = $state(false);
+	let viewYear = $state(new Date().getFullYear());
+	let viewMonth = $state(new Date().getMonth());
+	let scheduledDates = $state<Set<string>>(new Set());
+	let containerEl = $state<HTMLElement | null>(null);
+
+	const weekdayHeaders = $derived(getWeekdayHeaders(uiStore.weekStartsOn, i18n.locale));
+	const cells = $derived(getMonthCalendarGrid(viewYear, viewMonth, uiStore.weekStartsOn));
+	const monthLabel = $derived(formatMonthYear(viewYear, viewMonth, i18n.locale));
+	const activeWeekDateSet = $derived(new Set(plannerStore.weekDays.map((d) => d.dateKey)));
+
+	async function loadDotsForGrid() {
+		if (cells.length === 0) return;
+		scheduledDates = await plannerStore.getScheduledDatesInRange(
+			cells[0].dateKey,
+			cells[cells.length - 1].dateKey
+		);
+	}
+
+	function togglePopover() {
+		open = !open;
+		if (open) {
+			const anchor = parseDateKey(plannerStore.anchorDate);
+			viewYear = anchor.getFullYear();
+			viewMonth = anchor.getMonth();
+			void loadDotsForGrid();
+		}
+	}
+
+	function shiftMonth(delta: number) {
+		const d = new Date(viewYear, viewMonth + delta, 1, 12, 0, 0, 0);
+		viewYear = d.getFullYear();
+		viewMonth = d.getMonth();
+		void loadDotsForGrid();
+	}
+
+	async function selectDate(dateKey: string) {
+		open = false;
+		await plannerStore.goToDate(dateKey);
+	}
+
+	function handleWindowPointerDown(event: PointerEvent) {
+		if (!open || !containerEl) return;
+		if (!containerEl.contains(event.target as Node | null)) {
+			open = false;
+		}
+	}
+
+	function handleWindowKeydown(event: KeyboardEvent) {
+		if (event.key === 'Escape' && open) {
+			open = false;
+		}
+	}
+</script>
+
+<svelte:window onpointerdown={handleWindowPointerDown} onkeydown={handleWindowKeydown} />
+
+<div bind:this={containerEl} class="relative">
+	<Button
+		variant="ghost"
+		size="sm"
+		class="h-8 gap-1.5 px-2 text-xs font-medium text-muted-foreground hover:text-foreground"
+		title={t('jumpToDate')}
+		aria-label={t('jumpToDate')}
+		aria-expanded={open}
+		onclick={togglePopover}
+	>
+		<Calendar class="size-3.5 sm:hidden" />
+		<span class="hidden sm:inline">{plannerStore.weekRangeLabel}</span>
+		<ChevronDown class="size-3.5 opacity-70" />
+	</Button>
+
+	{#if open}
+		<div
+			role="dialog"
+			aria-label={t('selectDate')}
+			class="absolute left-0 top-full z-40 mt-1.5 w-72 rounded-xl border bg-popover p-3 text-popover-foreground shadow-lg"
+		>
+			<div class="mb-2.5 flex items-center justify-between">
+				<Button
+					variant="ghost"
+					size="icon"
+					class="size-7"
+					aria-label={t('prevMonth')}
+					onclick={() => shiftMonth(-1)}
+				>
+					<ChevronLeft class="size-4" />
+				</Button>
+				<span class="text-xs font-semibold capitalize">{monthLabel}</span>
+				<Button
+					variant="ghost"
+					size="icon"
+					class="size-7"
+					aria-label={t('nextMonth')}
+					onclick={() => shiftMonth(1)}
+				>
+					<ChevronRight class="size-4" />
+				</Button>
+			</div>
+
+			<div class="mb-1 grid grid-cols-7 text-center text-[10px] font-medium text-muted-foreground">
+				{#each weekdayHeaders as label (label)}
+					<div class="py-1">{label}</div>
+				{/each}
+			</div>
+
+			<div class="grid grid-cols-7 gap-y-0.5 text-center">
+				{#each cells as cell (cell.dateKey)}
+					{@const inActiveWeek = activeWeekDateSet.has(cell.dateKey)}
+					{@const hasTasks = scheduledDates.has(cell.dateKey)}
+					<button
+						type="button"
+						onclick={() => void selectDate(cell.dateKey)}
+						class={cn(
+							'relative flex h-8 flex-col items-center justify-center rounded-md text-xs transition-colors cursor-pointer hover:bg-accent',
+							!cell.inCurrentMonth && 'text-muted-foreground/45',
+							inActiveWeek && !cell.isToday && 'bg-accent/70 font-medium',
+							cell.isToday && 'bg-primary text-primary-foreground font-semibold hover:bg-primary/90'
+						)}
+					>
+						<span class="leading-none">{cell.dayNumber}</span>
+						<span
+							class={cn(
+								'mt-0.5 size-1 rounded-full',
+								hasTasks
+									? cell.isToday
+										? 'bg-primary-foreground'
+										: 'bg-primary'
+									: 'bg-transparent'
+							)}
+						></span>
+					</button>
+				{/each}
+			</div>
+
+			<div class="mt-2.5 flex justify-end border-t pt-2">
+				<Button
+					variant="ghost"
+					size="sm"
+					class="h-7 px-2.5 text-xs"
+					onclick={() => {
+						open = false;
+						void plannerStore.goToToday();
+					}}
+				>
+					{t('today')}
+				</Button>
+			</div>
+		</div>
+	{/if}
+</div>

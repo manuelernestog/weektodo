@@ -1,6 +1,8 @@
 <script lang="ts">
 	import Calendar from 'lucide-svelte/icons/calendar';
+	import ChevronDown from 'lucide-svelte/icons/chevron-down';
 	import Clock from 'lucide-svelte/icons/clock';
+	import ListChecks from 'lucide-svelte/icons/list-checks';
 	import Plus from 'lucide-svelte/icons/plus';
 	import Trash2 from 'lucide-svelte/icons/trash-2';
 	import X from 'lucide-svelte/icons/x';
@@ -27,14 +29,25 @@
 	);
 	const isRoot = $derived(task !== null && task.parentId === null);
 
+	const containerLabel = $derived.by(() => {
+		if (!task) return '';
+		if (task.scheduledDate) return task.scheduledDate;
+		if (task.listId) return plannerStore.getListTitleById(task.listId) ?? t('layoutLists');
+		return t('noDate');
+	});
+
 	let draftTitle = $state('');
 	let draftNotes = $state('');
 	let draftDate = $state('');
 	let draftStartTime = $state('');
 	let newSubtaskTitle = $state('');
+	let activePanel = $state<'move' | 'time' | 'color' | null>(null);
 
 	$effect(() => {
-		if (!task) return;
+		if (!task) {
+			activePanel = null;
+			return;
+		}
 		draftTitle = task.title;
 		draftNotes = task.notes ?? '';
 		draftDate = task.scheduledDate ?? '';
@@ -43,8 +56,16 @@
 
 	function handleWindowKeydown(event: KeyboardEvent) {
 		if (event.key === 'Escape' && uiStore.selectedTaskId !== null) {
-			uiStore.closeTaskDetail();
+			if (activePanel !== null) {
+				activePanel = null;
+			} else {
+				uiStore.closeTaskDetail();
+			}
 		}
+	}
+
+	function togglePanel(panel: 'move' | 'time' | 'color') {
+		activePanel = activePanel === panel ? null : panel;
 	}
 
 	async function saveTitle() {
@@ -91,11 +112,13 @@
 
 	async function handleMoveToDate(dateKey: string) {
 		if (!task || !dateKey) return;
+		activePanel = null;
 		await plannerStore.moveTaskToDay(task.id, dateKey);
 	}
 
 	async function handleMoveToList(listId: string) {
 		if (!task || !listId) return;
+		activePanel = null;
 		await plannerStore.moveTaskToList(task.id, listId);
 	}
 
@@ -112,173 +135,106 @@
 <svelte:window onkeydown={handleWindowKeydown} />
 
 {#if task}
-	<div class="fixed inset-0 z-50 flex justify-end">
+	<div class="fixed inset-0 z-50 flex items-end justify-center sm:items-center sm:p-4">
 		<button
 			type="button"
 			aria-label={t('closeTaskEditor')}
 			onclick={() => uiStore.closeTaskDetail()}
-			class="fixed inset-0 bg-black/30 backdrop-blur-[1px]"
+			class="fixed inset-0 bg-black/35 backdrop-blur-[1px]"
 		></button>
 
-		<aside
+		<div
+			role="dialog"
+			aria-modal="true"
 			aria-label={t('taskLabel')}
-			class="fixed inset-x-0 bottom-0 z-10 flex max-h-[85dvh] flex-col rounded-t-2xl border-t bg-background shadow-xl sm:inset-y-0 sm:right-0 sm:left-auto sm:max-h-none sm:w-96 sm:rounded-none sm:border-t-0 sm:border-l"
+			class="relative z-10 flex max-h-[85dvh] w-full flex-col overflow-hidden rounded-t-2xl border-t bg-background shadow-2xl sm:max-w-lg sm:rounded-xl sm:border"
 		>
-			<header class="flex items-center justify-between border-b px-4 py-3">
-				<div class="flex items-center gap-2.5">
-					<Checkbox
-						checked={task.completed}
-						onCheckedChange={(val) => void plannerStore.toggleTask(task.id, Boolean(val))}
-					/>
-					<span class="text-xs font-medium text-muted-foreground">
-						{isRoot ? t('taskLabel') : t('subtaskLabel')}
-					</span>
-				</div>
-				<Button
-					variant="ghost"
-					size="icon"
-					aria-label={t('close')}
-					onclick={() => uiStore.closeTaskDetail()}
+			<!-- Cabecera compacta estilo WeekToDo -->
+			<header class="flex items-center justify-between gap-2 border-b px-4 py-2.5">
+				<button
+					type="button"
+					onclick={() => togglePanel('move')}
+					class="inline-flex items-center gap-1.5 rounded-md px-2 py-1 text-xs font-medium text-muted-foreground transition-colors hover:bg-accent hover:text-foreground cursor-pointer"
 				>
-					<X class="size-4" />
-				</Button>
-			</header>
+					{#if task.scheduledDate}
+						<Calendar class="size-3.5" />
+					{:else}
+						<ListChecks class="size-3.5" />
+					{/if}
+					<span class="max-w-36 truncate">{containerLabel}</span>
+					<ChevronDown class="size-3 opacity-70" />
+				</button>
 
-			<div class="flex-1 space-y-5 overflow-y-auto p-4">
-				<div>
-					<input
-						type="text"
-						bind:value={draftTitle}
-						onblur={() => void saveTitle()}
-						onkeydown={(e) => {
-							if (e.key === 'Enter') {
-								e.preventDefault();
-								(e.currentTarget as HTMLInputElement).blur();
-							}
-						}}
-						class={cn(
-							'w-full rounded-md border border-transparent bg-transparent px-1 py-1 text-base font-semibold outline-none hover:border-border focus:border-input focus:bg-background',
-							task.completed && 'line-through opacity-60'
-						)}
-					/>
-				</div>
-
-				<div>
-					<label for="task-notes" class="mb-1.5 block text-xs font-medium text-muted-foreground">
-						{t('notes')}
-					</label>
-					<textarea
-						id="task-notes"
-						rows="3"
-						bind:value={draftNotes}
-						onblur={() => void saveNotes()}
-						placeholder={t('notesPlaceholder')}
-						class="w-full resize-none rounded-md border border-input bg-background px-3 py-2 text-sm placeholder:text-muted-foreground focus:outline-none focus:ring-2 focus:ring-ring"
-					></textarea>
-				</div>
-
-				<div>
-					<span class="mb-1.5 block text-xs font-medium text-muted-foreground">{t('color')}</span>
-					<div class="flex flex-wrap items-center gap-2">
+				<div class="flex items-center gap-1">
+					{#if isRoot}
 						<button
 							type="button"
-							title={t('noColor')}
-							aria-label={t('noColor')}
-							onclick={() => void plannerStore.updateTask(task.id, { color: null })}
+							title={t('setSchedule')}
+							aria-label={t('setSchedule')}
+							onclick={() => togglePanel('time')}
 							class={cn(
-								'flex size-6 items-center justify-center rounded-full border text-[10px] text-muted-foreground cursor-pointer',
-								task.color === null && 'ring-2 ring-ring ring-offset-2 ring-offset-background'
+								'inline-flex h-7 items-center gap-1 rounded-md px-2 text-xs text-muted-foreground transition-colors hover:bg-accent hover:text-foreground cursor-pointer',
+								(activePanel === 'time' || task.startMinute !== null || task.durationMinutes !== null) &&
+									'bg-secondary text-foreground'
 							)}
 						>
-							×
-						</button>
-						{#each TASK_COLORS as preset (preset.id)}
-							<button
-								type="button"
-								title={preset.label}
-								aria-label={preset.label}
-								style="background-color: {preset.hex}"
-								onclick={() => void plannerStore.updateTask(task.id, { color: preset.hex })}
-								class={cn(
-									'size-6 rounded-full cursor-pointer transition-transform hover:scale-105',
-									task.color === preset.hex &&
-										'ring-2 ring-ring ring-offset-2 ring-offset-background'
-								)}
-							></button>
-						{/each}
-					</div>
-				</div>
-
-				{#if isRoot}
-					<div class="space-y-2.5">
-						<div class="flex items-center justify-between">
-							<span class="flex items-center gap-1.5 text-xs font-medium text-muted-foreground">
-								<Clock class="size-3.5" />
-								{task.scheduledDate ? t('scheduleAndDuration') : t('estimatedDuration')}
-							</span>
+							<Clock class="size-3.5" />
 							{#if task.startMinute !== null}
-								<span class="font-mono text-xs text-muted-foreground">
+								<span class="font-mono text-[11px]">
 									{formatTimeRange(task.startMinute, task.durationMinutes, uiStore.timeFormat)}
 								</span>
+							{:else if task.durationMinutes}
+								<span class="font-mono text-[11px]">{task.durationMinutes}m</span>
 							{/if}
-						</div>
+						</button>
+					{/if}
 
-						{#if task.scheduledDate}
-							<div class="flex items-center gap-2">
-								<input
-									type="time"
-									value={draftStartTime}
-									onchange={(e) => void setStartTime((e.currentTarget as HTMLInputElement).value)}
-									class="h-8 rounded-md border border-input bg-background px-2 text-xs outline-none focus:ring-2 focus:ring-ring"
-								/>
-								{#if task.startMinute !== null}
-									<Button
-										variant="ghost"
-										size="sm"
-										class="h-8 text-xs"
-										onclick={() => void setStartTime('')}
-									>
-										{t('removeTime')}
-									</Button>
-								{/if}
-							</div>
-						{/if}
+					<button
+						type="button"
+						title={t('color')}
+						aria-label={t('color')}
+						onclick={() => togglePanel('color')}
+						class={cn(
+							'flex size-7 items-center justify-center rounded-md transition-colors hover:bg-accent cursor-pointer',
+							activePanel === 'color' && 'bg-secondary'
+						)}
+					>
+						<span
+							class="size-3.5 rounded-full border border-border"
+							style={task.color ? `background-color: ${task.color}; border-color: ${task.color};` : undefined}
+						></span>
+					</button>
 
-						<div class="flex flex-wrap gap-1.5">
-							{#each DURATION_PRESETS as mins (mins)}
-								<Button
-									variant={task.durationMinutes === mins ? 'secondary' : 'outline'}
-									size="sm"
-									class="h-7 px-2 text-xs"
-									onclick={() => void setDuration(mins)}
-								>
-									{mins >= 60 ? `${mins / 60}h` : `${mins}m`}
-								</Button>
-							{/each}
-							{#if task.durationMinutes !== null && task.startMinute === null}
-								<Button
-									variant="ghost"
-									size="sm"
-									class="h-7 px-2 text-xs"
-									onclick={() => void setDuration(null)}
-								>
-									{t('none')}
-								</Button>
-							{/if}
-						</div>
-					</div>
-				{/if}
+					<button
+						type="button"
+						title={t('delete')}
+						aria-label={t('delete')}
+						onclick={() => void plannerStore.deleteTask(task.id)}
+						class="flex size-7 items-center justify-center rounded-md text-muted-foreground transition-colors hover:bg-destructive/15 hover:text-destructive cursor-pointer"
+					>
+						<Trash2 class="size-3.5" />
+					</button>
 
-				<div class="space-y-2">
-					<span class="flex items-center gap-1.5 text-xs font-medium text-muted-foreground">
-						<Calendar class="size-3.5" />
-						{t('moveToDayOrList')}
-					</span>
+					<button
+						type="button"
+						title={t('close')}
+						aria-label={t('close')}
+						onclick={() => uiStore.closeTaskDetail()}
+						class="flex size-7 items-center justify-center rounded-md text-muted-foreground transition-colors hover:bg-accent hover:text-foreground cursor-pointer"
+					>
+						<X class="size-4" />
+					</button>
+				</div>
+			</header>
+
+			<!-- Panel contextual desplegable bajo la cabecera -->
+			{#if activePanel === 'move'}
+				<div class="space-y-2.5 border-b bg-muted/25 px-4 py-3">
 					<div class="flex flex-wrap items-center gap-2">
 						<Button
 							variant="outline"
 							size="sm"
-							class="h-8 text-xs"
+							class="h-7 text-xs"
 							onclick={() => void handleMoveToDate(todayDateKey())}
 						>
 							{t('today')}
@@ -287,12 +243,11 @@
 							type="date"
 							value={draftDate}
 							onchange={(e) => void handleMoveToDate((e.currentTarget as HTMLInputElement).value)}
-							class="h-8 rounded-md border border-input bg-background px-2 text-xs outline-none focus:ring-2 focus:ring-ring"
+							class="h-7 rounded-md border border-input bg-background px-2 text-xs outline-none focus:ring-2 focus:ring-ring"
 						/>
 					</div>
-
 					{#if plannerStore.allLists.length > 0}
-						<div class="flex flex-wrap gap-1.5 pt-1">
+						<div class="flex flex-wrap gap-1.5">
 							{#each plannerStore.allLists as list (list.id)}
 								<Button
 									variant={task.listId === list.id ? 'secondary' : 'outline'}
@@ -307,64 +262,159 @@
 						</div>
 					{/if}
 				</div>
+			{:else if activePanel === 'time' && isRoot}
+				<div class="space-y-2.5 border-b bg-muted/25 px-4 py-3">
+					{#if task.scheduledDate}
+						<div class="flex items-center gap-2">
+							<input
+								type="time"
+								value={draftStartTime}
+								onchange={(e) => void setStartTime((e.currentTarget as HTMLInputElement).value)}
+								class="h-7 rounded-md border border-input bg-background px-2 text-xs outline-none focus:ring-2 focus:ring-ring"
+							/>
+							{#if task.startMinute !== null}
+								<Button
+									variant="ghost"
+									size="sm"
+									class="h-7 text-xs"
+									onclick={() => void setStartTime('')}
+								>
+									{t('removeTime')}
+								</Button>
+							{/if}
+						</div>
+					{/if}
+					<div class="flex flex-wrap gap-1.5">
+						{#each DURATION_PRESETS as mins (mins)}
+							<Button
+								variant={task.durationMinutes === mins ? 'secondary' : 'outline'}
+								size="sm"
+								class="h-7 px-2 text-xs"
+								onclick={() => void setDuration(mins)}
+							>
+								{mins >= 60 ? `${mins / 60}h` : `${mins}m`}
+							</Button>
+						{/each}
+						{#if task.durationMinutes !== null && task.startMinute === null}
+							<Button
+								variant="ghost"
+								size="sm"
+								class="h-7 px-2 text-xs"
+								onclick={() => void setDuration(null)}
+							>
+								{t('none')}
+							</Button>
+						{/if}
+					</div>
+				</div>
+			{:else if activePanel === 'color'}
+				<div class="flex flex-wrap items-center gap-2 border-b bg-muted/25 px-4 py-3">
+					<button
+						type="button"
+						title={t('noColor')}
+						aria-label={t('noColor')}
+						onclick={() => {
+							activePanel = null;
+							void plannerStore.updateTask(task.id, { color: null });
+						}}
+						class={cn(
+							'flex size-6 items-center justify-center rounded-full border text-[10px] text-muted-foreground cursor-pointer',
+							task.color === null && 'ring-2 ring-ring ring-offset-2 ring-offset-background'
+						)}
+					>
+						×
+					</button>
+					{#each TASK_COLORS as preset (preset.id)}
+						<button
+							type="button"
+							title={preset.label}
+							aria-label={preset.label}
+							style="background-color: {preset.hex}"
+							onclick={() => {
+								activePanel = null;
+								void plannerStore.updateTask(task.id, { color: preset.hex });
+							}}
+							class={cn(
+								'size-6 rounded-full cursor-pointer transition-transform hover:scale-105',
+								task.color === preset.hex &&
+									'ring-2 ring-ring ring-offset-2 ring-offset-background'
+							)}
+						></button>
+					{/each}
+				</div>
+			{/if}
+
+			<!-- Cuerpo limpio sin ruido -->
+			<div class="flex-1 space-y-4 overflow-y-auto px-5 py-4">
+				<div class="flex items-start gap-3">
+					<Checkbox
+						checked={task.completed}
+						onCheckedChange={(val) => void plannerStore.toggleTask(task.id, Boolean(val))}
+						class="mt-1.5"
+					/>
+					<div class="min-w-0 flex-1 space-y-1.5">
+						<input
+							type="text"
+							bind:value={draftTitle}
+							onblur={() => void saveTitle()}
+							onkeydown={(e) => {
+								if (e.key === 'Enter') {
+									e.preventDefault();
+									(e.currentTarget as HTMLInputElement).blur();
+								}
+							}}
+							class={cn(
+								'w-full rounded-md border border-transparent bg-transparent px-1 py-0.5 text-base font-semibold outline-none hover:border-border/60 focus:border-input focus:bg-background',
+								task.completed && 'line-through opacity-60'
+							)}
+						/>
+
+						<textarea
+							rows="2"
+							bind:value={draftNotes}
+							onblur={() => void saveNotes()}
+							placeholder={t('notesPlaceholder')}
+							class="w-full resize-none rounded-md border border-transparent bg-transparent px-1 py-0.5 text-sm text-muted-foreground placeholder:text-muted-foreground/60 outline-none hover:border-border/60 focus:border-input focus:bg-background focus:text-foreground"
+						></textarea>
+					</div>
+				</div>
 
 				{#if isRoot}
-					<div class="space-y-2">
-						<span class="block text-xs font-medium text-muted-foreground">
-							{t('subtasks')} ({subtasks.filter((s) => s.completed).length}/{subtasks.length})
-						</span>
-						<div class="space-y-1">
-							{#each subtasks as sub (sub.id)}
-								<div class="flex items-center gap-2 rounded-md border px-2 py-1 text-xs">
-									<Checkbox
-										checked={sub.completed}
-										onCheckedChange={(val) =>
-											void plannerStore.toggleTask(sub.id, Boolean(val))}
-										class="size-3.5"
-									/>
-									<span class={cn('flex-1 truncate', sub.completed && 'line-through opacity-55')}>
-										{sub.title}
-									</span>
-									<button
-										type="button"
-										aria-label={t('deleteSubtask')}
-										onclick={() => void plannerStore.deleteTask(sub.id)}
-										class="text-muted-foreground hover:text-destructive cursor-pointer"
-									>
-										<Trash2 class="size-3" />
-									</button>
-								</div>
-							{/each}
-						</div>
-						<form onsubmit={handleAddSubtask} class="flex items-center gap-1.5">
+					<div class="divide-y border-t pt-1">
+						{#each subtasks as sub (sub.id)}
+							<div class="group/sub flex items-center gap-2.5 py-2 text-sm">
+								<Checkbox
+									checked={sub.completed}
+									onCheckedChange={(val) =>
+										void plannerStore.toggleTask(sub.id, Boolean(val))}
+									class="size-3.5"
+								/>
+								<span class={cn('flex-1 truncate', sub.completed && 'line-through opacity-55')}>
+									{sub.title}
+								</span>
+								<button
+									type="button"
+									aria-label={t('deleteSubtask')}
+									onclick={() => void plannerStore.deleteTask(sub.id)}
+									class="text-muted-foreground opacity-0 transition-opacity hover:text-destructive group-hover/sub:opacity-100 cursor-pointer"
+								>
+									<Trash2 class="size-3.5" />
+								</button>
+							</div>
+						{/each}
+
+						<form onsubmit={handleAddSubtask} class="flex items-center gap-2 py-2">
+							<Plus class="size-3.5 shrink-0 text-muted-foreground" />
 							<input
 								type="text"
 								bind:value={newSubtaskTitle}
 								placeholder={t('newSubtaskPlaceholder')}
-								class="h-8 flex-1 rounded-md border border-input bg-background px-2.5 text-xs placeholder:text-muted-foreground focus:outline-none focus:ring-2 focus:ring-ring"
+								class="w-full bg-transparent text-sm placeholder:text-muted-foreground/70 outline-none"
 							/>
-							<Button type="submit" variant="secondary" size="icon" class="size-8" aria-label={t('addSubtask')}>
-								<Plus class="size-3.5" />
-							</Button>
 						</form>
 					</div>
 				{/if}
 			</div>
-
-			<footer class="flex items-center justify-between border-t px-4 py-3">
-				<Button
-					variant="ghost"
-					size="sm"
-					class="text-destructive hover:bg-destructive/10 hover:text-destructive"
-					onclick={() => void plannerStore.deleteTask(task.id)}
-				>
-					<Trash2 class="size-3.5" />
-					{t('delete')}
-				</Button>
-				<Button variant="secondary" size="sm" onclick={() => uiStore.closeTaskDetail()}>
-					{t('done')}
-				</Button>
-			</footer>
-		</aside>
+		</div>
 	</div>
 {/if}

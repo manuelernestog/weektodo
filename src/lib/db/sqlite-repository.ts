@@ -527,6 +527,21 @@ export class SqliteRepository implements DbRepository {
 		return [...roots.map(mapTask), ...subtasks.map(mapTask)];
 	}
 
+	async listScheduledDatesInRange(startDate: string, endDate: string): Promise<string[]> {
+		const db = this.requireDb();
+		const rows = await db.select<{ scheduled_date: string }[]>(
+			`SELECT DISTINCT scheduled_date FROM tasks
+			 WHERE deleted_at IS NULL
+			   AND parent_id IS NULL
+			   AND is_skipped = 0
+			   AND scheduled_date IS NOT NULL
+			   AND scheduled_date >= $1
+			   AND scheduled_date <= $2`,
+			[startDate, endDate]
+		);
+		return rows.map((r) => r.scheduled_date);
+	}
+
 	async createTask(input: CreateTaskInput): Promise<Task> {
 		const db = this.requireDb();
 		const id = uuidv7();

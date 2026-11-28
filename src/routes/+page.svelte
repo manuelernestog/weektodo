@@ -6,15 +6,14 @@
 	import LayoutPanelTop from 'lucide-svelte/icons/layout-panel-top';
 	import ListChecks from 'lucide-svelte/icons/list-checks';
 	import ListTodo from 'lucide-svelte/icons/list-todo';
-	import Moon from 'lucide-svelte/icons/moon';
 	import RotateCcw from 'lucide-svelte/icons/rotate-ccw';
 	import Settings from 'lucide-svelte/icons/settings';
-	import Sun from 'lucide-svelte/icons/sun';
 	import { onMount } from 'svelte';
 	import ListsPanel from '$lib/components/lists/ListsPanel.svelte';
 	import SettingsSheet from '$lib/components/settings/SettingsSheet.svelte';
 	import TaskDetailSheet from '$lib/components/tasks/TaskDetailSheet.svelte';
 	import { Button } from '$lib/components/ui/button';
+	import WeekDatePicker from '$lib/components/week/WeekDatePicker.svelte';
 	import WeekPanel from '$lib/components/week/WeekPanel.svelte';
 	import { t } from '$lib/i18n';
 	import { plannerStore } from '$lib/stores/planner.svelte';
@@ -94,12 +93,16 @@
 />
 
 <div class={cn('flex h-dvh flex-col overflow-hidden bg-background', isResizing && 'select-none')}>
-	<header class="flex h-12 shrink-0 items-center justify-between gap-2 border-b px-3 sm:px-4">
-		<div class="flex items-center gap-1.5">
-			<span class="mr-2 text-sm font-semibold tracking-tight">{t('appName')}</span>
+	<header
+		class="flex h-12 shrink-0 items-center justify-between gap-2 border-b px-3 sm:grid sm:grid-cols-[1fr_auto_1fr] sm:px-4"
+	>
+		<!-- Izquierda: Marca + Navegación de semana + Mini calendario -->
+		<div class="flex min-w-0 items-center gap-1">
+			<span class="mr-1.5 text-sm font-semibold tracking-tight">{t('appName')}</span>
 			<Button
 				variant="ghost"
 				size="icon"
+				class="size-8"
 				aria-label={t('prevWeek')}
 				onclick={() => void plannerStore.prevWeek()}
 			>
@@ -108,6 +111,7 @@
 			<Button
 				variant="ghost"
 				size="icon"
+				class="size-8"
 				aria-label={t('nextWeek')}
 				onclick={() => void plannerStore.nextWeek()}
 			>
@@ -116,17 +120,46 @@
 			<Button
 				variant="outline"
 				size="sm"
-				class="hidden sm:inline-flex"
+				class="hidden h-7 px-2.5 text-xs md:inline-flex"
 				onclick={() => void plannerStore.goToToday()}
 			>
 				{t('today')}
 			</Button>
-			<span class="ml-1 hidden text-xs font-medium text-muted-foreground md:inline">
-				{plannerStore.weekRangeLabel}
-			</span>
+			<WeekDatePicker />
 		</div>
 
-		<div class="flex items-center gap-1.5 sm:gap-2">
+		<!-- Centro (Desktop): Modos de layout -->
+		<div class="hidden justify-self-center rounded-md border bg-muted/40 p-0.5 sm:inline-flex">
+			<Button
+				variant={uiStore.layoutMode === 'week' ? 'secondary' : 'ghost'}
+				size="sm"
+				class="h-7 px-2.5 text-xs"
+				onclick={() => uiStore.setLayoutMode('week')}
+			>
+				<CalendarDays class="size-3.5" />
+				{t('layoutWeek')}
+			</Button>
+			<Button
+				variant={uiStore.layoutMode === 'split' ? 'secondary' : 'ghost'}
+				size="sm"
+				class="h-7 px-2.5 text-xs"
+				onclick={() => uiStore.setLayoutMode('split')}
+			>
+				<LayoutPanelTop class="size-3.5" />
+				{t('layoutSplit')}
+			</Button>
+			<Button
+				variant={uiStore.layoutMode === 'lists' ? 'secondary' : 'ghost'}
+				size="sm"
+				class="h-7 px-2.5 text-xs"
+				onclick={() => uiStore.setLayoutMode('lists')}
+			>
+				{t('layoutLists')}
+			</Button>
+		</div>
+
+		<!-- Derecha: Rollover + Vista Lista/Bloques + espacio libre (futuro Buscador/IA) + Ajustes -->
+		<div class="flex items-center gap-1.5 justify-self-end">
 			{#if plannerStore.overdueCount > 0}
 				<Button
 					variant="outline"
@@ -137,7 +170,7 @@
 				>
 					<RotateCcw class="size-3" />
 					<span>{plannerStore.overdueCount}</span>
-					<span class="hidden md:inline">{t('toToday')}</span>
+					<span class="hidden lg:inline">{t('toToday')}</span>
 				</Button>
 			{/if}
 
@@ -149,7 +182,7 @@
 					onclick={() => uiStore.setWeekViewMode('list')}
 				>
 					<ListTodo class="size-3.5" />
-					<span class="hidden sm:inline">{t('viewList')}</span>
+					<span class="hidden md:inline">{t('viewList')}</span>
 				</Button>
 				<Button
 					variant={uiStore.weekViewMode === 'blocks' ? 'secondary' : 'ghost'}
@@ -158,55 +191,14 @@
 					onclick={() => uiStore.setWeekViewMode('blocks')}
 				>
 					<Columns3 class="size-3.5" />
-					<span class="hidden sm:inline">{t('viewBlocks')}</span>
-				</Button>
-			</div>
-
-			<div class="hidden rounded-md border bg-muted/40 p-0.5 sm:inline-flex">
-				<Button
-					variant={uiStore.layoutMode === 'week' ? 'secondary' : 'ghost'}
-					size="sm"
-					class="h-7 px-2 text-xs"
-					onclick={() => uiStore.setLayoutMode('week')}
-				>
-					<CalendarDays class="size-3.5" />
-					{t('layoutWeek')}
-				</Button>
-				<Button
-					variant={uiStore.layoutMode === 'split' ? 'secondary' : 'ghost'}
-					size="sm"
-					class="h-7 px-2 text-xs"
-					onclick={() => uiStore.setLayoutMode('split')}
-				>
-					<LayoutPanelTop class="size-3.5" />
-					{t('layoutSplit')}
-				</Button>
-				<Button
-					variant={uiStore.layoutMode === 'lists' ? 'secondary' : 'ghost'}
-					size="sm"
-					class="h-7 px-2 text-xs"
-					onclick={() => uiStore.setLayoutMode('lists')}
-				>
-					{t('layoutLists')}
+					<span class="hidden md:inline">{t('viewBlocks')}</span>
 				</Button>
 			</div>
 
 			<Button
 				variant="ghost"
 				size="icon"
-				aria-label={t('toggleTheme')}
-				onclick={() => uiStore.toggleDarkMode()}
-			>
-				{#if uiStore.darkMode}
-					<Sun class="size-4" />
-				{:else}
-					<Moon class="size-4" />
-				{/if}
-			</Button>
-
-			<Button
-				variant="ghost"
-				size="icon"
+				class="size-8"
 				aria-label={t('settings')}
 				title={t('settings')}
 				onclick={() => uiStore.openSettings()}

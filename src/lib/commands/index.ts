@@ -32,6 +32,7 @@ export interface AppCommands {
 
 	listWeekTasks(startDate: string, endDate: string): Promise<Task[]>;
 	listTasksForLists(listIds: string[]): Promise<Task[]>;
+	listScheduledDatesInRange(startDate: string, endDate: string): Promise<string[]>;
 
 	createTask(input: CreateTaskInput): Promise<Task>;
 	updateTask(id: string, patch: UpdateTaskInput): Promise<Task>;
@@ -68,6 +69,8 @@ export function createCommandBus(ctx: CommandContext): AppCommands {
 		listWeekTasks: async (startDate, endDate) =>
 			(await ctx.getRepo()).listTasksForWeek(startDate, endDate),
 		listTasksForLists: async (listIds) => (await ctx.getRepo()).listTasksForLists(listIds),
+		listScheduledDatesInRange: async (startDate, endDate) =>
+			(await ctx.getRepo()).listScheduledDatesInRange(startDate, endDate),
 
 		createTask: async (input) => (await ctx.getRepo()).createTask(input),
 		updateTask: async (id, patch) => (await ctx.getRepo()).updateTask(id, patch),

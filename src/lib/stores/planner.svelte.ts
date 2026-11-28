@@ -114,6 +114,16 @@ class PlannerStore {
 		await this.runAction(() => this.refreshWeek());
 	}
 
+	async goToDate(dateKey: string): Promise<void> {
+		this.anchorDate = dateKey;
+		await this.runAction(() => this.refreshWeek());
+	}
+
+	async getScheduledDatesInRange(startDate: string, endDate: string): Promise<Set<string>> {
+		const list = await commands.listScheduledDatesInRange(startDate, endDate);
+		return new Set(list);
+	}
+
 	async setActiveSpace(spaceId: string | null): Promise<void> {
 		uiStore.setActiveSpace(spaceId);
 		await this.runAction(() => this.refreshLists(spaceId));

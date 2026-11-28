@@ -96,6 +96,7 @@ export interface DbRepository {
 	getTaskById(id: string): Promise<Task | null>;
 	listTasksForWeek(startDate: string, endDate: string): Promise<Task[]>;
 	listTasksForLists(listIds: string[]): Promise<Task[]>;
+	listScheduledDatesInRange(startDate: string, endDate: string): Promise<string[]>;
 	createTask(input: CreateTaskInput): Promise<Task>;
 	updateTask(id: string, patch: UpdateTaskInput): Promise<Task>;
 	toggleTaskCompleted(taskId: string, completed: boolean): Promise<Task>;

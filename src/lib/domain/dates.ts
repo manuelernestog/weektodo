@@ -112,6 +112,77 @@ export function formatWeekRange(days: WeekDayInfo[], locale: Locale = 'es'): str
 	return `${first.getDate()} ${months[first.getMonth()]} ${first.getFullYear()} – ${last.getDate()} ${months[last.getMonth()]} ${last.getFullYear()}`;
 }
 
+const MONTH_FULL: Record<Locale, string[]> = {
+	es: [
+		'Enero',
+		'Febrero',
+		'Marzo',
+		'Abril',
+		'Mayo',
+		'Junio',
+		'Julio',
+		'Agosto',
+		'Septiembre',
+		'Octubre',
+		'Noviembre',
+		'Diciembre'
+	],
+	en: [
+		'January',
+		'February',
+		'March',
+		'April',
+		'May',
+		'June',
+		'July',
+		'August',
+		'September',
+		'October',
+		'November',
+		'December'
+	]
+};
+
+export interface CalendarCell {
+	dateKey: string;
+	dayNumber: number;
+	inCurrentMonth: boolean;
+	isToday: boolean;
+}
+
+export function getWeekdayHeaders(weekStartsOn: 0 | 1 = 1, locale: Locale = 'es'): string[] {
+	const labels = WEEKDAY_SHORT[locale];
+	if (weekStartsOn === 0) return [...labels];
+	return [...labels.slice(1), labels[0]];
+}
+
+export function formatMonthYear(year: number, monthIndex: number, locale: Locale = 'es'): string {
+	return `${MONTH_FULL[locale][monthIndex]} ${year}`;
+}
+
+export function getMonthCalendarGrid(
+	year: number,
+	monthIndex: number,
+	weekStartsOn: 0 | 1 = 1
+): CalendarCell[] {
+	const firstOfMonth = new Date(year, monthIndex, 1, 12, 0, 0, 0);
+	const startKey = getWeekStartKey(toDateKey(firstOfMonth), weekStartsOn);
+	const todayKey = todayDateKey();
+	const cells: CalendarCell[] = [];
+
+	for (let i = 0; i < 42; i++) {
+		const dateKey = addDays(startKey, i);
+		const d = parseDateKey(dateKey);
+		cells.push({
+			dateKey,
+			dayNumber: d.getDate(),
+			inCurrentMonth: d.getMonth() === monthIndex && d.getFullYear() === year,
+			isToday: dateKey === todayKey
+		});
+	}
+	return cells;
+}
+
 export function formatMinutes(minutes: number, timeFormat: TimeFormat = '24h'): string {
 	const norm = ((minutes % 1440) + 1440) % 1440;
 	const hours24 = Math.floor(norm / 60);

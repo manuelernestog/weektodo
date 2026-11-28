@@ -306,6 +306,23 @@ export class LocalRepository implements DbRepository {
 		return [...roots, ...subtasks];
 	}
 
+	async listScheduledDatesInRange(startDate: string, endDate: string): Promise<string[]> {
+		const dates = new Set<string>();
+		for (const t of this.state.tasks) {
+			if (
+				t.deletedAt === null &&
+				t.parentId === null &&
+				!t.isSkipped &&
+				t.scheduledDate !== null &&
+				t.scheduledDate >= startDate &&
+				t.scheduledDate <= endDate
+			) {
+				dates.add(t.scheduledDate);
+			}
+		}
+		return Array.from(dates);
+	}
+
 	async createTask(input: CreateTaskInput): Promise<Task> {
 		const title = normalizeTitle(input.title, 'título de la tarea');
 		const parentId = input.parentId ?? null;

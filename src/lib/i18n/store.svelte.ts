@@ -74,7 +74,18 @@ const DICTIONARY = {
 		exportSuccess: 'Respaldo exportado correctamente.',
 		importSuccess: 'Importación completada',
 		importInvalid: 'El archivo no tiene un formato válido de WeekToDo v2 o v3.',
-		shortcutsHint: 'Atajos: 1/2/3 layout · V vista · T hoy · Alt+←/→ semana'
+		shortcutsHint: 'Atajos: 1/2/3 layout · V vista · T hoy · Alt+←/→ semana',
+		sectionGeneral: 'General',
+		sectionAppearance: 'Apariencia',
+		sectionBehavior: 'Comportamiento',
+		sectionData: 'Datos',
+		jumpToDate: 'Ir a fecha',
+		selectDate: 'Seleccionar fecha',
+		prevMonth: 'Mes anterior',
+		nextMonth: 'Mes siguiente',
+		noDate: 'Sin fecha',
+		setSchedule: 'Horario',
+		shortcutsTitle: 'Atajos de teclado'
 	},
 	en: {
 		appName: 'WeekToDo',
@@ -146,7 +157,18 @@ const DICTIONARY = {
 		exportSuccess: 'Backup exported successfully.',
 		importSuccess: 'Import completed',
 		importInvalid: 'The file is not a valid WeekToDo v2 or v3 backup.',
-		shortcutsHint: 'Shortcuts: 1/2/3 layout · V view · T today · Alt+←/→ week'
+		shortcutsHint: 'Shortcuts: 1/2/3 layout · V view · T today · Alt+←/→ week',
+		sectionGeneral: 'General',
+		sectionAppearance: 'Appearance',
+		sectionBehavior: 'Behavior',
+		sectionData: 'Data',
+		jumpToDate: 'Jump to date',
+		selectDate: 'Select date',
+		prevMonth: 'Previous month',
+		nextMonth: 'Next month',
+		noDate: 'No date',
+		setSchedule: 'Schedule',
+		shortcutsTitle: 'Keyboard shortcuts'
 	}
 } as const;
 
