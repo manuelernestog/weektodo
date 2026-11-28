@@ -518,6 +518,43 @@ export class LocalRepository implements DbRepository {
 		this.persist();
 	}
 
+	async countOverdueTasks(todayDate: string): Promise<number> {
+		return this.state.tasks.filter(
+			(t) =>
+				t.deletedAt === null &&
+				t.parentId === null &&
+				!t.completed &&
+				!t.isSkipped &&
+				t.scheduledDate !== null &&
+				t.scheduledDate < todayDate
+		).length;
+	}
+
+	async rolloverOverdueTasks(todayDate: string): Promise<number> {
+		const now = nowUtcMs();
+		let moved = 0;
+		for (const task of this.state.tasks) {
+			if (
+				task.deletedAt === null &&
+				task.parentId === null &&
+				!task.completed &&
+				!task.isSkipped &&
+				task.scheduledDate !== null &&
+				task.scheduledDate < todayDate
+			) {
+				task.scheduledDate = todayDate;
+				task.startMinute = null;
+				task.updatedAt = now;
+				this.recordOp('task', task.id, 'upsert', { ...task }, now);
+				moved++;
+			}
+		}
+		if (moved > 0) {
+			this.persist();
+		}
+		return moved;
+	}
+
 	async listActiveRecurrenceRules(): Promise<RecurrenceRule[]> {
 		return this.state.recurrenceRules.filter((r) => r.deletedAt === null);
 	}

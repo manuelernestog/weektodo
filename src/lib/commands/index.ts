@@ -37,6 +37,8 @@ export interface AppCommands {
 	toggleTask(taskId: string, completed: boolean): Promise<Task>;
 	moveTask(taskId: string, target: MoveTaskTarget): Promise<Task>;
 	deleteTask(taskId: string): Promise<void>;
+	countOverdueTasks(todayDate: string): Promise<number>;
+	rolloverOverdueTasks(todayDate: string): Promise<number>;
 }
 
 /**
@@ -69,7 +71,10 @@ export function createCommandBus(ctx: CommandContext): AppCommands {
 		toggleTask: async (taskId, completed) =>
 			(await ctx.getRepo()).toggleTaskCompleted(taskId, completed),
 		moveTask: async (taskId, target) => (await ctx.getRepo()).moveTask(taskId, target),
-		deleteTask: async (taskId) => (await ctx.getRepo()).deleteTask(taskId)
+		deleteTask: async (taskId) => (await ctx.getRepo()).deleteTask(taskId),
+		countOverdueTasks: async (todayDate) => (await ctx.getRepo()).countOverdueTasks(todayDate),
+		rolloverOverdueTasks: async (todayDate) =>
+			(await ctx.getRepo()).rolloverOverdueTasks(todayDate)
 	};
 }
 

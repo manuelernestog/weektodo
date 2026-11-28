@@ -4,6 +4,7 @@
 	import { formatTimeRange } from '$lib/domain/dates';
 	import type { WeekViewMode } from '$lib/domain/types';
 	import { plannerStore } from '$lib/stores/planner.svelte';
+	import { uiStore } from '$lib/stores/ui.svelte';
 	import { cn } from '$lib/utils';
 
 	interface Props {
@@ -13,11 +14,18 @@
 	let { mode }: Props = $props();
 
 	let draftByDay = $state<Record<string, string>>({});
+	let dragOverDay = $state<string | null>(null);
+	let dragOverUntimedDay = $state<string | null>(null);
+	let dragOverSlot = $state<string | null>(null);
 
 	const START_HOUR = 6;
 	const END_HOUR = 22;
 	const HOUR_HEIGHT_PX = 48;
 	const hours = Array.from({ length: END_HOUR - START_HOUR + 1 }, (_, i) => START_HOUR + i);
+
+	function extractDraggedTaskId(event: DragEvent): string | null {
+		return event.dataTransfer?.getData('text/plain') || uiStore.draggingTaskId;
+	}
 
 	async function handleAddTask(event: SubmitEvent, dateKey: string) {
 		event.preventDefault();
@@ -27,12 +35,48 @@
 		await plannerStore.createTaskInDay(dateKey, title);
 	}
 
-	function blockStyle(startMinute: number, durationMinutes: number | null): string {
+	async function handleDropOnDay(event: DragEvent, dateKey: string) {
+		event.preventDefault();
+		dragOverDay = null;
+		const taskId = extractDraggedTaskId(event);
+		uiStore.setDraggingTask(null);
+		if (!taskId) return;
+		await plannerStore.moveTaskToDay(taskId, dateKey);
+	}
+
+	async function handleDropOnUntimed(event: DragEvent, dateKey: string) {
+		event.preventDefault();
+		dragOverUntimedDay = null;
+		const taskId = extractDraggedTaskId(event);
+		uiStore.setDraggingTask(null);
+		if (!taskId) return;
+		await plannerStore.moveTaskToDay(taskId, dateKey, null);
+	}
+
+	async function handleDropOnHourSlot(event: DragEvent, dateKey: string, hour: number) {
+		event.preventDefault();
+		dragOverSlot = null;
+		const taskId = extractDraggedTaskId(event);
+		uiStore.setDraggingTask(null);
+		if (!taskId) return;
+		await plannerStore.moveTaskToDay(taskId, dateKey, hour * 60);
+	}
+
+	function handleBlockDragStart(event: DragEvent, taskId: string) {
+		uiStore.setDraggingTask(taskId);
+		if (event.dataTransfer) {
+			event.dataTransfer.effectAllowed = 'move';
+			event.dataTransfer.setData('text/plain', taskId);
+		}
+	}
+
+	function blockStyle(startMinute: number, durationMinutes: number | null, color: string | null): string {
 		const dur = durationMinutes && durationMinutes > 0 ? durationMinutes : 60;
 		const offsetMin = Math.max(0, startMinute - START_HOUR * 60);
 		const top = (offsetMin / 60) * HOUR_HEIGHT_PX;
 		const height = Math.max(24, (dur / 60) * HOUR_HEIGHT_PX);
-		return `top: ${top}px; height: ${height}px;`;
+		const colorRule = color ? `border-left-color: ${color}; border-left-width: 3px;` : '';
+		return `top: ${top}px; height: ${height}px; ${colorRule}`;
 	}
 </script>
 
@@ -43,7 +87,36 @@
 		>
 			{#each plannerStore.weekDays as day (day.dateKey)}
 				{@const rootTasks = plannerStore.getRootTasksForDay(day.dateKey)}
-				<div class="flex min-h-[170px] flex-col p-2.5">
+				<div
+					role="region"
+					aria-label={`${day.weekdayLabel} ${day.dayNumber}`}
+					ondragenter={(e) => {
+						if (!uiStore.draggingTaskId) return;
+						e.preventDefault();
+						if (e.dataTransfer) e.dataTransfer.dropEffect = 'move';
+						dragOverDay = day.dateKey;
+					}}
+					ondragover={(e) => {
+						if (!uiStore.draggingTaskId) return;
+						e.preventDefault();
+						if (e.dataTransfer) e.dataTransfer.dropEffect = 'move';
+						dragOverDay = day.dateKey;
+					}}
+					ondragleave={(e) => {
+						if (
+							e.currentTarget instanceof HTMLElement &&
+							e.currentTarget.contains(e.relatedTarget as Node | null)
+						) {
+							return;
+						}
+						if (dragOverDay === day.dateKey) dragOverDay = null;
+					}}
+					ondrop={(e) => void handleDropOnDay(e, day.dateKey)}
+					class={cn(
+						'flex min-h-[170px] flex-col p-2.5 transition-colors',
+						dragOverDay === day.dateKey && 'bg-primary/5 ring-1 ring-inset ring-primary/30'
+					)}
+				>
 					<header class="mb-2 flex items-center justify-between px-1">
 						<div class="flex items-baseline gap-1.5">
 							<span
@@ -96,7 +169,36 @@
 					{@const untimed = plannerStore
 						.getRootTasksForDay(day.dateKey)
 						.filter((t) => t.startMinute === null)}
-					<div class="border-l px-2 py-1.5">
+					<div
+						role="region"
+						aria-label={`Sin hora ${day.weekdayLabel} ${day.dayNumber}`}
+						ondragenter={(e) => {
+							if (!uiStore.draggingTaskId) return;
+							e.preventDefault();
+							if (e.dataTransfer) e.dataTransfer.dropEffect = 'move';
+							dragOverUntimedDay = day.dateKey;
+						}}
+						ondragover={(e) => {
+							if (!uiStore.draggingTaskId) return;
+							e.preventDefault();
+							if (e.dataTransfer) e.dataTransfer.dropEffect = 'move';
+							dragOverUntimedDay = day.dateKey;
+						}}
+						ondragleave={(e) => {
+							if (
+								e.currentTarget instanceof HTMLElement &&
+								e.currentTarget.contains(e.relatedTarget as Node | null)
+							) {
+								return;
+							}
+							if (dragOverUntimedDay === day.dateKey) dragOverUntimedDay = null;
+						}}
+						ondrop={(e) => void handleDropOnUntimed(e, day.dateKey)}
+						class={cn(
+							'border-l px-2 py-1.5 transition-colors',
+							dragOverUntimedDay === day.dateKey && 'bg-primary/10'
+						)}
+					>
 						<div
 							class={cn(
 								'mb-1 text-xs font-medium',
@@ -132,21 +234,55 @@
 						.filter((t) => t.startMinute !== null)}
 					<div class="relative divide-y border-r last:border-r-0">
 						{#each hours as hour (hour)}
-							<div class="h-12"></div>
+							{@const slotKey = `${day.dateKey}-${hour}`}
+							<div
+								role="region"
+								aria-label={`${day.dateKey} ${hour}:00`}
+								ondragenter={(e) => {
+									if (!uiStore.draggingTaskId) return;
+									e.preventDefault();
+									if (e.dataTransfer) e.dataTransfer.dropEffect = 'move';
+									dragOverSlot = slotKey;
+								}}
+								ondragover={(e) => {
+									if (!uiStore.draggingTaskId) return;
+									e.preventDefault();
+									if (e.dataTransfer) e.dataTransfer.dropEffect = 'move';
+									dragOverSlot = slotKey;
+								}}
+								ondragleave={() => {
+									if (dragOverSlot === slotKey) dragOverSlot = null;
+								}}
+								ondrop={(e) => void handleDropOnHourSlot(e, day.dateKey, hour)}
+								class={cn(
+									'h-12 transition-colors',
+									dragOverSlot === slotKey && 'bg-primary/15'
+								)}
+							></div>
 						{/each}
 						{#each timed as block (block.id)}
 							{#if block.startMinute !== null}
-								<div
-									style={blockStyle(block.startMinute, block.durationMinutes)}
-									class="absolute inset-x-1 overflow-hidden rounded-md border bg-card p-1.5 shadow-xs"
+								<button
+									type="button"
+									draggable="true"
+									ondragstart={(e) => handleBlockDragStart(e, block.id)}
+									ondragend={() => uiStore.setDraggingTask(null)}
+									onclick={() => uiStore.openTaskDetail(block.id)}
+									style={blockStyle(block.startMinute, block.durationMinutes, block.color)}
+									class="absolute inset-x-1 overflow-hidden rounded-md border bg-card p-1.5 text-left shadow-xs transition-colors hover:bg-accent/50 cursor-pointer"
 								>
-									<div class="truncate text-xs font-medium {block.completed ? 'line-through opacity-55' : ''}">
+									<div
+										class={cn(
+											'truncate text-xs font-medium',
+											block.completed && 'line-through opacity-55'
+										)}
+									>
 										{block.title}
 									</div>
 									<div class="mt-0.5 font-mono text-[10px] text-muted-foreground">
 										{formatTimeRange(block.startMinute, block.durationMinutes)}
 									</div>
-								</div>
+								</button>
 							{/if}
 						{/each}
 					</div>

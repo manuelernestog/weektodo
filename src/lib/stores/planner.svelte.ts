@@ -1,4 +1,5 @@
 import { commands } from '$lib/commands';
+import type { UpdateTaskInput } from '$lib/db';
 import { addDays, formatWeekRange, getWeekDays, todayDateKey } from '$lib/domain/dates';
 import type { Space, Task, TaskList } from '$lib/domain/types';
 import { uiStore } from './ui.svelte';
@@ -10,6 +11,7 @@ class PlannerStore {
 	allLists = $state<TaskList[]>([]);
 	weekTasks = $state<Task[]>([]);
 	listTasks = $state<Task[]>([]);
+	overdueCount = $state<number>(0);
 	initialized = $state<boolean>(false);
 	loading = $state<boolean>(false);
 	error = $state<string | null>(null);
@@ -33,7 +35,15 @@ class PlannerStore {
 		this.error = null;
 		try {
 			await commands.init();
-			await Promise.all([this.refreshSpaces(), this.refreshWeek(), this.refreshLists(uiStore.activeSpaceId)]);
+			if (uiStore.autoRollover) {
+				await commands.rolloverOverdueTasks(todayDateKey());
+			}
+			await Promise.all([
+				this.refreshSpaces(),
+				this.refreshWeek(),
+				this.refreshLists(uiStore.activeSpaceId),
+				this.refreshOverdueCount()
+			]);
 			this.initialized = true;
 		} catch (err) {
 			this.error = err instanceof Error ? err.message : 'No se pudo inicializar la base de datos.';
@@ -65,6 +75,18 @@ class PlannerStore {
 			return;
 		}
 		this.listTasks = await commands.listTasksForLists(lists.map((l) => l.id));
+	}
+
+	async refreshOverdueCount(): Promise<void> {
+		this.overdueCount = await commands.countOverdueTasks(todayDateKey());
+	}
+
+	private async refreshAllTaskViews(): Promise<void> {
+		await Promise.all([
+			this.refreshWeek(),
+			this.refreshLists(uiStore.activeSpaceId),
+			this.refreshOverdueCount()
+		]);
 	}
 
 	async prevWeek(): Promise<void> {
@@ -102,7 +124,7 @@ class PlannerStore {
 			if (uiStore.activeSpaceId === id) {
 				uiStore.setActiveSpace(null);
 			}
-			await Promise.all([this.refreshSpaces(), this.refreshLists(uiStore.activeSpaceId), this.refreshWeek()]);
+			await Promise.all([this.refreshSpaces(), this.refreshAllTaskViews()]);
 		});
 	}
 
@@ -124,14 +146,14 @@ class PlannerStore {
 	async deleteList(id: string): Promise<void> {
 		await this.runAction(async () => {
 			await commands.deleteList(id);
-			await Promise.all([this.refreshSpaces(), this.refreshLists(uiStore.activeSpaceId), this.refreshWeek()]);
+			await Promise.all([this.refreshSpaces(), this.refreshAllTaskViews()]);
 		});
 	}
 
 	async createTaskInDay(scheduledDate: string, title: string): Promise<Task> {
 		return this.runAction(async () => {
 			const created = await commands.createTask({ title, scheduledDate });
-			await this.refreshWeek();
+			await Promise.all([this.refreshWeek(), this.refreshOverdueCount()]);
 			return created;
 		});
 	}
@@ -147,7 +169,7 @@ class PlannerStore {
 	async createSubtask(parentId: string, title: string): Promise<Task> {
 		return this.runAction(async () => {
 			const created = await commands.createTask({ title, parentId });
-			await Promise.all([this.refreshWeek(), this.refreshLists(uiStore.activeSpaceId)]);
+			await this.refreshAllTaskViews();
 			return created;
 		});
 	}
@@ -155,22 +177,93 @@ class PlannerStore {
 	async toggleTask(id: string, completed: boolean): Promise<void> {
 		await this.runAction(async () => {
 			await commands.toggleTask(id, completed);
-			await Promise.all([this.refreshWeek(), this.refreshLists(uiStore.activeSpaceId)]);
+			await this.refreshAllTaskViews();
 		});
 	}
 
 	async updateTaskTitle(id: string, title: string): Promise<void> {
-		await this.runAction(async () => {
-			await commands.updateTask(id, { title });
-			await Promise.all([this.refreshWeek(), this.refreshLists(uiStore.activeSpaceId)]);
+		await this.updateTask(id, { title });
+	}
+
+	async updateTask(id: string, patch: UpdateTaskInput): Promise<Task> {
+		return this.runAction(async () => {
+			const updated = await commands.updateTask(id, patch);
+			await this.refreshAllTaskViews();
+			return updated;
+		});
+	}
+
+	async moveTaskToDay(
+		taskId: string,
+		scheduledDate: string,
+		startMinute?: number | null,
+		durationMinutes?: number | null
+	): Promise<Task> {
+		return this.runAction(async () => {
+			const moved = await commands.moveTask(taskId, {
+				type: 'day',
+				scheduledDate,
+				startMinute,
+				durationMinutes
+			});
+			await this.refreshAllTaskViews();
+			return moved;
+		});
+	}
+
+	async moveTaskToList(taskId: string, listId: string): Promise<Task> {
+		return this.runAction(async () => {
+			const moved = await commands.moveTask(taskId, { type: 'list', listId });
+			await this.refreshAllTaskViews();
+			return moved;
+		});
+	}
+
+	async moveTaskToSubtask(taskId: string, parentId: string): Promise<Task> {
+		return this.runAction(async () => {
+			const moved = await commands.moveTask(taskId, { type: 'subtask', parentId });
+			await this.refreshAllTaskViews();
+			return moved;
 		});
 	}
 
 	async deleteTask(id: string): Promise<void> {
 		await this.runAction(async () => {
+			if (uiStore.selectedTaskId === id) {
+				uiStore.closeTaskDetail();
+			}
 			await commands.deleteTask(id);
-			await Promise.all([this.refreshWeek(), this.refreshLists(uiStore.activeSpaceId)]);
+			await this.refreshAllTaskViews();
 		});
+	}
+
+	async rolloverOverdue(): Promise<number> {
+		return this.runAction(async () => {
+			const moved = await commands.rolloverOverdueTasks(todayDateKey());
+			await this.refreshAllTaskViews();
+			return moved;
+		});
+	}
+
+	getTaskByIdFromCache(id: string): Task | null {
+		return (
+			this.weekTasks.find((t) => t.id === id) ??
+			this.listTasks.find((t) => t.id === id) ??
+			null
+		);
+	}
+
+	getSubtasksFromCache(parentId: string): Task[] {
+		const fromWeek = this.weekTasks.filter((t) => t.parentId === parentId);
+		if (fromWeek.length > 0) return fromWeek;
+		return this.listTasks.filter((t) => t.parentId === parentId);
+	}
+
+	hasSubtasks(taskId: string): boolean {
+		return (
+			this.weekTasks.some((t) => t.parentId === taskId) ||
+			this.listTasks.some((t) => t.parentId === taskId)
+		);
 	}
 
 	getSubtasksFor(parentId: string, source: Task[]): Task[] {

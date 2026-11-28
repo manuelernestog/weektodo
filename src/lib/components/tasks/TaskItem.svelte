@@ -1,6 +1,7 @@
 <script lang="ts">
 	import ChevronDown from 'lucide-svelte/icons/chevron-down';
 	import ChevronRight from 'lucide-svelte/icons/chevron-right';
+	import FileText from 'lucide-svelte/icons/file-text';
 	import Pencil from 'lucide-svelte/icons/pencil';
 	import Plus from 'lucide-svelte/icons/plus';
 	import Trash2 from 'lucide-svelte/icons/trash-2';
@@ -8,6 +9,7 @@
 	import { formatTimeRange } from '$lib/domain/dates';
 	import type { Task } from '$lib/domain/types';
 	import { plannerStore } from '$lib/stores/planner.svelte';
+	import { uiStore } from '$lib/stores/ui.svelte';
 	import { cn, focusOnMount } from '$lib/utils';
 	import Self from './TaskItem.svelte';
 
@@ -24,11 +26,15 @@
 	let showSubtasks = $state(false);
 	let addingSubtask = $state(false);
 	let newSubtaskTitle = $state('');
+	let isDropTarget = $state(false);
 
 	const isRoot = $derived(task.parentId === null);
 	const completedSubtasks = $derived(subtasks.filter((s) => s.completed).length);
 	const timeBadge = $derived(
 		task.startMinute !== null ? formatTimeRange(task.startMinute, task.durationMinutes) : null
+	);
+	const durationBadge = $derived(
+		task.startMinute === null && task.durationMinutes ? `${task.durationMinutes}m` : null
 	);
 	const linkedLabel = $derived.by(() => {
 		if (task.linkedListId) {
@@ -39,6 +45,63 @@
 		}
 		return null;
 	});
+
+	function canAcceptAsSubtask(draggedId: string | null): boolean {
+		if (!isRoot || !draggedId || draggedId === task.id) return false;
+		if (plannerStore.hasSubtasks(draggedId)) return false;
+		if (subtasks.some((s) => s.id === draggedId)) return false;
+		return true;
+	}
+
+	function handleDragStart(event: DragEvent) {
+		if (isEditing) {
+			event.preventDefault();
+			return;
+		}
+		event.stopPropagation();
+		uiStore.setDraggingTask(task.id);
+		if (event.dataTransfer) {
+			event.dataTransfer.effectAllowed = 'move';
+			event.dataTransfer.setData('text/plain', task.id);
+		}
+	}
+
+	function handleDragEnd() {
+		uiStore.setDraggingTask(null);
+		isDropTarget = false;
+	}
+
+	function handleDragOver(event: DragEvent) {
+		if (!canAcceptAsSubtask(uiStore.draggingTaskId)) return;
+		event.preventDefault();
+		event.stopPropagation();
+		if (event.dataTransfer) {
+			event.dataTransfer.dropEffect = 'move';
+		}
+		isDropTarget = true;
+	}
+
+	function handleDragLeave(event: DragEvent) {
+		if (
+			event.currentTarget instanceof HTMLElement &&
+			event.currentTarget.contains(event.relatedTarget as Node | null)
+		) {
+			return;
+		}
+		isDropTarget = false;
+	}
+
+	async function handleDrop(event: DragEvent) {
+		const draggedId =
+			event.dataTransfer?.getData('text/plain') || uiStore.draggingTaskId;
+		isDropTarget = false;
+		if (!canAcceptAsSubtask(draggedId) || !draggedId) return;
+		event.preventDefault();
+		event.stopPropagation();
+		uiStore.setDraggingTask(null);
+		showSubtasks = true;
+		await plannerStore.moveTaskToSubtask(draggedId, task.id);
+	}
 
 	function startEditing() {
 		editTitle = task.title;
@@ -73,10 +136,20 @@
 
 <div class="group/task rounded-md transition-colors">
 	<div
+		draggable={!isEditing}
+		ondragstart={handleDragStart}
+		ondragend={handleDragEnd}
+		ondragenter={handleDragOver}
+		ondragover={handleDragOver}
+		ondragleave={handleDragLeave}
+		ondrop={(e) => void handleDrop(e)}
+		role="listitem"
+		style={task.color ? `border-left-color: ${task.color}; border-left-width: 3px;` : undefined}
 		class={cn(
 			'flex items-start gap-2 rounded-md border border-transparent px-1.5 py-1 text-sm transition-colors hover:border-border hover:bg-accent/40',
 			compact && 'py-0.5 text-xs',
-			task.completed && 'opacity-55'
+			task.completed && 'opacity-55',
+			isDropTarget && 'border-primary/60 bg-primary/10'
 		)}
 	>
 		<Checkbox
@@ -100,9 +173,9 @@
 			{:else}
 				<button
 					type="button"
-					ondblclick={startEditing}
+					onclick={() => uiStore.openTaskDetail(task.id)}
 					class={cn(
-						'w-full text-left leading-snug break-words cursor-text',
+						'w-full text-left leading-snug break-words cursor-pointer',
 						task.completed && 'line-through'
 					)}
 				>
@@ -110,13 +183,20 @@
 				</button>
 			{/if}
 
-			{#if timeBadge || linkedLabel || (isRoot && subtasks.length > 0)}
+			{#if timeBadge || durationBadge || linkedLabel || task.notes || (isRoot && subtasks.length > 0)}
 				<div class="mt-0.5 flex flex-wrap items-center gap-1.5 text-[11px] text-muted-foreground">
 					{#if timeBadge}
 						<span class="rounded bg-secondary px-1.5 py-0.2 font-mono">{timeBadge}</span>
+					{:else if durationBadge}
+						<span class="rounded bg-secondary px-1.5 py-0.2 font-mono">{durationBadge}</span>
 					{/if}
 					{#if linkedLabel}
 						<span class="rounded bg-secondary px-1.5 py-0.2">{linkedLabel}</span>
+					{/if}
+					{#if task.notes}
+						<span title="Tiene notas" class="inline-flex items-center">
+							<FileText class="size-3" />
+						</span>
 					{/if}
 					{#if isRoot && subtasks.length > 0}
 						<button
@@ -155,8 +235,8 @@
 			{/if}
 			<button
 				type="button"
-				title="Editar"
-				aria-label="Editar tarea"
+				title="Renombrar"
+				aria-label="Renombrar tarea"
 				onclick={startEditing}
 				class="rounded p-1 text-muted-foreground hover:bg-secondary hover:text-foreground cursor-pointer"
 			>

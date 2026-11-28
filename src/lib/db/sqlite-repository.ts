@@ -821,6 +821,60 @@ export class SqliteRepository implements DbRepository {
 		await this.appendOplog('task', taskId, 'delete', { id: taskId, deletedAt: now }, now);
 	}
 
+	async countOverdueTasks(todayDate: string): Promise<number> {
+		const db = this.requireDb();
+		const rows = await db.select<{ cnt: number }[]>(
+			`SELECT COUNT(*) AS cnt FROM tasks
+			 WHERE deleted_at IS NULL
+			   AND parent_id IS NULL
+			   AND completed = 0
+			   AND is_skipped = 0
+			   AND scheduled_date IS NOT NULL
+			   AND scheduled_date < $1`,
+			[todayDate]
+		);
+		return rows[0]?.cnt ?? 0;
+	}
+
+	async rolloverOverdueTasks(todayDate: string): Promise<number> {
+		const db = this.requireDb();
+		const rows = await db.select<TaskRow[]>(
+			`SELECT * FROM tasks
+			 WHERE deleted_at IS NULL
+			   AND parent_id IS NULL
+			   AND completed = 0
+			   AND is_skipped = 0
+			   AND scheduled_date IS NOT NULL
+			   AND scheduled_date < $1`,
+			[todayDate]
+		);
+		if (rows.length === 0) return 0;
+
+		const now = nowUtcMs();
+		await db.execute(
+			`UPDATE tasks
+			 SET scheduled_date = $1, start_minute = NULL, updated_at = $2
+			 WHERE deleted_at IS NULL
+			   AND parent_id IS NULL
+			   AND completed = 0
+			   AND is_skipped = 0
+			   AND scheduled_date IS NOT NULL
+			   AND scheduled_date < $1`,
+			[todayDate, now]
+		);
+
+		for (const row of rows) {
+			const updated: Task = {
+				...mapTask(row),
+				scheduledDate: todayDate,
+				startMinute: null,
+				updatedAt: now
+			};
+			await this.appendOplog('task', updated.id, 'upsert', updated, now);
+		}
+		return rows.length;
+	}
+
 	async listActiveRecurrenceRules(): Promise<RecurrenceRule[]> {
 		const db = this.requireDb();
 		const rows = await db.select<RecurrenceRuleRow[]>(

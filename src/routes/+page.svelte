@@ -7,10 +7,12 @@
 	import ListChecks from 'lucide-svelte/icons/list-checks';
 	import ListTodo from 'lucide-svelte/icons/list-todo';
 	import Moon from 'lucide-svelte/icons/moon';
+	import RotateCcw from 'lucide-svelte/icons/rotate-ccw';
 	import Sun from 'lucide-svelte/icons/sun';
 	import { onMount } from 'svelte';
 	import { Button } from '$lib/components/ui/button';
 	import ListsPanel from '$lib/components/lists/ListsPanel.svelte';
+	import TaskDetailSheet from '$lib/components/tasks/TaskDetailSheet.svelte';
 	import WeekPanel from '$lib/components/week/WeekPanel.svelte';
 	import { plannerStore } from '$lib/stores/planner.svelte';
 	import { uiStore } from '$lib/stores/ui.svelte';
@@ -53,7 +55,32 @@
 			</span>
 		</div>
 
-		<div class="flex items-center gap-2">
+		<div class="flex items-center gap-1.5 sm:gap-2">
+			{#if plannerStore.overdueCount > 0}
+				<Button
+					variant="outline"
+					size="sm"
+					class="h-7 px-2 text-xs"
+					title="Mover tareas pendientes de días anteriores a Hoy"
+					onclick={() => void plannerStore.rolloverOverdue()}
+				>
+					<RotateCcw class="size-3" />
+					<span>{plannerStore.overdueCount}</span>
+					<span class="hidden md:inline">a Hoy</span>
+				</Button>
+			{/if}
+
+			<Button
+				variant={uiStore.autoRollover ? 'secondary' : 'ghost'}
+				size="sm"
+				class="hidden h-7 px-2 text-xs lg:inline-flex"
+				title="Mover automáticamente tareas atrasadas a Hoy al iniciar"
+				onclick={() => uiStore.toggleAutoRollover()}
+			>
+				<RotateCcw class="size-3" />
+				Auto-rollover
+			</Button>
+
 			<div class="inline-flex rounded-md border bg-muted/40 p-0.5">
 				<Button
 					variant={uiStore.weekViewMode === 'list' ? 'secondary' : 'ghost'}
@@ -169,7 +196,7 @@
 		<Button
 			variant={uiStore.mobileTab === 'week' ? 'secondary' : 'ghost'}
 			size="sm"
-			class="flex-1 mx-2"
+			class="mx-2 flex-1"
 			onclick={() => uiStore.setMobileTab('week')}
 		>
 			<CalendarDays class="size-4" />
@@ -178,11 +205,13 @@
 		<Button
 			variant={uiStore.mobileTab === 'lists' ? 'secondary' : 'ghost'}
 			size="sm"
-			class="flex-1 mx-2"
+			class="mx-2 flex-1"
 			onclick={() => uiStore.setMobileTab('lists')}
 		>
 			<ListChecks class="size-4" />
 			Listas
 		</Button>
 	</nav>
+
+	<TaskDetailSheet />
 </div>

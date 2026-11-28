@@ -12,13 +12,14 @@
 		NEW_SPACE_OPTION,
 		uiStore
 	} from '$lib/stores/ui.svelte';
-	import { focusOnMount } from '$lib/utils';
+	import { cn, focusOnMount } from '$lib/utils';
 
 	let creatingSpace = $state(false);
 	let newSpaceTitle = $state('');
 	let creatingList = $state(false);
 	let newListTitle = $state('');
 	let draftByList = $state<Record<string, string>>({});
+	let dragOverListId = $state<string | null>(null);
 
 	const selectedSpaceValue = $derived(uiStore.activeSpaceId ?? DEFAULT_SPACE_VALUE);
 	const selectedLabel = $derived.by(() => {
@@ -60,6 +61,15 @@
 		if (!title) return;
 		draftByList[listId] = '';
 		await plannerStore.createTaskInList(listId, title);
+	}
+
+	async function handleDropOnList(event: DragEvent, listId: string) {
+		event.preventDefault();
+		dragOverListId = null;
+		const taskId = event.dataTransfer?.getData('text/plain') || uiStore.draggingTaskId;
+		uiStore.setDraggingTask(null);
+		if (!taskId) return;
+		await plannerStore.moveTaskToList(taskId, listId);
 	}
 </script>
 
@@ -183,7 +193,34 @@
 				{@const rootTasks = plannerStore.getRootTasksForList(list.id)}
 				{@const completedCount = rootTasks.filter((t) => t.completed).length}
 				{@const progressPct = rootTasks.length > 0 ? Math.round((completedCount / rootTasks.length) * 100) : 0}
-				<article class="group/list flex w-72 shrink-0 flex-col rounded-lg border bg-card p-3 shadow-xs">
+				<article
+					ondragenter={(e) => {
+						if (!uiStore.draggingTaskId) return;
+						e.preventDefault();
+						if (e.dataTransfer) e.dataTransfer.dropEffect = 'move';
+						dragOverListId = list.id;
+					}}
+					ondragover={(e) => {
+						if (!uiStore.draggingTaskId) return;
+						e.preventDefault();
+						if (e.dataTransfer) e.dataTransfer.dropEffect = 'move';
+						dragOverListId = list.id;
+					}}
+					ondragleave={(e) => {
+						if (
+							e.currentTarget instanceof HTMLElement &&
+							e.currentTarget.contains(e.relatedTarget as Node | null)
+						) {
+							return;
+						}
+						if (dragOverListId === list.id) dragOverListId = null;
+					}}
+					ondrop={(e) => void handleDropOnList(e, list.id)}
+					class={cn(
+						'group/list flex w-72 shrink-0 flex-col rounded-lg border bg-card p-3 shadow-xs transition-colors',
+						dragOverListId === list.id && 'border-primary/60 bg-primary/5'
+					)}
+				>
 					<header class="mb-2 flex items-center justify-between gap-2">
 						<h3 class="truncate text-sm font-medium">{list.title}</h3>
 						<div class="flex items-center gap-1.5">

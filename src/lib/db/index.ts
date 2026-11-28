@@ -100,6 +100,8 @@ export interface DbRepository {
 	toggleTaskCompleted(taskId: string, completed: boolean): Promise<Task>;
 	moveTask(taskId: string, target: MoveTaskTarget): Promise<Task>;
 	deleteTask(taskId: string): Promise<void>;
+	countOverdueTasks(todayDate: string): Promise<number>;
+	rolloverOverdueTasks(todayDate: string): Promise<number>;
 
 	listActiveRecurrenceRules(): Promise<RecurrenceRule[]>;
 }
