@@ -1,5 +1,6 @@
 <script lang="ts">
 	import Check from 'lucide-svelte/icons/check';
+	import GripVertical from 'lucide-svelte/icons/grip-vertical';
 	import Plus from 'lucide-svelte/icons/plus';
 	import Trash2 from 'lucide-svelte/icons/trash-2';
 	import X from 'lucide-svelte/icons/x';
@@ -20,7 +21,9 @@
 	let creatingList = $state(false);
 	let newListTitle = $state('');
 	let draftByList = $state<Record<string, string>>({});
-	let dragOverListId = $state<string | null>(null);
+	let dragOverTaskListId = $state<string | null>(null);
+	let draggingListId = $state<string | null>(null);
+	let dragOverReorderListId = $state<string | null>(null);
 
 	const selectedSpaceValue = $derived(uiStore.activeSpaceId ?? DEFAULT_SPACE_VALUE);
 	const selectedLabel = $derived.by(() => {
@@ -64,13 +67,44 @@
 		await plannerStore.createTaskInList(listId, title);
 	}
 
-	async function handleDropOnList(event: DragEvent, listId: string) {
+	function handleListDragStart(event: DragEvent, listId: string) {
+		draggingListId = listId;
+		if (event.dataTransfer) {
+			event.dataTransfer.effectAllowed = 'move';
+			event.dataTransfer.setData('application/x-weektodo-list-reorder', listId);
+		}
+	}
+
+	function handleListDragEnd() {
+		draggingListId = null;
+		dragOverReorderListId = null;
+	}
+
+	async function handleDropOnList(event: DragEvent, targetListId: string) {
 		event.preventDefault();
-		dragOverListId = null;
+		dragOverTaskListId = null;
+		dragOverReorderListId = null;
+
+		const sourceListId =
+			event.dataTransfer?.getData('application/x-weektodo-list-reorder') || draggingListId;
+		draggingListId = null;
+		if (sourceListId) {
+			if (sourceListId === targetListId) return;
+			const currentIds = plannerStore.lists.map((l) => l.id);
+			const fromIdx = currentIds.indexOf(sourceListId);
+			const toIdx = currentIds.indexOf(targetListId);
+			if (fromIdx === -1 || toIdx === -1) return;
+			const reordered = [...currentIds];
+			const [moved] = reordered.splice(fromIdx, 1);
+			reordered.splice(toIdx, 0, moved);
+			await plannerStore.reorderLists(reordered);
+			return;
+		}
+
 		const taskId = event.dataTransfer?.getData('text/plain') || uiStore.draggingTaskId;
 		uiStore.setDraggingTask(null);
 		if (!taskId) return;
-		await plannerStore.moveTaskToList(taskId, listId);
+		await plannerStore.moveTaskToList(taskId, targetListId);
 	}
 </script>
 
@@ -196,16 +230,28 @@
 				{@const progressPct = rootTasks.length > 0 ? Math.round((completedCount / rootTasks.length) * 100) : 0}
 				<article
 					ondragenter={(e) => {
+						if (draggingListId && draggingListId !== list.id) {
+							e.preventDefault();
+							if (e.dataTransfer) e.dataTransfer.dropEffect = 'move';
+							dragOverReorderListId = list.id;
+							return;
+						}
 						if (!uiStore.draggingTaskId) return;
 						e.preventDefault();
 						if (e.dataTransfer) e.dataTransfer.dropEffect = 'move';
-						dragOverListId = list.id;
+						dragOverTaskListId = list.id;
 					}}
 					ondragover={(e) => {
+						if (draggingListId && draggingListId !== list.id) {
+							e.preventDefault();
+							if (e.dataTransfer) e.dataTransfer.dropEffect = 'move';
+							dragOverReorderListId = list.id;
+							return;
+						}
 						if (!uiStore.draggingTaskId) return;
 						e.preventDefault();
 						if (e.dataTransfer) e.dataTransfer.dropEffect = 'move';
-						dragOverListId = list.id;
+						dragOverTaskListId = list.id;
 					}}
 					ondragleave={(e) => {
 						if (
@@ -214,17 +260,31 @@
 						) {
 							return;
 						}
-						if (dragOverListId === list.id) dragOverListId = null;
+						if (dragOverTaskListId === list.id) dragOverTaskListId = null;
+						if (dragOverReorderListId === list.id) dragOverReorderListId = null;
 					}}
 					ondrop={(e) => void handleDropOnList(e, list.id)}
 					class={cn(
 						'group/list flex w-72 shrink-0 flex-col rounded-lg border bg-card p-3 shadow-xs transition-colors',
-						dragOverListId === list.id && 'border-primary/60 bg-primary/5'
+						draggingListId === list.id && 'opacity-50',
+						dragOverTaskListId === list.id && 'border-primary/60 bg-primary/5',
+						dragOverReorderListId === list.id && 'border-primary ring-2 ring-primary/30'
 					)}
 				>
 					<header class="mb-2 flex items-center justify-between gap-2">
-						<h3 class="truncate text-sm font-medium">{list.title}</h3>
-						<div class="flex items-center gap-1.5">
+						<div
+							role="button"
+							tabindex="0"
+							draggable="true"
+							title={t('dragListToReorder')}
+							ondragstart={(e) => handleListDragStart(e, list.id)}
+							ondragend={handleListDragEnd}
+							class="flex min-w-0 flex-1 cursor-grab items-center gap-1 active:cursor-grabbing"
+						>
+							<GripVertical class="size-3.5 shrink-0 text-muted-foreground/50 opacity-0 transition-opacity group-hover/list:opacity-100" />
+							<h3 class="truncate text-sm font-medium">{list.title}</h3>
+						</div>
+						<div class="flex shrink-0 items-center gap-1.5">
 							<span class="text-[11px] text-muted-foreground">
 								{completedCount}/{rootTasks.length}
 							</span>

@@ -85,7 +85,21 @@ const DICTIONARY = {
 		nextMonth: 'Mes siguiente',
 		noDate: 'Sin fecha',
 		setSchedule: 'Horario',
-		shortcutsTitle: 'Atajos de teclado'
+		shortcutsTitle: 'Atajos de teclado',
+		linkListOrSpace: 'Vincular lista o espacio',
+		unlink: 'Desvincular',
+		linkedTo: 'Vinculado a',
+		focusMode: 'Modo enfoque',
+		editBlock: 'Editar bloque',
+		newBlockPlaceholder: 'Nuevo bloque...',
+		dragListToSchedule: 'Arrastra para crear un bloque vinculado a esta lista',
+		dragSpaceToSchedule: 'Arrastra para crear un bloque vinculado a este espacio',
+		noTasksInList: 'No hay tareas en esta lista.',
+		sessionCompleted: 'Sesión completada',
+		markSessionDone: 'Completar sesión',
+		openInLists: 'Abrir en Listas',
+		dragListToReorder: 'Arrastra para reordenar esta lista',
+		openLinked: 'Abrir vinculado'
 	},
 	en: {
 		appName: 'WeekToDo',
@@ -168,7 +182,21 @@ const DICTIONARY = {
 		nextMonth: 'Next month',
 		noDate: 'No date',
 		setSchedule: 'Schedule',
-		shortcutsTitle: 'Keyboard shortcuts'
+		shortcutsTitle: 'Keyboard shortcuts',
+		linkListOrSpace: 'Link list or space',
+		unlink: 'Unlink',
+		linkedTo: 'Linked to',
+		focusMode: 'Focus mode',
+		editBlock: 'Edit block',
+		newBlockPlaceholder: 'New block...',
+		dragListToSchedule: 'Drag to create a block linked to this list',
+		dragSpaceToSchedule: 'Drag to create a block linked to this space',
+		noTasksInList: 'No tasks in this list.',
+		sessionCompleted: 'Session completed',
+		markSessionDone: 'Complete session',
+		openInLists: 'Open in Lists',
+		dragListToReorder: 'Drag to reorder this list',
+		openLinked: 'Open linked'
 	}
 } as const;
 

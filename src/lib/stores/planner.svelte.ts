@@ -23,6 +23,7 @@ class PlannerStore {
 	allLists = $state<TaskList[]>([]);
 	weekTasks = $state<Task[]>([]);
 	listTasks = $state<Task[]>([]);
+	linkedTasks = $state<Task[]>([]);
 	overdueCount = $state<number>(0);
 	initialized = $state<boolean>(false);
 	loading = $state<boolean>(false);
@@ -58,6 +59,7 @@ class PlannerStore {
 				this.refreshLists(uiStore.activeSpaceId),
 				this.refreshOverdueCount()
 			]);
+			await this.refreshLinkedTasks();
 			this.initialized = true;
 		} catch (err) {
 			this.error = err instanceof Error ? err.message : 'No se pudo inicializar la base de datos.';
@@ -75,6 +77,27 @@ class PlannerStore {
 	async refreshWeek(): Promise<void> {
 		const { startDate, endDate } = getWeekQueryBounds(this.anchorDate, uiStore.weekStartsOn);
 		this.weekTasks = await commands.listWeekTasks(startDate, endDate);
+		await this.refreshLinkedTasks();
+	}
+
+	async refreshLinkedTasks(): Promise<void> {
+		const listIds = new Set<string>();
+		for (const t of this.weekTasks) {
+			if (t.parentId !== null) continue;
+			if (t.linkedListId) listIds.add(t.linkedListId);
+			if (t.linkedSpaceId) {
+				for (const l of this.allLists) {
+					if (l.spaceId === t.linkedSpaceId) {
+						listIds.add(l.id);
+					}
+				}
+			}
+		}
+		if (listIds.size === 0) {
+			this.linkedTasks = [];
+			return;
+		}
+		this.linkedTasks = await commands.listTasksForLists(Array.from(listIds));
 	}
 
 	async refreshLists(spaceId: string | null = uiStore.activeSpaceId): Promise<void> {
@@ -163,6 +186,22 @@ class PlannerStore {
 		});
 	}
 
+	async reorderLists(orderedIds: string[]): Promise<void> {
+		await this.runAction(async () => {
+			const updates: Promise<unknown>[] = [];
+			orderedIds.forEach((id, idx) => {
+				const nextOrder = (idx + 1) * 1000;
+				const current = this.lists.find((l) => l.id === id);
+				if (current && current.sortOrder !== nextOrder) {
+					updates.push(commands.updateList(id, { sortOrder: nextOrder }));
+				}
+			});
+			if (updates.length === 0) return;
+			await Promise.all(updates);
+			await Promise.all([this.refreshSpaces(), this.refreshLists(uiStore.activeSpaceId)]);
+		});
+	}
+
 	async deleteList(id: string): Promise<void> {
 		await this.runAction(async () => {
 			await commands.deleteList(id);
@@ -176,6 +215,78 @@ class PlannerStore {
 			await Promise.all([this.refreshWeek(), this.refreshOverdueCount()]);
 			return created;
 		});
+	}
+
+	async createTimedBlock(
+		scheduledDate: string,
+		startMinute: number,
+		title: string,
+		durationMinutes = 60
+	): Promise<Task> {
+		return this.runAction(async () => {
+			const created = await commands.createTask({
+				title,
+				scheduledDate,
+				startMinute,
+				durationMinutes
+			});
+			await Promise.all([this.refreshWeek(), this.refreshOverdueCount()]);
+			return created;
+		});
+	}
+
+	async createLinkedListBlock(
+		listId: string,
+		scheduledDate: string,
+		startMinute: number | null = null,
+		durationMinutes: number | null = null
+	): Promise<Task> {
+		return this.runAction(async () => {
+			const list = this.allLists.find((l) => l.id === listId);
+			if (!list) throw new Error('Lista no encontrada.');
+			const effectiveDuration = startMinute !== null ? (durationMinutes ?? 60) : durationMinutes;
+			const created = await commands.createTask({
+				title: list.title,
+				color: list.color,
+				scheduledDate,
+				startMinute,
+				durationMinutes: effectiveDuration,
+				linkedListId: listId
+			});
+			await Promise.all([this.refreshWeek(), this.refreshOverdueCount()]);
+			return created;
+		});
+	}
+
+	async createLinkedSpaceBlock(
+		spaceId: string,
+		scheduledDate: string,
+		startMinute: number | null = null,
+		durationMinutes: number | null = null
+	): Promise<Task> {
+		return this.runAction(async () => {
+			const space = this.spaces.find((s) => s.id === spaceId);
+			if (!space) throw new Error('Espacio no encontrado.');
+			const effectiveDuration = startMinute !== null ? (durationMinutes ?? 60) : durationMinutes;
+			const created = await commands.createTask({
+				title: space.title,
+				color: space.color,
+				scheduledDate,
+				startMinute,
+				durationMinutes: effectiveDuration,
+				linkedSpaceId: spaceId
+			});
+			await Promise.all([this.refreshWeek(), this.refreshOverdueCount()]);
+			return created;
+		});
+	}
+
+	async linkTaskToList(taskId: string, listId: string | null): Promise<Task> {
+		return this.updateTask(taskId, { linkedListId: listId, linkedSpaceId: null });
+	}
+
+	async linkTaskToSpace(taskId: string, spaceId: string | null): Promise<Task> {
+		return this.updateTask(taskId, { linkedSpaceId: spaceId, linkedListId: null });
 	}
 
 	async createTaskInList(listId: string, title: string): Promise<Task> {
@@ -252,6 +363,9 @@ class PlannerStore {
 			if (uiStore.selectedTaskId === id) {
 				uiStore.closeTaskDetail();
 			}
+			if (uiStore.focusTaskId === id) {
+				uiStore.closeFocusDrawer();
+			}
 			await commands.deleteTask(id);
 			await this.refreshAllTaskViews();
 		});
@@ -319,6 +433,48 @@ class PlannerStore {
 	getSpaceTitleById(spaceId: string | null): string | null {
 		if (!spaceId) return null;
 		return this.spaces.find((s) => s.id === spaceId)?.title ?? null;
+	}
+
+	getListsInSpace(spaceId: string): TaskList[] {
+		return this.allLists.filter((l) => l.spaceId === spaceId);
+	}
+
+	private getMergedLinkedPool(): Task[] {
+		if (this.linkedTasks.length === 0) return this.listTasks;
+		const map = new Map<string, Task>();
+		for (const t of this.listTasks) map.set(t.id, t);
+		for (const t of this.linkedTasks) map.set(t.id, t);
+		return Array.from(map.values());
+	}
+
+	getRootTasksForLinkedList(listId: string): Task[] {
+		return this.getMergedLinkedPool().filter(
+			(t) => t.parentId === null && t.listId === listId
+		);
+	}
+
+	getSubtasksForLinkedTask(parentId: string): Task[] {
+		return this.getMergedLinkedPool().filter((t) => t.parentId === parentId);
+	}
+
+	getListProgress(listId: string): { completed: number; total: number } {
+		const roots = this.getRootTasksForLinkedList(listId);
+		return {
+			completed: roots.filter((t) => t.completed).length,
+			total: roots.length
+		};
+	}
+
+	getSpaceProgress(spaceId: string): { completed: number; total: number } {
+		const lists = this.getListsInSpace(spaceId);
+		let completed = 0;
+		let total = 0;
+		for (const l of lists) {
+			const p = this.getListProgress(l.id);
+			completed += p.completed;
+			total += p.total;
+		}
+		return { completed, total };
 	}
 }
 

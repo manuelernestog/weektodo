@@ -2,6 +2,7 @@
 	import ChevronDown from 'lucide-svelte/icons/chevron-down';
 	import ChevronRight from 'lucide-svelte/icons/chevron-right';
 	import FileText from 'lucide-svelte/icons/file-text';
+	import FolderKanban from 'lucide-svelte/icons/folder-kanban';
 	import Pencil from 'lucide-svelte/icons/pencil';
 	import Plus from 'lucide-svelte/icons/plus';
 	import Trash2 from 'lucide-svelte/icons/trash-2';
@@ -39,12 +40,16 @@
 	const durationBadge = $derived(
 		task.startMinute === null && task.durationMinutes ? `${task.durationMinutes}m` : null
 	);
-	const linkedLabel = $derived.by(() => {
+	const linkedInfo = $derived.by(() => {
 		if (task.linkedListId) {
-			return plannerStore.getListTitleById(task.linkedListId);
+			const name = plannerStore.getListTitleById(task.linkedListId);
+			const prog = plannerStore.getListProgress(task.linkedListId);
+			return name ? { label: `${name} · ${prog.completed}/${prog.total}`, type: 'list' as const } : null;
 		}
 		if (task.linkedSpaceId) {
-			return plannerStore.getSpaceTitleById(task.linkedSpaceId);
+			const name = plannerStore.getSpaceTitleById(task.linkedSpaceId);
+			const prog = plannerStore.getSpaceProgress(task.linkedSpaceId);
+			return name ? { label: `${name} · ${prog.completed}/${prog.total}`, type: 'space' as const } : null;
 		}
 		return null;
 	});
@@ -104,6 +109,15 @@
 		uiStore.setDraggingTask(null);
 		showSubtasks = true;
 		await plannerStore.moveTaskToSubtask(draggedId, task.id);
+	}
+
+	function handleLinkedBadgeClick(event: MouseEvent) {
+		event.stopPropagation();
+		if (task.linkedSpaceId && typeof window !== 'undefined' && window.innerWidth >= 640 && uiStore.layoutMode === 'split') {
+			void plannerStore.setActiveSpace(task.linkedSpaceId);
+			return;
+		}
+		uiStore.openFocusDrawer(task.id);
 	}
 
 	function startEditing() {
@@ -186,15 +200,23 @@
 				</button>
 			{/if}
 
-			{#if timeBadge || durationBadge || linkedLabel || task.notes || (isRoot && subtasks.length > 0)}
+			{#if timeBadge || durationBadge || linkedInfo || task.notes || (isRoot && subtasks.length > 0)}
 				<div class="mt-0.5 flex flex-wrap items-center gap-1.5 text-[11px] text-muted-foreground">
 					{#if timeBadge}
 						<span class="rounded bg-secondary px-1.5 py-0.2 font-mono">{timeBadge}</span>
 					{:else if durationBadge}
 						<span class="rounded bg-secondary px-1.5 py-0.2 font-mono">{durationBadge}</span>
 					{/if}
-					{#if linkedLabel}
-						<span class="rounded bg-secondary px-1.5 py-0.2">{linkedLabel}</span>
+					{#if linkedInfo}
+						<button
+							type="button"
+							title={t('focusMode')}
+							onclick={handleLinkedBadgeClick}
+							class="inline-flex items-center gap-1 rounded bg-secondary px-1.5 py-0.2 text-foreground/85 hover:bg-accent cursor-pointer"
+						>
+							<FolderKanban class="size-2.5" />
+							<span>{linkedInfo.label}</span>
+						</button>
 					{/if}
 					{#if task.notes}
 						<span title={t('hasNotes')} class="inline-flex items-center">

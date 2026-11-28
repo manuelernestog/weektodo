@@ -56,6 +56,7 @@ class UiStore {
 	activeSpaceId = $state<string | null>(null);
 	darkMode = $state<boolean>(loadBoolean(KEYS.darkMode, false));
 	selectedTaskId = $state<string | null>(null);
+	focusTaskId = $state<string | null>(null);
 	draggingTaskId = $state<string | null>(null);
 	autoRollover = $state<boolean>(loadBoolean(KEYS.autoRollover, false));
 	weekStartsOn = $state<0 | 1>(loadWeekStartsOn());
@@ -92,6 +93,14 @@ class UiStore {
 
 	closeTaskDetail() {
 		this.selectedTaskId = null;
+	}
+
+	openFocusDrawer(taskId: string) {
+		this.focusTaskId = taskId;
+	}
+
+	closeFocusDrawer() {
+		this.focusTaskId = null;
 	}
 
 	setDraggingTask(taskId: string | null) {

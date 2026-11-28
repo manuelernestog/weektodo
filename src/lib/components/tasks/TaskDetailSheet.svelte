@@ -2,6 +2,8 @@
 	import Calendar from 'lucide-svelte/icons/calendar';
 	import ChevronDown from 'lucide-svelte/icons/chevron-down';
 	import Clock from 'lucide-svelte/icons/clock';
+	import FolderKanban from 'lucide-svelte/icons/folder-kanban';
+	import Link2 from 'lucide-svelte/icons/link-2';
 	import ListChecks from 'lucide-svelte/icons/list-checks';
 	import Plus from 'lucide-svelte/icons/plus';
 	import Trash2 from 'lucide-svelte/icons/trash-2';
@@ -41,7 +43,7 @@
 	let draftDate = $state('');
 	let draftStartTime = $state('');
 	let newSubtaskTitle = $state('');
-	let activePanel = $state<'move' | 'time' | 'color' | null>(null);
+	let activePanel = $state<'move' | 'time' | 'color' | 'link' | null>(null);
 
 	$effect(() => {
 		if (!task) {
@@ -64,7 +66,7 @@
 		}
 	}
 
-	function togglePanel(panel: 'move' | 'time' | 'color') {
+	function togglePanel(panel: 'move' | 'time' | 'color' | 'link') {
 		activePanel = activePanel === panel ? null : panel;
 	}
 
@@ -166,6 +168,37 @@
 				</button>
 
 				<div class="flex items-center gap-1">
+					{#if isRoot && task.scheduledDate}
+						{#if task.linkedListId || task.linkedSpaceId}
+							<button
+								type="button"
+								title={t('openLinked')}
+								aria-label={t('openLinked')}
+								onclick={() => {
+									const id = task.id;
+									uiStore.closeTaskDetail();
+									uiStore.openFocusDrawer(id);
+								}}
+								class="flex size-7 items-center justify-center rounded-md text-muted-foreground transition-colors hover:bg-accent hover:text-foreground cursor-pointer"
+							>
+								<FolderKanban class="size-3.5" />
+							</button>
+						{/if}
+						<button
+							type="button"
+							title={t('linkListOrSpace')}
+							aria-label={t('linkListOrSpace')}
+							onclick={() => togglePanel('link')}
+							class={cn(
+								'flex size-7 items-center justify-center rounded-md text-muted-foreground transition-colors hover:bg-accent hover:text-foreground cursor-pointer',
+								(activePanel === 'link' || task.linkedListId || task.linkedSpaceId) &&
+									'bg-secondary text-foreground'
+							)}
+						>
+							<Link2 class="size-3.5" />
+						</button>
+					{/if}
+
 					{#if isRoot}
 						<button
 							type="button"
@@ -306,6 +339,59 @@
 							</Button>
 						{/if}
 					</div>
+				</div>
+			{:else if activePanel === 'link' && isRoot && task.scheduledDate}
+				<div class="space-y-2.5 border-b bg-muted/25 px-4 py-3">
+					<div class="flex items-center justify-between">
+						<span class="text-xs font-medium text-muted-foreground">{t('linkListOrSpace')}</span>
+						{#if task.linkedListId || task.linkedSpaceId}
+							<Button
+								variant="ghost"
+								size="sm"
+								class="h-6 px-2 text-xs"
+								onclick={() => {
+									activePanel = null;
+									void plannerStore.linkTaskToList(task.id, null);
+								}}
+							>
+								{t('unlink')}
+							</Button>
+						{/if}
+					</div>
+					{#if plannerStore.allLists.length > 0}
+						<div class="flex flex-wrap gap-1.5">
+							{#each plannerStore.allLists as list (list.id)}
+								<Button
+									variant={task.linkedListId === list.id ? 'secondary' : 'outline'}
+									size="sm"
+									class="h-7 px-2 text-xs"
+									onclick={() => {
+										activePanel = null;
+										void plannerStore.linkTaskToList(task.id, list.id);
+									}}
+								>
+									{list.title}
+								</Button>
+							{/each}
+						</div>
+					{/if}
+					{#if plannerStore.spaces.length > 0}
+						<div class="flex flex-wrap gap-1.5 border-t pt-2">
+							{#each plannerStore.spaces as space (space.id)}
+								<Button
+									variant={task.linkedSpaceId === space.id ? 'secondary' : 'outline'}
+									size="sm"
+									class="h-7 px-2 text-xs"
+									onclick={() => {
+										activePanel = null;
+										void plannerStore.linkTaskToSpace(task.id, space.id);
+									}}
+								>
+									{space.title}
+								</Button>
+							{/each}
+						</div>
+					{/if}
 				</div>
 			{:else if activePanel === 'color'}
 				<div class="flex flex-wrap items-center gap-2 border-b bg-muted/25 px-4 py-3">

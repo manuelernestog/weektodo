@@ -1,12 +1,15 @@
 <script lang="ts">
+	import FolderKanban from 'lucide-svelte/icons/folder-kanban';
 	import Plus from 'lucide-svelte/icons/plus';
+	import { onMount } from 'svelte';
 	import TaskItem from '$lib/components/tasks/TaskItem.svelte';
+	import { Checkbox } from '$lib/components/ui/checkbox';
 	import { formatHourLabel, formatTimeRange } from '$lib/domain/dates';
-	import type { WeekViewMode } from '$lib/domain/types';
+	import type { Task, WeekViewMode } from '$lib/domain/types';
 	import { t } from '$lib/i18n';
 	import { plannerStore } from '$lib/stores/planner.svelte';
 	import { uiStore } from '$lib/stores/ui.svelte';
-	import { cn } from '$lib/utils';
+	import { cn, focusOnMount } from '$lib/utils';
 
 	interface Props {
 		mode: WeekViewMode;
@@ -19,14 +22,54 @@
 	let dragOverUntimedDay = $state<string | null>(null);
 	let dragOverSlot = $state<string | null>(null);
 
+	// Creación rápida de bloque horario por clic en celda
+	let creatingSlot = $state<{ dateKey: string; hour: number } | null>(null);
+	let newBlockTitle = $state('');
+
+	// Redimensionamiento bidireccional ('top' | 'bottom') de bloque horario
+	let resizingBlockId = $state<string | null>(null);
+	let resizeEdge = $state<'top' | 'bottom' | null>(null);
+	let resizeStartY = $state(0);
+	let resizeInitialStart = $state(0);
+	let resizeInitialDuration = $state(60);
+	let resizePreviewStart = $state<number | null>(null);
+	let resizePreviewDuration = $state<number | null>(null);
+	let hoveringHandleBlockId = $state<string | null>(null);
+	let justResized = $state(false);
+
+	// Indicador de hora actual
+	let nowMinutes = $state(new Date().getHours() * 60 + new Date().getMinutes());
+
+	onMount(() => {
+		const timer = setInterval(() => {
+			const now = new Date();
+			nowMinutes = now.getHours() * 60 + now.getMinutes();
+		}, 60_000);
+		return () => clearInterval(timer);
+	});
+
 	const START_HOUR = 6;
 	const END_HOUR = 22;
 	const HOUR_HEIGHT_PX = 48;
 	const dayCount = $derived(Math.max(1, plannerStore.weekDays.length));
 	const hours = Array.from({ length: END_HOUR - START_HOUR + 1 }, (_, i) => START_HOUR + i);
+	const showNowLine = $derived(nowMinutes >= START_HOUR * 60 && nowMinutes <= (END_HOUR + 1) * 60);
+	const nowLineTopPx = $derived(((nowMinutes - START_HOUR * 60) / 60) * HOUR_HEIGHT_PX);
 
-	function extractDraggedTaskId(event: DragEvent): string | null {
+	function extractTaskId(event: DragEvent): string | null {
 		return event.dataTransfer?.getData('text/plain') || uiStore.draggingTaskId;
+	}
+
+	async function handleTaskDrop(
+		event: DragEvent,
+		scheduledDate: string,
+		startMinute?: number | null
+	) {
+		event.preventDefault();
+		const taskId = extractTaskId(event);
+		uiStore.setDraggingTask(null);
+		if (!taskId) return;
+		await plannerStore.moveTaskToDay(taskId, scheduledDate, startMinute);
 	}
 
 	async function handleAddTask(event: SubmitEvent, dateKey: string) {
@@ -37,34 +80,27 @@
 		await plannerStore.createTaskInDay(dateKey, title);
 	}
 
-	async function handleDropOnDay(event: DragEvent, dateKey: string) {
-		event.preventDefault();
-		dragOverDay = null;
-		const taskId = extractDraggedTaskId(event);
-		uiStore.setDraggingTask(null);
-		if (!taskId) return;
-		await plannerStore.moveTaskToDay(taskId, dateKey);
+	function openSlotInput(dateKey: string, hour: number) {
+		creatingSlot = { dateKey, hour };
+		newBlockTitle = '';
 	}
 
-	async function handleDropOnUntimed(event: DragEvent, dateKey: string) {
+	async function submitSlotInput(event: SubmitEvent) {
 		event.preventDefault();
-		dragOverUntimedDay = null;
-		const taskId = extractDraggedTaskId(event);
-		uiStore.setDraggingTask(null);
-		if (!taskId) return;
-		await plannerStore.moveTaskToDay(taskId, dateKey, null);
-	}
-
-	async function handleDropOnHourSlot(event: DragEvent, dateKey: string, hour: number) {
-		event.preventDefault();
-		dragOverSlot = null;
-		const taskId = extractDraggedTaskId(event);
-		uiStore.setDraggingTask(null);
-		if (!taskId) return;
-		await plannerStore.moveTaskToDay(taskId, dateKey, hour * 60);
+		if (!creatingSlot) return;
+		const title = newBlockTitle.trim();
+		const target = creatingSlot;
+		creatingSlot = null;
+		newBlockTitle = '';
+		if (!title) return;
+		await plannerStore.createTimedBlock(target.dateKey, target.hour * 60, title, 60);
 	}
 
 	function handleBlockDragStart(event: DragEvent, taskId: string) {
+		if (resizingBlockId === taskId || hoveringHandleBlockId === taskId) {
+			event.preventDefault();
+			return;
+		}
 		uiStore.setDraggingTask(taskId);
 		if (event.dataTransfer) {
 			event.dataTransfer.effectAllowed = 'move';
@@ -72,15 +108,121 @@
 		}
 	}
 
-	function blockStyle(startMinute: number, durationMinutes: number | null, color: string | null): string {
-		const dur = durationMinutes && durationMinutes > 0 ? durationMinutes : 60;
-		const offsetMin = Math.max(0, startMinute - START_HOUR * 60);
+	function startResize(event: PointerEvent, block: Task, edge: 'top' | 'bottom') {
+		if (block.startMinute === null) return;
+		event.preventDefault();
+		event.stopPropagation();
+		resizingBlockId = block.id;
+		resizeEdge = edge;
+		resizeStartY = event.clientY;
+		resizeInitialStart = block.startMinute;
+		resizeInitialDuration =
+			block.durationMinutes && block.durationMinutes > 0 ? block.durationMinutes : 60;
+		resizePreviewStart = resizeInitialStart;
+		resizePreviewDuration = resizeInitialDuration;
+	}
+
+	function handleResizeMove(event: PointerEvent) {
+		if (!resizingBlockId || !resizeEdge) return;
+		const deltaPx = event.clientY - resizeStartY;
+		const rawDeltaMin = (deltaPx / HOUR_HEIGHT_PX) * 60;
+		const snappedDelta = Math.round(rawDeltaMin / 15) * 15;
+
+		if (resizeEdge === 'bottom') {
+			const maxDuration = Math.max(15, 1440 - resizeInitialStart);
+			resizePreviewStart = resizeInitialStart;
+			resizePreviewDuration = Math.max(
+				15,
+				Math.min(maxDuration, resizeInitialDuration + snappedDelta)
+			);
+		} else {
+			const endMinute = resizeInitialStart + resizeInitialDuration;
+			const minStart = Math.min(resizeInitialStart, START_HOUR * 60);
+			const nextStart = Math.max(minStart, Math.min(endMinute - 15, resizeInitialStart + snappedDelta));
+			resizePreviewStart = nextStart;
+			resizePreviewDuration = endMinute - nextStart;
+		}
+	}
+
+	async function finishResize() {
+		if (!resizingBlockId) return;
+		const id = resizingBlockId;
+		const nextStart = resizePreviewStart ?? resizeInitialStart;
+		const nextDuration = resizePreviewDuration ?? resizeInitialDuration;
+		const changed =
+			nextStart !== resizeInitialStart || nextDuration !== resizeInitialDuration;
+
+		resizingBlockId = null;
+		resizeEdge = null;
+		resizePreviewStart = null;
+		resizePreviewDuration = null;
+
+		if (changed) {
+			justResized = true;
+			setTimeout(() => {
+				justResized = false;
+			}, 150);
+			await plannerStore.updateTask(id, {
+				startMinute: nextStart,
+				durationMinutes: nextDuration
+			});
+		}
+	}
+
+	function handleOpenLinked(event: MouseEvent, block: Task) {
+		event.stopPropagation();
+		if (block.linkedListId) {
+			uiStore.openFocusDrawer(block.id);
+			return;
+		}
+		if (block.linkedSpaceId) {
+			if (
+				typeof window !== 'undefined' &&
+				window.innerWidth >= 640 &&
+				uiStore.layoutMode === 'split'
+			) {
+				void plannerStore.setActiveSpace(block.linkedSpaceId);
+			} else {
+				uiStore.openFocusDrawer(block.id);
+			}
+		}
+	}
+
+	function handleBlockClick(block: Task) {
+		if (resizingBlockId === block.id || justResized) return;
+		uiStore.openTaskDetail(block.id);
+	}
+
+	function getLinkedProgress(block: Task): { completed: number; total: number } | null {
+		if (block.linkedListId) return plannerStore.getListProgress(block.linkedListId);
+		if (block.linkedSpaceId) return plannerStore.getSpaceProgress(block.linkedSpaceId);
+		return null;
+	}
+
+	function blockStyle(
+		blockId: string,
+		startMinute: number,
+		durationMinutes: number | null,
+		color: string | null
+	): string {
+		const isResizing = resizingBlockId === blockId;
+		const activeStart =
+			isResizing && resizePreviewStart !== null ? resizePreviewStart : startMinute;
+		const activeDur =
+			isResizing && resizePreviewDuration !== null
+				? resizePreviewDuration
+				: durationMinutes && durationMinutes > 0
+					? durationMinutes
+					: 60;
+		const offsetMin = Math.max(0, activeStart - START_HOUR * 60);
 		const top = (offsetMin / 60) * HOUR_HEIGHT_PX;
-		const height = Math.max(24, (dur / 60) * HOUR_HEIGHT_PX);
+		const height = Math.max(24, (activeDur / 60) * HOUR_HEIGHT_PX);
 		const colorRule = color ? `border-left-color: ${color}; border-left-width: 3px;` : '';
 		return `top: ${top}px; height: ${height}px; ${colorRule}`;
 	}
 </script>
+
+<svelte:window onpointermove={handleResizeMove} onpointerup={() => void finishResize()} />
 
 <section class="flex h-full min-h-0 flex-col bg-background">
 	{#if mode === 'list'}
@@ -116,7 +258,10 @@
 						}
 						if (dragOverDay === day.dateKey) dragOverDay = null;
 					}}
-					ondrop={(e) => void handleDropOnDay(e, day.dateKey)}
+					ondrop={(e) => {
+						dragOverDay = null;
+						void handleTaskDrop(e, day.dateKey);
+					}}
 					class={cn(
 						'flex min-h-[170px] flex-col p-2.5 transition-colors',
 						dragOverDay === day.dateKey && 'bg-primary/5 ring-1 ring-inset ring-primary/30'
@@ -199,7 +344,10 @@
 							}
 							if (dragOverUntimedDay === day.dateKey) dragOverUntimedDay = null;
 						}}
-						ondrop={(e) => void handleDropOnUntimed(e, day.dateKey)}
+						ondrop={(e) => {
+							dragOverUntimedDay = null;
+							void handleTaskDrop(e, day.dateKey, null);
+						}}
 						class={cn(
 							'border-l px-2 py-1.5 transition-colors',
 							dragOverUntimedDay === day.dateKey && 'bg-primary/10'
@@ -244,9 +392,19 @@
 					<div class="relative divide-y border-r last:border-r-0">
 						{#each hours as hour (hour)}
 							{@const slotKey = `${day.dateKey}-${hour}`}
+							{@const isCreatingHere =
+								creatingSlot?.dateKey === day.dateKey && creatingSlot?.hour === hour}
 							<div
-								role="region"
+								role="button"
+								tabindex="-1"
 								aria-label={`${day.dateKey} ${hour}:00`}
+								onclick={() => openSlotInput(day.dateKey, hour)}
+								onkeydown={(e) => {
+									if (!isCreatingHere && (e.key === 'Enter' || e.key === ' ')) {
+										e.preventDefault();
+										openSlotInput(day.dateKey, hour);
+									}
+								}}
 								ondragenter={(e) => {
 									if (!uiStore.draggingTaskId) return;
 									e.preventDefault();
@@ -262,36 +420,176 @@
 								ondragleave={() => {
 									if (dragOverSlot === slotKey) dragOverSlot = null;
 								}}
-								ondrop={(e) => void handleDropOnHourSlot(e, day.dateKey, hour)}
+								ondrop={(e) => {
+									dragOverSlot = null;
+									void handleTaskDrop(e, day.dateKey, hour * 60);
+								}}
 								class={cn(
-									'h-12 transition-colors',
+									'h-12 transition-colors hover:bg-accent/25',
 									dragOverSlot === slotKey && 'bg-primary/15'
 								)}
-							></div>
+							>
+								{#if isCreatingHere}
+									<form onsubmit={(e) => void submitSlotInput(e)} class="p-1">
+										<input
+											type="text"
+											bind:value={newBlockTitle}
+											placeholder={t('newBlockPlaceholder')}
+											use:focusOnMount
+											onblur={() => {
+												creatingSlot = null;
+												newBlockTitle = '';
+											}}
+											onkeydown={(e) => {
+												if (e.key === 'Escape') {
+													creatingSlot = null;
+													newBlockTitle = '';
+												}
+											}}
+											class="h-8 w-full rounded border border-input bg-background px-2 text-xs shadow-xs outline-none focus:ring-1 focus:ring-ring"
+										/>
+									</form>
+								{/if}
+							</div>
 						{/each}
+
+						{#if day.isToday && showNowLine}
+							<div
+								style="top: {nowLineTopPx}px;"
+								class="pointer-events-none absolute inset-x-0 z-10 flex items-center"
+							>
+								<span class="-ml-1 size-2 rounded-full bg-destructive"></span>
+								<span class="h-[1.5px] flex-1 bg-destructive/80"></span>
+							</div>
+						{/if}
+
 						{#each timed as block (block.id)}
 							{#if block.startMinute !== null}
-								<button
-									type="button"
-									draggable="true"
+								{@const linkedProg = getLinkedProgress(block)}
+								{@const isResizingThis = resizingBlockId === block.id}
+								{@const displayStart =
+									isResizingThis && resizePreviewStart !== null
+										? resizePreviewStart
+										: block.startMinute}
+								{@const displayDur =
+									isResizingThis && resizePreviewDuration !== null
+										? resizePreviewDuration
+										: block.durationMinutes}
+								{@const progPct =
+									linkedProg && linkedProg.total > 0
+										? Math.round((linkedProg.completed / linkedProg.total) * 100)
+										: 0}
+								<div
+									role="button"
+									tabindex="0"
+									draggable={!isResizingThis && hoveringHandleBlockId !== block.id}
 									ondragstart={(e) => handleBlockDragStart(e, block.id)}
 									ondragend={() => uiStore.setDraggingTask(null)}
-									onclick={() => uiStore.openTaskDetail(block.id)}
-									style={blockStyle(block.startMinute, block.durationMinutes, block.color)}
-									class="absolute inset-x-1 overflow-hidden rounded-md border bg-card p-1.5 text-left shadow-xs transition-colors hover:bg-accent/50 cursor-pointer"
+									onclick={(e) => {
+										e.stopPropagation();
+										handleBlockClick(block);
+									}}
+									onkeydown={(e) => {
+										if (e.key === 'Enter' || e.key === ' ') {
+											e.preventDefault();
+											handleBlockClick(block);
+										}
+									}}
+									style={blockStyle(block.id, block.startMinute, block.durationMinutes, block.color)}
+									class={cn(
+										'group/block absolute inset-x-1 z-20 flex flex-col overflow-hidden rounded-md border bg-card px-2 py-1.5 text-left shadow-xs transition-colors hover:bg-accent/50 cursor-pointer select-none',
+										block.completed && 'opacity-60',
+										isResizingThis && 'ring-1 ring-primary'
+									)}
 								>
+									<!-- Tirador superior para redimensionar -->
 									<div
-										class={cn(
-											'truncate text-xs font-medium',
-											block.completed && 'line-through opacity-55'
-										)}
+										role="presentation"
+										draggable="false"
+										ondragstart={(e) => {
+											e.preventDefault();
+											e.stopPropagation();
+										}}
+										onpointerenter={() => (hoveringHandleBlockId = block.id)}
+										onpointerleave={() => {
+											if (hoveringHandleBlockId === block.id) hoveringHandleBlockId = null;
+										}}
+										onpointerdown={(e) => startResize(e, block, 'top')}
+										onclick={(e) => e.stopPropagation()}
+										class="absolute inset-x-0 top-0 z-10 flex h-2 cursor-ns-resize items-center justify-center opacity-0 transition-opacity group-hover/block:opacity-100"
 									>
-										{block.title}
+										<span class="h-0.5 w-6 rounded-full bg-muted-foreground/50"></span>
 									</div>
-									<div class="mt-0.5 font-mono text-[10px] text-muted-foreground">
-										{formatTimeRange(block.startMinute, block.durationMinutes, uiStore.timeFormat)}
+
+									<div class="flex min-w-0 items-start gap-1.5">
+										<div
+											role="presentation"
+											onclick={(e) => e.stopPropagation()}
+											class="mt-0.5 shrink-0"
+										>
+											<Checkbox
+												checked={block.completed}
+												onCheckedChange={(val) =>
+													void plannerStore.toggleTask(block.id, Boolean(val))}
+												class="size-3.5"
+											/>
+										</div>
+										<div class="min-w-0 flex-1">
+											<div class="flex items-center justify-between gap-1">
+												<span
+													class={cn(
+														'truncate text-xs font-medium leading-tight',
+														block.completed && 'line-through'
+													)}
+												>
+													{block.title}
+												</span>
+												{#if linkedProg}
+													<button
+														type="button"
+														title={t('openLinked')}
+														onclick={(e) => handleOpenLinked(e, block)}
+														class="inline-flex shrink-0 items-center gap-0.5 rounded bg-secondary px-1 py-0.2 text-[10px] text-foreground/85 hover:bg-accent cursor-pointer"
+													>
+														<FolderKanban class="size-2.5" />
+														{linkedProg.completed}/{linkedProg.total}
+													</button>
+												{/if}
+											</div>
+											<div class="mt-0.5 font-mono text-[10px] leading-none text-muted-foreground">
+												{formatTimeRange(displayStart, displayDur, uiStore.timeFormat)}
+											</div>
+										</div>
 									</div>
-								</button>
+
+									{#if linkedProg && (displayDur ?? 60) >= 45}
+										<div class="mt-auto mb-1 h-1 w-full overflow-hidden rounded-full bg-secondary">
+											<div
+												class="h-full bg-primary/75 transition-all"
+												style="width: {progPct}%"
+											></div>
+										</div>
+									{/if}
+
+									<!-- Tirador inferior para redimensionar -->
+									<div
+										role="presentation"
+										draggable="false"
+										ondragstart={(e) => {
+											e.preventDefault();
+											e.stopPropagation();
+										}}
+										onpointerenter={() => (hoveringHandleBlockId = block.id)}
+										onpointerleave={() => {
+											if (hoveringHandleBlockId === block.id) hoveringHandleBlockId = null;
+										}}
+										onpointerdown={(e) => startResize(e, block, 'bottom')}
+										onclick={(e) => e.stopPropagation()}
+										class="absolute inset-x-0 bottom-0 z-10 flex h-2 cursor-ns-resize items-center justify-center opacity-0 transition-opacity group-hover/block:opacity-100"
+									>
+										<span class="h-0.5 w-6 rounded-full bg-muted-foreground/50"></span>
+									</div>
+								</div>
 							{/if}
 						{/each}
 					</div>

@@ -9,6 +9,7 @@
 	import RotateCcw from 'lucide-svelte/icons/rotate-ccw';
 	import Settings from 'lucide-svelte/icons/settings';
 	import { onMount } from 'svelte';
+	import FocusDrawer from '$lib/components/lists/FocusDrawer.svelte';
 	import ListsPanel from '$lib/components/lists/ListsPanel.svelte';
 	import SettingsSheet from '$lib/components/settings/SettingsSheet.svelte';
 	import TaskDetailSheet from '$lib/components/tasks/TaskDetailSheet.svelte';
@@ -288,5 +289,6 @@
 	</nav>
 
 	<TaskDetailSheet />
+	<FocusDrawer />
 	<SettingsSheet />
 </div>
