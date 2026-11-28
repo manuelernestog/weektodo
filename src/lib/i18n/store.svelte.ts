@@ -99,7 +99,25 @@ const DICTIONARY = {
 		markSessionDone: 'Completar sesión',
 		openInLists: 'Abrir en Listas',
 		dragListToReorder: 'Arrastra para reordenar esta lista',
-		openLinked: 'Abrir vinculado'
+		openLinked: 'Abrir vinculado',
+		repeat: 'Repetir',
+		repeatNone: 'Sin repetición',
+		repeatDaily: 'Cada día',
+		repeatWeekdays: 'Lun–Vie',
+		repeatWeekly: 'Semanal',
+		repeatMonthly: 'Cada mes',
+		repeatYearly: 'Cada año',
+		repeatUntil: 'Hasta',
+		deleteSeries: 'Eliminar serie',
+		reminder: 'Recordatorio',
+		reminderAtTime: 'A la hora',
+		reminder10mBefore: '10 min antes',
+		reminder30mBefore: '30 min antes',
+		removeReminder: 'Quitar alarma',
+		notificationsSection: 'Notificaciones',
+		testNotification: 'Probar notificación',
+		notificationTestSent: 'Notificación de prueba enviada.',
+		notificationDenied: 'Permiso de notificación denegado.'
 	},
 	en: {
 		appName: 'WeekToDo',
@@ -196,7 +214,25 @@ const DICTIONARY = {
 		markSessionDone: 'Complete session',
 		openInLists: 'Open in Lists',
 		dragListToReorder: 'Drag to reorder this list',
-		openLinked: 'Open linked'
+		openLinked: 'Open linked',
+		repeat: 'Repeat',
+		repeatNone: 'No repeat',
+		repeatDaily: 'Daily',
+		repeatWeekdays: 'Weekdays',
+		repeatWeekly: 'Weekly',
+		repeatMonthly: 'Monthly',
+		repeatYearly: 'Yearly',
+		repeatUntil: 'Until',
+		deleteSeries: 'Delete series',
+		reminder: 'Reminder',
+		reminderAtTime: 'At start time',
+		reminder10mBefore: '10 min before',
+		reminder30mBefore: '30 min before',
+		removeReminder: 'Clear alarm',
+		notificationsSection: 'Notifications',
+		testNotification: 'Test notification',
+		notificationTestSent: 'Test notification sent.',
+		notificationDenied: 'Notification permission denied.'
 	}
 } as const;
 

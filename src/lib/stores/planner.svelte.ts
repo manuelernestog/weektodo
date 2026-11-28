@@ -1,5 +1,5 @@
 import { commands } from '$lib/commands';
-import type { UpdateTaskInput } from '$lib/db';
+import type { MaterializeRecurrenceOverrides, UpdateTaskInput } from '$lib/db';
 import {
 	parseBackupJson,
 	type BackupPayload,
@@ -12,9 +12,34 @@ import {
 	getWeekQueryBounds,
 	todayDateKey
 } from '$lib/domain/dates';
-import type { Space, Task, TaskList } from '$lib/domain/types';
+import { computeReminderEpochMs } from '$lib/domain/notifications';
+import {
+	expandRecurrenceInRange,
+	isVirtualTaskId,
+	makeVirtualTaskId,
+	parseVirtualTaskId
+} from '$lib/domain/recurrence';
+import type { RecurrenceRule, Space, Task, TaskList } from '$lib/domain/types';
 import { i18n } from '$lib/i18n';
 import { uiStore } from './ui.svelte';
+
+const VIRTUAL_SUB_PREFIX = 'virtualsub:';
+
+function makeVirtualSubtaskId(ruleId: string, occurrenceDate: string, index: number): string {
+	return `${VIRTUAL_SUB_PREFIX}${ruleId}:${occurrenceDate}:${index}`;
+}
+
+function parseVirtualSubtaskId(
+	id: string
+): { ruleId: string; occurrenceDate: string; index: number } | null {
+	if (!id.startsWith(VIRTUAL_SUB_PREFIX)) return null;
+	const rest = id.slice(VIRTUAL_SUB_PREFIX.length);
+	const parts = rest.split(':');
+	if (parts.length !== 3) return null;
+	const index = Number(parts[2]);
+	if (!Number.isInteger(index) || index < 0) return null;
+	return { ruleId: parts[0], occurrenceDate: parts[1], index };
+}
 
 class PlannerStore {
 	anchorDate = $state<string>(todayDateKey());
@@ -24,6 +49,7 @@ class PlannerStore {
 	weekTasks = $state<Task[]>([]);
 	listTasks = $state<Task[]>([]);
 	linkedTasks = $state<Task[]>([]);
+	recurrenceRules = $state<RecurrenceRule[]>([]);
 	overdueCount = $state<number>(0);
 	initialized = $state<boolean>(false);
 	loading = $state<boolean>(false);
@@ -59,7 +85,6 @@ class PlannerStore {
 				this.refreshLists(uiStore.activeSpaceId),
 				this.refreshOverdueCount()
 			]);
-			await this.refreshLinkedTasks();
 			this.initialized = true;
 		} catch (err) {
 			this.error = err instanceof Error ? err.message : 'No se pudo inicializar la base de datos.';
@@ -76,7 +101,96 @@ class PlannerStore {
 
 	async refreshWeek(): Promise<void> {
 		const { startDate, endDate } = getWeekQueryBounds(this.anchorDate, uiStore.weekStartsOn);
-		this.weekTasks = await commands.listWeekTasks(startDate, endDate);
+		const [realTasks, rules] = await Promise.all([
+			commands.listWeekTasks(startDate, endDate),
+			commands.listRecurrenceRules()
+		]);
+		this.recurrenceRules = rules;
+
+		// Registrar todas las ocurrencias ya materializadas (incluidas isSkipped)
+		const materializedKeys = new Set<string>();
+		const visibleRootIds = new Set<string>();
+		const visibleReal: Task[] = [];
+
+		for (const t of realTasks) {
+			if (t.parentId === null) {
+				if (t.recurrenceId && t.occurrenceDate) {
+					materializedKeys.add(`${t.recurrenceId}:${t.occurrenceDate}`);
+				}
+				if (!t.isSkipped) {
+					visibleRootIds.add(t.id);
+					visibleReal.push(t);
+				}
+			}
+		}
+		for (const t of realTasks) {
+			if (t.parentId !== null && visibleRootIds.has(t.parentId)) {
+				visibleReal.push(t);
+			}
+		}
+
+		// Proyectar ocurrencias virtuales para fechas sin materializar
+		const virtualTasks: Task[] = [];
+		for (const rule of rules) {
+			const dates = expandRecurrenceInRange(rule, startDate, endDate);
+			for (const dateKey of dates) {
+				if (materializedKeys.has(`${rule.id}:${dateKey}`)) continue;
+				const virtualId = makeVirtualTaskId(rule.id, dateKey);
+				const reminderAt =
+					rule.startMinute !== null && rule.reminderOffsetMinutes !== null
+						? computeReminderEpochMs(dateKey, rule.startMinute - rule.reminderOffsetMinutes)
+						: null;
+				virtualTasks.push({
+					id: virtualId,
+					parentId: null,
+					title: rule.title,
+					notes: rule.notes,
+					completed: false,
+					completedAt: null,
+					scheduledDate: dateKey,
+					startMinute: rule.startMinute,
+					durationMinutes: rule.durationMinutes,
+					color: rule.color,
+					reminderAt,
+					listId: null,
+					linkedListId: rule.linkedListId,
+					linkedSpaceId: rule.linkedSpaceId,
+					recurrenceId: rule.id,
+					occurrenceDate: dateKey,
+					isSkipped: false,
+					sortOrder: 900_000,
+					updatedAt: rule.updatedAt,
+					deletedAt: null
+				});
+
+				rule.subtaskTemplates.forEach((subTitle, idx) => {
+					virtualTasks.push({
+						id: makeVirtualSubtaskId(rule.id, dateKey, idx),
+						parentId: virtualId,
+						title: subTitle,
+						notes: null,
+						completed: false,
+						completedAt: null,
+						scheduledDate: null,
+						startMinute: null,
+						durationMinutes: null,
+						color: null,
+						reminderAt: null,
+						listId: null,
+						linkedListId: null,
+						linkedSpaceId: null,
+						recurrenceId: null,
+						occurrenceDate: null,
+						isSkipped: false,
+						sortOrder: (idx + 1) * 1000,
+						updatedAt: rule.updatedAt,
+						deletedAt: null
+					});
+				});
+			}
+		}
+
+		this.weekTasks = [...visibleReal, ...virtualTasks];
 		await this.refreshLinkedTasks();
 	}
 
@@ -122,6 +236,26 @@ class PlannerStore {
 		]);
 	}
 
+	private async ensureMaterialized(
+		taskId: string,
+		overrides?: MaterializeRecurrenceOverrides
+	): Promise<Task | null> {
+		const parsed = parseVirtualTaskId(taskId);
+		if (!parsed) return null;
+		const materialized = await commands.materializeRecurrenceOccurrence(
+			parsed.ruleId,
+			parsed.occurrenceDate,
+			overrides
+		);
+		if (uiStore.selectedTaskId === taskId) {
+			uiStore.openTaskDetail(materialized.id);
+		}
+		if (uiStore.focusTaskId === taskId) {
+			uiStore.openFocusDrawer(materialized.id);
+		}
+		return materialized;
+	}
+
 	async prevWeek(): Promise<void> {
 		this.anchorDate = addDays(this.anchorDate, -7);
 		await this.runAction(() => this.refreshWeek());
@@ -143,8 +277,17 @@ class PlannerStore {
 	}
 
 	async getScheduledDatesInRange(startDate: string, endDate: string): Promise<Set<string>> {
-		const list = await commands.listScheduledDatesInRange(startDate, endDate);
-		return new Set(list);
+		const [realDates, rules] = await Promise.all([
+			commands.listScheduledDatesInRange(startDate, endDate),
+			this.recurrenceRules.length > 0 ? Promise.resolve(this.recurrenceRules) : commands.listRecurrenceRules()
+		]);
+		const result = new Set(realDates);
+		for (const rule of rules) {
+			for (const dateKey of expandRecurrenceInRange(rule, startDate, endDate)) {
+				result.add(dateKey);
+			}
+		}
+		return result;
 	}
 
 	async setActiveSpace(spaceId: string | null): Promise<void> {
@@ -235,52 +378,6 @@ class PlannerStore {
 		});
 	}
 
-	async createLinkedListBlock(
-		listId: string,
-		scheduledDate: string,
-		startMinute: number | null = null,
-		durationMinutes: number | null = null
-	): Promise<Task> {
-		return this.runAction(async () => {
-			const list = this.allLists.find((l) => l.id === listId);
-			if (!list) throw new Error('Lista no encontrada.');
-			const effectiveDuration = startMinute !== null ? (durationMinutes ?? 60) : durationMinutes;
-			const created = await commands.createTask({
-				title: list.title,
-				color: list.color,
-				scheduledDate,
-				startMinute,
-				durationMinutes: effectiveDuration,
-				linkedListId: listId
-			});
-			await Promise.all([this.refreshWeek(), this.refreshOverdueCount()]);
-			return created;
-		});
-	}
-
-	async createLinkedSpaceBlock(
-		spaceId: string,
-		scheduledDate: string,
-		startMinute: number | null = null,
-		durationMinutes: number | null = null
-	): Promise<Task> {
-		return this.runAction(async () => {
-			const space = this.spaces.find((s) => s.id === spaceId);
-			if (!space) throw new Error('Espacio no encontrado.');
-			const effectiveDuration = startMinute !== null ? (durationMinutes ?? 60) : durationMinutes;
-			const created = await commands.createTask({
-				title: space.title,
-				color: space.color,
-				scheduledDate,
-				startMinute,
-				durationMinutes: effectiveDuration,
-				linkedSpaceId: spaceId
-			});
-			await Promise.all([this.refreshWeek(), this.refreshOverdueCount()]);
-			return created;
-		});
-	}
-
 	async linkTaskToList(taskId: string, listId: string | null): Promise<Task> {
 		return this.updateTask(taskId, { linkedListId: listId, linkedSpaceId: null });
 	}
@@ -299,7 +396,9 @@ class PlannerStore {
 
 	async createSubtask(parentId: string, title: string): Promise<Task> {
 		return this.runAction(async () => {
-			const created = await commands.createTask({ title, parentId });
+			const materialized = await this.ensureMaterialized(parentId);
+			const realParentId = materialized ? materialized.id : parentId;
+			const created = await commands.createTask({ title, parentId: realParentId });
 			await this.refreshAllTaskViews();
 			return created;
 		});
@@ -307,7 +406,26 @@ class PlannerStore {
 
 	async toggleTask(id: string, completed: boolean): Promise<void> {
 		await this.runAction(async () => {
-			await commands.toggleTask(id, completed);
+			const virtualSub = parseVirtualSubtaskId(id);
+			if (virtualSub) {
+				const materializedParent = await commands.materializeRecurrenceOccurrence(
+					virtualSub.ruleId,
+					virtualSub.occurrenceDate
+				);
+				await this.refreshWeek();
+				const subs = this.getSubtasksFor(materializedParent.id, this.weekTasks);
+				const targetSub = subs[virtualSub.index];
+				if (targetSub) {
+					await commands.toggleTask(targetSub.id, completed);
+				}
+				await this.refreshAllTaskViews();
+				return;
+			}
+
+			const materialized = await this.ensureMaterialized(id, { completed });
+			if (!materialized) {
+				await commands.toggleTask(id, completed);
+			}
 			await this.refreshAllTaskViews();
 		});
 	}
@@ -318,7 +436,24 @@ class PlannerStore {
 
 	async updateTask(id: string, patch: UpdateTaskInput): Promise<Task> {
 		return this.runAction(async () => {
-			const updated = await commands.updateTask(id, patch);
+			let updated: Task;
+			if (isVirtualTaskId(id)) {
+				const materialized = await this.ensureMaterialized(id, {
+					title: patch.title,
+					notes: patch.notes,
+					color: patch.color,
+					startMinute: patch.startMinute,
+					durationMinutes: patch.durationMinutes,
+					reminderAt: patch.reminderAt,
+					linkedListId: patch.linkedListId,
+					linkedSpaceId: patch.linkedSpaceId,
+					isSkipped: patch.isSkipped
+				});
+				if (!materialized) throw new Error('Ocurrencia virtual inválida.');
+				updated = materialized;
+			} else {
+				updated = await commands.updateTask(id, patch);
+			}
 			await this.refreshAllTaskViews();
 			return updated;
 		});
@@ -331,7 +466,9 @@ class PlannerStore {
 		durationMinutes?: number | null
 	): Promise<Task> {
 		return this.runAction(async () => {
-			const moved = await commands.moveTask(taskId, {
+			const materialized = await this.ensureMaterialized(taskId);
+			const realId = materialized ? materialized.id : taskId;
+			const moved = await commands.moveTask(realId, {
 				type: 'day',
 				scheduledDate,
 				startMinute,
@@ -344,7 +481,9 @@ class PlannerStore {
 
 	async moveTaskToList(taskId: string, listId: string): Promise<Task> {
 		return this.runAction(async () => {
-			const moved = await commands.moveTask(taskId, { type: 'list', listId });
+			const materialized = await this.ensureMaterialized(taskId);
+			const realId = materialized ? materialized.id : taskId;
+			const moved = await commands.moveTask(realId, { type: 'list', listId });
 			await this.refreshAllTaskViews();
 			return moved;
 		});
@@ -352,7 +491,11 @@ class PlannerStore {
 
 	async moveTaskToSubtask(taskId: string, parentId: string): Promise<Task> {
 		return this.runAction(async () => {
-			const moved = await commands.moveTask(taskId, { type: 'subtask', parentId });
+			const materializedTask = await this.ensureMaterialized(taskId);
+			const materializedParent = await this.ensureMaterialized(parentId);
+			const realId = materializedTask ? materializedTask.id : taskId;
+			const realParentId = materializedParent ? materializedParent.id : parentId;
+			const moved = await commands.moveTask(realId, { type: 'subtask', parentId: realParentId });
 			await this.refreshAllTaskViews();
 			return moved;
 		});
@@ -366,9 +509,108 @@ class PlannerStore {
 			if (uiStore.focusTaskId === id) {
 				uiStore.closeFocusDrawer();
 			}
-			await commands.deleteTask(id);
+			if (isVirtualTaskId(id)) {
+				await this.ensureMaterialized(id, { isSkipped: true });
+				await this.refreshAllTaskViews();
+				return;
+			}
+			const existing = this.getTaskByIdFromCache(id);
+			if (existing && existing.parentId === null && existing.recurrenceId) {
+				await commands.updateTask(id, { isSkipped: true });
+			} else {
+				await commands.deleteTask(id);
+			}
 			await this.refreshAllTaskViews();
 		});
+	}
+
+	async setTaskRecurrence(
+		taskId: string,
+		rrule: string | null,
+		endDate: string | null = null
+	): Promise<void> {
+		await this.runAction(async () => {
+			if (isVirtualTaskId(taskId)) {
+				const parsed = parseVirtualTaskId(taskId);
+				if (!parsed) return;
+				if (rrule === null) {
+					if (uiStore.selectedTaskId === taskId) uiStore.closeTaskDetail();
+					await commands.deleteRecurrenceRule(parsed.ruleId);
+				} else {
+					await commands.updateRecurrenceRule(parsed.ruleId, { rrule, endDate });
+				}
+				await this.refreshAllTaskViews();
+				return;
+			}
+
+			const task = this.getTaskByIdFromCache(taskId);
+			if (!task || task.parentId !== null) return;
+
+			if (rrule === null) {
+				if (task.recurrenceId) {
+					await commands.deleteRecurrenceRule(task.recurrenceId);
+				}
+				await this.refreshAllTaskViews();
+				return;
+			}
+
+			if (task.recurrenceId) {
+				await commands.updateRecurrenceRule(task.recurrenceId, {
+					rrule,
+					endDate,
+					title: task.title,
+					notes: task.notes,
+					startMinute: task.startMinute,
+					durationMinutes: task.durationMinutes,
+					color: task.color,
+					linkedListId: task.linkedListId,
+					linkedSpaceId: task.linkedSpaceId
+				});
+			} else {
+				const startDate = task.scheduledDate ?? todayDateKey();
+				const subs = this.getSubtasksFromCache(task.id).map((s) => s.title);
+				let reminderOffsetMinutes: number | null = null;
+				if (task.startMinute !== null && task.reminderAt !== null) {
+					const d = new Date(task.reminderAt);
+					const remMin = d.getHours() * 60 + d.getMinutes();
+					reminderOffsetMinutes = Math.max(0, task.startMinute - remMin);
+				}
+				const createdRule = await commands.createRecurrenceRule({
+					title: task.title,
+					notes: task.notes,
+					rrule,
+					startDate,
+					endDate,
+					startMinute: task.startMinute,
+					durationMinutes: task.durationMinutes,
+					color: task.color,
+					reminderOffsetMinutes,
+					linkedListId: task.linkedListId,
+					linkedSpaceId: task.linkedSpaceId,
+					subtaskTemplates: subs
+				});
+				await commands.updateTask(task.id, {
+					recurrenceId: createdRule.id,
+					occurrenceDate: startDate
+				});
+			}
+			await this.refreshAllTaskViews();
+		});
+	}
+
+	async deleteRecurrenceSeries(ruleId: string): Promise<void> {
+		await this.runAction(async () => {
+			if (uiStore.selectedTaskId && parseVirtualTaskId(uiStore.selectedTaskId)?.ruleId === ruleId) {
+				uiStore.closeTaskDetail();
+			}
+			await commands.deleteRecurrenceRule(ruleId);
+			await this.refreshAllTaskViews();
+		});
+	}
+
+	getRecurrenceRuleForTask(task: Task): RecurrenceRule | null {
+		if (!task.recurrenceId) return null;
+		return this.recurrenceRules.find((r) => r.id === task.recurrenceId) ?? null;
 	}
 
 	async rolloverOverdue(): Promise<number> {

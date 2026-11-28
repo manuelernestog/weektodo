@@ -1,5 +1,6 @@
 import type { BackupPayload, ImportBackupResult } from '$lib/domain/backup';
 import { nowUtcMs, uuidv7 } from '$lib/domain/id';
+import { computeReminderEpochMs } from '$lib/domain/notifications';
 import type {
 	RecurrenceRule,
 	Space,
@@ -12,11 +13,14 @@ import type {
 import { normalizeTitle, validateTaskInvariants } from '$lib/domain/validation';
 import type {
 	CreateListInput,
+	CreateRecurrenceRuleInput,
 	CreateSpaceInput,
 	CreateTaskInput,
 	DbRepository,
+	MaterializeRecurrenceOverrides,
 	MoveTaskTarget,
 	UpdateListInput,
+	UpdateRecurrenceRuleInput,
 	UpdateSpaceInput,
 	UpdateTaskInput
 } from './index';
@@ -403,6 +407,10 @@ export class LocalRepository implements DbRepository {
 			reminderAt: patch.reminderAt !== undefined ? patch.reminderAt : current.reminderAt,
 			linkedListId: patch.linkedListId !== undefined ? patch.linkedListId : current.linkedListId,
 			linkedSpaceId: patch.linkedSpaceId !== undefined ? patch.linkedSpaceId : current.linkedSpaceId,
+			recurrenceId: patch.recurrenceId !== undefined ? patch.recurrenceId : current.recurrenceId,
+			occurrenceDate:
+				patch.occurrenceDate !== undefined ? patch.occurrenceDate : current.occurrenceDate,
+			isSkipped: patch.isSkipped !== undefined ? patch.isSkipped : current.isSkipped,
 			sortOrder: patch.sortOrder !== undefined ? patch.sortOrder : current.sortOrder,
 			updatedAt: nowUtcMs()
 		};
@@ -575,6 +583,244 @@ export class LocalRepository implements DbRepository {
 
 	async listActiveRecurrenceRules(): Promise<RecurrenceRule[]> {
 		return this.state.recurrenceRules.filter((r) => r.deletedAt === null);
+	}
+
+	async createRecurrenceRule(input: CreateRecurrenceRuleInput): Promise<RecurrenceRule> {
+		const startMinute = input.startMinute ?? null;
+		const durationMinutes =
+			startMinute !== null ? (input.durationMinutes ?? 60) : (input.durationMinutes ?? null);
+		const linkedListId = input.linkedListId ?? null;
+		const linkedSpaceId = input.linkedSpaceId ?? null;
+		if (linkedListId && linkedSpaceId) {
+			throw new Error('linkedListId y linkedSpaceId son mutuamente excluyentes.');
+		}
+		const now = nowUtcMs();
+		const created: RecurrenceRule = {
+			id: uuidv7(),
+			title: normalizeTitle(input.title, 'título de la regla recurrente'),
+			notes: input.notes ?? null,
+			rrule: input.rrule,
+			startDate: input.startDate,
+			endDate: input.endDate ?? null,
+			startMinute,
+			durationMinutes,
+			color: input.color ?? null,
+			reminderOffsetMinutes: input.reminderOffsetMinutes ?? null,
+			linkedListId,
+			linkedSpaceId,
+			subtaskTemplates: (input.subtaskTemplates ?? []).map((s) => s.trim()).filter(Boolean),
+			updatedAt: now,
+			deletedAt: null
+		};
+		this.state.recurrenceRules.push(created);
+		this.recordOp('recurrence_rule', created.id, 'upsert', created, now);
+		this.persist();
+		return created;
+	}
+
+	async updateRecurrenceRule(
+		id: string,
+		patch: UpdateRecurrenceRuleInput
+	): Promise<RecurrenceRule> {
+		const idx = this.state.recurrenceRules.findIndex((r) => r.id === id && r.deletedAt === null);
+		if (idx === -1) throw new Error('Regla recurrente no encontrada.');
+		const current = this.state.recurrenceRules[idx];
+		const now = nowUtcMs();
+		const startMinute = patch.startMinute !== undefined ? patch.startMinute : current.startMinute;
+		const durationMinutes =
+			patch.durationMinutes !== undefined
+				? patch.durationMinutes
+				: startMinute !== null
+					? (current.durationMinutes ?? 60)
+					: current.durationMinutes;
+		const linkedListId =
+			patch.linkedListId !== undefined ? patch.linkedListId : current.linkedListId;
+		const linkedSpaceId =
+			patch.linkedSpaceId !== undefined ? patch.linkedSpaceId : current.linkedSpaceId;
+		if (linkedListId && linkedSpaceId) {
+			throw new Error('linkedListId y linkedSpaceId son mutuamente excluyentes.');
+		}
+		const updated: RecurrenceRule = {
+			...current,
+			title:
+				patch.title !== undefined
+					? normalizeTitle(patch.title, 'título de la regla recurrente')
+					: current.title,
+			notes: patch.notes !== undefined ? patch.notes : current.notes,
+			rrule: patch.rrule !== undefined ? patch.rrule : current.rrule,
+			startDate: patch.startDate !== undefined ? patch.startDate : current.startDate,
+			endDate: patch.endDate !== undefined ? patch.endDate : current.endDate,
+			startMinute,
+			durationMinutes,
+			color: patch.color !== undefined ? patch.color : current.color,
+			reminderOffsetMinutes:
+				patch.reminderOffsetMinutes !== undefined
+					? patch.reminderOffsetMinutes
+					: current.reminderOffsetMinutes,
+			linkedListId,
+			linkedSpaceId,
+			subtaskTemplates:
+				patch.subtaskTemplates !== undefined
+					? patch.subtaskTemplates.map((s) => s.trim()).filter(Boolean)
+					: current.subtaskTemplates,
+			updatedAt: now
+		};
+		this.state.recurrenceRules[idx] = updated;
+		this.recordOp('recurrence_rule', id, 'upsert', updated, now);
+		this.persist();
+		return updated;
+	}
+
+	async deleteRecurrenceRule(id: string): Promise<void> {
+		const now = nowUtcMs();
+		for (const t of this.state.tasks) {
+			if (t.deletedAt === null && t.recurrenceId === id) {
+				t.recurrenceId = null;
+				t.occurrenceDate = null;
+				t.updatedAt = now;
+			}
+		}
+		const target = this.state.recurrenceRules.find((r) => r.id === id && r.deletedAt === null);
+		if (target) {
+			target.deletedAt = now;
+			target.updatedAt = now;
+		}
+		this.recordOp('recurrence_rule', id, 'delete', { id, deletedAt: now }, now);
+		this.persist();
+	}
+
+	async materializeRecurrenceOccurrence(
+		ruleId: string,
+		occurrenceDate: string,
+		overrides: MaterializeRecurrenceOverrides = {}
+	): Promise<Task> {
+		const existingIdx = this.state.tasks.findIndex(
+			(t) =>
+				t.deletedAt === null &&
+				t.parentId === null &&
+				t.recurrenceId === ruleId &&
+				t.occurrenceDate === occurrenceDate
+		);
+		const now = nowUtcMs();
+
+		if (existingIdx !== -1) {
+			const existing = this.state.tasks[existingIdx];
+			const completed = overrides.completed !== undefined ? overrides.completed : existing.completed;
+			const next: Task = {
+				...existing,
+				title: overrides.title !== undefined ? normalizeTitle(overrides.title) : existing.title,
+				notes: overrides.notes !== undefined ? overrides.notes : existing.notes,
+				completed,
+				completedAt:
+					overrides.completed !== undefined ? (completed ? now : null) : existing.completedAt,
+				startMinute:
+					overrides.startMinute !== undefined ? overrides.startMinute : existing.startMinute,
+				durationMinutes:
+					overrides.durationMinutes !== undefined
+						? overrides.durationMinutes
+						: existing.durationMinutes,
+				color: overrides.color !== undefined ? overrides.color : existing.color,
+				reminderAt:
+					overrides.reminderAt !== undefined ? overrides.reminderAt : existing.reminderAt,
+				linkedListId:
+					overrides.linkedListId !== undefined ? overrides.linkedListId : existing.linkedListId,
+				linkedSpaceId:
+					overrides.linkedSpaceId !== undefined ? overrides.linkedSpaceId : existing.linkedSpaceId,
+				isSkipped: overrides.isSkipped !== undefined ? overrides.isSkipped : existing.isSkipped,
+				updatedAt: now
+			};
+			validateTaskInvariants(next, null);
+			this.state.tasks[existingIdx] = next;
+			this.recordOp('task', next.id, 'upsert', next, now);
+			this.persist();
+			return next;
+		}
+
+		const rule = this.state.recurrenceRules.find((r) => r.id === ruleId && r.deletedAt === null);
+		if (!rule) throw new Error('Regla recurrente no encontrada.');
+
+		const startMinute =
+			overrides.startMinute !== undefined ? overrides.startMinute : rule.startMinute;
+		const durationMinutes =
+			overrides.durationMinutes !== undefined
+				? overrides.durationMinutes
+				: startMinute !== null
+					? (rule.durationMinutes ?? 60)
+					: rule.durationMinutes;
+		const reminderAt =
+			overrides.reminderAt !== undefined
+				? overrides.reminderAt
+				: startMinute !== null && rule.reminderOffsetMinutes !== null
+					? computeReminderEpochMs(occurrenceDate, startMinute - rule.reminderOffsetMinutes)
+					: null;
+		const completed = overrides.completed ?? false;
+		const instance: Task = {
+			id: uuidv7(),
+			parentId: null,
+			title: overrides.title !== undefined ? normalizeTitle(overrides.title) : rule.title,
+			notes: overrides.notes !== undefined ? overrides.notes : rule.notes,
+			completed,
+			completedAt: completed ? now : null,
+			scheduledDate: occurrenceDate,
+			startMinute,
+			durationMinutes,
+			color: overrides.color !== undefined ? overrides.color : rule.color,
+			reminderAt,
+			listId: null,
+			linkedListId:
+				overrides.linkedListId !== undefined ? overrides.linkedListId : rule.linkedListId,
+			linkedSpaceId:
+				overrides.linkedSpaceId !== undefined ? overrides.linkedSpaceId : rule.linkedSpaceId,
+			recurrenceId: ruleId,
+			occurrenceDate,
+			isSkipped: overrides.isSkipped ?? false,
+			sortOrder: this.nextOrder(
+				this.state.tasks.filter(
+					(t) =>
+						t.deletedAt === null &&
+						t.parentId === null &&
+						t.scheduledDate === occurrenceDate
+				)
+			),
+			updatedAt: now,
+			deletedAt: null
+		};
+		validateTaskInvariants(instance, null);
+		this.state.tasks.push(instance);
+		this.recordOp('task', instance.id, 'upsert', instance, now);
+
+		if (!instance.isSkipped && rule.subtaskTemplates.length > 0) {
+			rule.subtaskTemplates.forEach((rawSub, idx) => {
+				const subTitle = normalizeTitle(rawSub);
+				const subTask: Task = {
+					id: uuidv7(),
+					parentId: instance.id,
+					title: subTitle,
+					notes: null,
+					completed: false,
+					completedAt: null,
+					scheduledDate: null,
+					startMinute: null,
+					durationMinutes: null,
+					color: null,
+					reminderAt: null,
+					listId: null,
+					linkedListId: null,
+					linkedSpaceId: null,
+					recurrenceId: null,
+					occurrenceDate: null,
+					isSkipped: false,
+					sortOrder: (idx + 1) * 1000,
+					updatedAt: now,
+					deletedAt: null
+				};
+				this.state.tasks.push(subTask);
+				this.recordOp('task', subTask.id, 'upsert', subTask, now);
+			});
+		}
+
+		this.persist();
+		return instance;
 	}
 
 	async exportBackupData(): Promise<BackupPayload> {

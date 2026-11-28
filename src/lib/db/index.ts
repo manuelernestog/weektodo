@@ -58,7 +58,53 @@ export interface UpdateTaskInput {
 	reminderAt?: number | null;
 	linkedListId?: string | null;
 	linkedSpaceId?: string | null;
+	recurrenceId?: string | null;
+	occurrenceDate?: string | null;
+	isSkipped?: boolean;
 	sortOrder?: number;
+}
+
+export interface CreateRecurrenceRuleInput {
+	title: string;
+	notes?: string | null;
+	rrule: string;
+	startDate: string;
+	endDate?: string | null;
+	startMinute?: number | null;
+	durationMinutes?: number | null;
+	color?: string | null;
+	reminderOffsetMinutes?: number | null;
+	linkedListId?: string | null;
+	linkedSpaceId?: string | null;
+	subtaskTemplates?: string[];
+}
+
+export interface UpdateRecurrenceRuleInput {
+	title?: string;
+	notes?: string | null;
+	rrule?: string;
+	startDate?: string;
+	endDate?: string | null;
+	startMinute?: number | null;
+	durationMinutes?: number | null;
+	color?: string | null;
+	reminderOffsetMinutes?: number | null;
+	linkedListId?: string | null;
+	linkedSpaceId?: string | null;
+	subtaskTemplates?: string[];
+}
+
+export interface MaterializeRecurrenceOverrides {
+	title?: string;
+	notes?: string | null;
+	completed?: boolean;
+	startMinute?: number | null;
+	durationMinutes?: number | null;
+	color?: string | null;
+	reminderAt?: number | null;
+	linkedListId?: string | null;
+	linkedSpaceId?: string | null;
+	isSkipped?: boolean;
 }
 
 export type MoveTaskTarget =
@@ -108,6 +154,14 @@ export interface DbRepository {
 	importBackupData(payload: BackupPayload): Promise<ImportBackupResult>;
 
 	listActiveRecurrenceRules(): Promise<RecurrenceRule[]>;
+	createRecurrenceRule(input: CreateRecurrenceRuleInput): Promise<RecurrenceRule>;
+	updateRecurrenceRule(id: string, patch: UpdateRecurrenceRuleInput): Promise<RecurrenceRule>;
+	deleteRecurrenceRule(id: string): Promise<void>;
+	materializeRecurrenceOccurrence(
+		ruleId: string,
+		occurrenceDate: string,
+		overrides?: MaterializeRecurrenceOverrides
+	): Promise<Task>;
 }
 
 export function isTauriRuntime(): boolean {

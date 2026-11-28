@@ -1,6 +1,8 @@
 <script lang="ts">
+	import Bell from 'lucide-svelte/icons/bell';
 	import FolderKanban from 'lucide-svelte/icons/folder-kanban';
 	import Plus from 'lucide-svelte/icons/plus';
+	import Repeat from 'lucide-svelte/icons/repeat';
 	import { onMount } from 'svelte';
 	import TaskItem from '$lib/components/tasks/TaskItem.svelte';
 	import { Checkbox } from '$lib/components/ui/checkbox';
@@ -556,8 +558,14 @@
 													</button>
 												{/if}
 											</div>
-											<div class="mt-0.5 font-mono text-[10px] leading-none text-muted-foreground">
-												{formatTimeRange(displayStart, displayDur, uiStore.timeFormat)}
+											<div class="mt-0.5 flex items-center gap-1.5 font-mono text-[10px] leading-none text-muted-foreground">
+												<span>{formatTimeRange(displayStart, displayDur, uiStore.timeFormat)}</span>
+												{#if block.recurrenceId}
+													<Repeat class="size-2.5" />
+												{/if}
+												{#if block.reminderAt !== null}
+													<Bell class="size-2.5" />
+												{/if}
 											</div>
 										</div>
 									</div>

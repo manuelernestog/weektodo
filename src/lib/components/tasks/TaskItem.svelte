@@ -1,10 +1,12 @@
 <script lang="ts">
+	import Bell from 'lucide-svelte/icons/bell';
 	import ChevronDown from 'lucide-svelte/icons/chevron-down';
 	import ChevronRight from 'lucide-svelte/icons/chevron-right';
 	import FileText from 'lucide-svelte/icons/file-text';
 	import FolderKanban from 'lucide-svelte/icons/folder-kanban';
 	import Pencil from 'lucide-svelte/icons/pencil';
 	import Plus from 'lucide-svelte/icons/plus';
+	import Repeat from 'lucide-svelte/icons/repeat';
 	import Trash2 from 'lucide-svelte/icons/trash-2';
 	import { Checkbox } from '$lib/components/ui/checkbox';
 	import { formatTimeRange } from '$lib/domain/dates';
@@ -200,7 +202,7 @@
 				</button>
 			{/if}
 
-			{#if timeBadge || durationBadge || linkedInfo || task.notes || (isRoot && subtasks.length > 0)}
+			{#if timeBadge || durationBadge || linkedInfo || task.notes || task.recurrenceId || task.reminderAt !== null || (isRoot && subtasks.length > 0)}
 				<div class="mt-0.5 flex flex-wrap items-center gap-1.5 text-[11px] text-muted-foreground">
 					{#if timeBadge}
 						<span class="rounded bg-secondary px-1.5 py-0.2 font-mono">{timeBadge}</span>
@@ -217,6 +219,16 @@
 							<FolderKanban class="size-2.5" />
 							<span>{linkedInfo.label}</span>
 						</button>
+					{/if}
+					{#if task.recurrenceId}
+						<span title={t('repeat')} class="inline-flex items-center">
+							<Repeat class="size-3" />
+						</span>
+					{/if}
+					{#if task.reminderAt !== null}
+						<span title={t('reminder')} class="inline-flex items-center">
+							<Bell class="size-3" />
+						</span>
 					{/if}
 					{#if task.notes}
 						<span title={t('hasNotes')} class="inline-flex items-center">

@@ -1,4 +1,5 @@
 <script lang="ts">
+	import Bell from 'lucide-svelte/icons/bell';
 	import Calendar from 'lucide-svelte/icons/calendar';
 	import ChevronDown from 'lucide-svelte/icons/chevron-down';
 	import Clock from 'lucide-svelte/icons/clock';
@@ -6,22 +7,43 @@
 	import Link2 from 'lucide-svelte/icons/link-2';
 	import ListChecks from 'lucide-svelte/icons/list-checks';
 	import Plus from 'lucide-svelte/icons/plus';
+	import Repeat from 'lucide-svelte/icons/repeat';
 	import Trash2 from 'lucide-svelte/icons/trash-2';
 	import X from 'lucide-svelte/icons/x';
 	import { Button } from '$lib/components/ui/button';
 	import { Checkbox } from '$lib/components/ui/checkbox';
 	import { TASK_COLORS } from '$lib/domain/colors';
 	import {
+		formatMinutes,
 		formatMinutes24Input,
 		formatTimeRange,
+		parseDateKey,
 		todayDateKey
 	} from '$lib/domain/dates';
-	import { t } from '$lib/i18n';
+	import {
+		computeReminderEpochMs,
+		ensureNotificationPermission
+	} from '$lib/domain/notifications';
+	import {
+		buildRRule,
+		formatRecurrenceSummary,
+		parseRRule
+	} from '$lib/domain/recurrence';
+	import { i18n, t } from '$lib/i18n';
 	import { plannerStore } from '$lib/stores/planner.svelte';
 	import { uiStore } from '$lib/stores/ui.svelte';
 	import { cn } from '$lib/utils';
 
 	const DURATION_PRESETS = [30, 60, 90, 120];
+	const WEEKDAY_CHIPS = [
+		{ day: 1, es: 'L', en: 'M' },
+		{ day: 2, es: 'M', en: 'T' },
+		{ day: 3, es: 'X', en: 'W' },
+		{ day: 4, es: 'J', en: 'T' },
+		{ day: 5, es: 'V', en: 'F' },
+		{ day: 6, es: 'S', en: 'S' },
+		{ day: 0, es: 'D', en: 'S' }
+	];
 
 	const task = $derived(
 		uiStore.selectedTaskId ? plannerStore.getTaskByIdFromCache(uiStore.selectedTaskId) : null
@@ -30,6 +52,8 @@
 		task && task.parentId === null ? plannerStore.getSubtasksFromCache(task.id) : []
 	);
 	const isRoot = $derived(task !== null && task.parentId === null);
+	const activeRule = $derived(task ? plannerStore.getRecurrenceRuleForTask(task) : null);
+	const parsedRule = $derived(activeRule ? parseRRule(activeRule.rrule) : null);
 
 	const containerLabel = $derived.by(() => {
 		if (!task) return '';
@@ -38,12 +62,24 @@
 		return t('noDate');
 	});
 
+	const reminderTimeLabel = $derived.by(() => {
+		if (!task || task.reminderAt === null) return '';
+		const d = new Date(task.reminderAt);
+		return formatMinutes(d.getHours() * 60 + d.getMinutes(), uiStore.timeFormat);
+	});
+
+	const reminderTimeInput = $derived.by(() => {
+		if (!task || task.reminderAt === null) return '';
+		const d = new Date(task.reminderAt);
+		return formatMinutes24Input(d.getHours() * 60 + d.getMinutes());
+	});
+
 	let draftTitle = $state('');
 	let draftNotes = $state('');
 	let draftDate = $state('');
 	let draftStartTime = $state('');
 	let newSubtaskTitle = $state('');
-	let activePanel = $state<'move' | 'time' | 'color' | 'link' | null>(null);
+	let activePanel = $state<'move' | 'time' | 'color' | 'link' | 'reminder' | 'repeat' | null>(null);
 
 	$effect(() => {
 		if (!task) {
@@ -66,7 +102,7 @@
 		}
 	}
 
-	function togglePanel(panel: 'move' | 'time' | 'color' | 'link') {
+	function togglePanel(panel: 'move' | 'time' | 'color' | 'link' | 'reminder' | 'repeat') {
 		activePanel = activePanel === panel ? null : panel;
 	}
 
@@ -110,6 +146,76 @@
 			return;
 		}
 		await plannerStore.updateTask(task.id, { durationMinutes: minutes });
+	}
+
+	async function setReminderByMinute(minuteOfDay: number) {
+		if (!task || !task.scheduledDate) return;
+		void ensureNotificationPermission();
+		const reminderAt = computeReminderEpochMs(task.scheduledDate, minuteOfDay);
+		await plannerStore.updateTask(task.id, { reminderAt });
+	}
+
+	async function setReminderFromInput(timeStr: string) {
+		if (!task || !task.scheduledDate) return;
+		if (!timeStr) {
+			await plannerStore.updateTask(task.id, { reminderAt: null });
+			return;
+		}
+		const [hh, mm] = timeStr.split(':').map(Number);
+		if (Number.isNaN(hh) || Number.isNaN(mm)) return;
+		await setReminderByMinute(hh * 60 + mm);
+	}
+
+	async function applyRecurrencePreset(
+		preset: 'none' | 'daily' | 'weekdays' | 'weekly' | 'monthly' | 'yearly'
+	) {
+		if (!task) return;
+		const endDate = activeRule?.endDate ?? null;
+		if (preset === 'none') {
+			await plannerStore.setTaskRecurrence(task.id, null);
+			return;
+		}
+		if (preset === 'daily') {
+			await plannerStore.setTaskRecurrence(task.id, 'FREQ=DAILY', endDate);
+			return;
+		}
+		if (preset === 'weekdays') {
+			await plannerStore.setTaskRecurrence(task.id, 'FREQ=WEEKLY;BYDAY=MO,TU,WE,TH,FR', endDate);
+			return;
+		}
+		if (preset === 'weekly') {
+			const dow = task.scheduledDate ? parseDateKey(task.scheduledDate).getDay() : new Date().getDay();
+			const existing = parsedRule?.freq === 'WEEKLY' && parsedRule.byDay.length > 0 ? parsedRule.byDay : [dow];
+			await plannerStore.setTaskRecurrence(
+				task.id,
+				buildRRule({ freq: 'WEEKLY', interval: 1, byDay: existing }),
+				endDate
+			);
+			return;
+		}
+		if (preset === 'monthly') {
+			await plannerStore.setTaskRecurrence(task.id, 'FREQ=MONTHLY', endDate);
+			return;
+		}
+		await plannerStore.setTaskRecurrence(task.id, 'FREQ=YEARLY', endDate);
+	}
+
+	async function toggleWeeklyDay(dayNum: number) {
+		if (!task) return;
+		const current = parsedRule?.freq === 'WEEKLY' ? [...parsedRule.byDay] : [];
+		const exists = current.includes(dayNum);
+		const next = exists ? current.filter((d) => d !== dayNum) : [...current, dayNum];
+		if (next.length === 0) return;
+		await plannerStore.setTaskRecurrence(
+			task.id,
+			buildRRule({ freq: 'WEEKLY', interval: 1, byDay: next }),
+			activeRule?.endDate ?? null
+		);
+	}
+
+	async function setRepeatEndDate(endDate: string) {
+		if (!task || !activeRule) return;
+		await plannerStore.setTaskRecurrence(task.id, activeRule.rrule, endDate || null);
 	}
 
 	async function handleMoveToDate(dateKey: string) {
@@ -163,11 +269,11 @@
 					{:else}
 						<ListChecks class="size-3.5" />
 					{/if}
-					<span class="max-w-36 truncate">{containerLabel}</span>
+					<span class="max-w-32 truncate">{containerLabel}</span>
 					<ChevronDown class="size-3 opacity-70" />
 				</button>
 
-				<div class="flex items-center gap-1">
+				<div class="flex items-center gap-0.5 sm:gap-1">
 					{#if isRoot && task.scheduledDate}
 						{#if task.linkedListId || task.linkedSpaceId}
 							<button
@@ -197,6 +303,37 @@
 						>
 							<Link2 class="size-3.5" />
 						</button>
+
+						<button
+							type="button"
+							title={t('reminder')}
+							aria-label={t('reminder')}
+							onclick={() => togglePanel('reminder')}
+							class={cn(
+								'inline-flex h-7 items-center gap-1 rounded-md px-1.5 text-xs text-muted-foreground transition-colors hover:bg-accent hover:text-foreground cursor-pointer',
+								(activePanel === 'reminder' || task.reminderAt !== null) &&
+									'bg-secondary text-foreground'
+							)}
+						>
+							<Bell class="size-3.5" />
+							{#if task.reminderAt !== null}
+								<span class="hidden font-mono text-[10px] sm:inline">{reminderTimeLabel}</span>
+							{/if}
+						</button>
+
+						<button
+							type="button"
+							title={t('repeat')}
+							aria-label={t('repeat')}
+							onclick={() => togglePanel('repeat')}
+							class={cn(
+								'flex size-7 items-center justify-center rounded-md text-muted-foreground transition-colors hover:bg-accent hover:text-foreground cursor-pointer',
+								(activePanel === 'repeat' || activeRule !== null) &&
+									'bg-secondary text-foreground'
+							)}
+						>
+							<Repeat class="size-3.5" />
+						</button>
 					{/if}
 
 					{#if isRoot}
@@ -206,18 +343,18 @@
 							aria-label={t('setSchedule')}
 							onclick={() => togglePanel('time')}
 							class={cn(
-								'inline-flex h-7 items-center gap-1 rounded-md px-2 text-xs text-muted-foreground transition-colors hover:bg-accent hover:text-foreground cursor-pointer',
+								'inline-flex h-7 items-center gap-1 rounded-md px-1.5 text-xs text-muted-foreground transition-colors hover:bg-accent hover:text-foreground cursor-pointer',
 								(activePanel === 'time' || task.startMinute !== null || task.durationMinutes !== null) &&
 									'bg-secondary text-foreground'
 							)}
 						>
 							<Clock class="size-3.5" />
 							{#if task.startMinute !== null}
-								<span class="font-mono text-[11px]">
+								<span class="hidden font-mono text-[10px] sm:inline">
 									{formatTimeRange(task.startMinute, task.durationMinutes, uiStore.timeFormat)}
 								</span>
 							{:else if task.durationMinutes}
-								<span class="font-mono text-[11px]">{task.durationMinutes}m</span>
+								<span class="hidden font-mono text-[10px] sm:inline">{task.durationMinutes}m</span>
 							{/if}
 						</button>
 					{/if}
@@ -339,6 +476,168 @@
 							</Button>
 						{/if}
 					</div>
+				</div>
+			{:else if activePanel === 'reminder' && isRoot && task.scheduledDate}
+				<div class="space-y-2.5 border-b bg-muted/25 px-4 py-3">
+					<div class="flex items-center justify-between">
+						<span class="text-xs font-medium text-muted-foreground">{t('reminder')}</span>
+						{#if task.reminderAt !== null}
+							<Button
+								variant="ghost"
+								size="sm"
+								class="h-6 px-2 text-xs"
+								onclick={() => void plannerStore.updateTask(task.id, { reminderAt: null })}
+							>
+								{t('removeReminder')}
+							</Button>
+						{/if}
+					</div>
+					<div class="flex flex-wrap items-center gap-2">
+						<input
+							type="time"
+							value={reminderTimeInput}
+							onchange={(e) =>
+								void setReminderFromInput((e.currentTarget as HTMLInputElement).value)}
+							class="h-7 rounded-md border border-input bg-background px-2 text-xs outline-none focus:ring-2 focus:ring-ring"
+						/>
+						{#if task.startMinute !== null}
+							{@const startMin = task.startMinute}
+							<Button
+								variant="outline"
+								size="sm"
+								class="h-7 px-2 text-xs"
+								onclick={() => void setReminderByMinute(startMin)}
+							>
+								{t('reminderAtTime')}
+							</Button>
+							<Button
+								variant="outline"
+								size="sm"
+								class="h-7 px-2 text-xs"
+								onclick={() => void setReminderByMinute(Math.max(0, startMin - 10))}
+							>
+								{t('reminder10mBefore')}
+							</Button>
+							<Button
+								variant="outline"
+								size="sm"
+								class="h-7 px-2 text-xs"
+								onclick={() => void setReminderByMinute(Math.max(0, startMin - 30))}
+							>
+								{t('reminder30mBefore')}
+							</Button>
+						{/if}
+					</div>
+				</div>
+			{:else if activePanel === 'repeat' && isRoot && task.scheduledDate}
+				<div class="space-y-2.5 border-b bg-muted/25 px-4 py-3">
+					<div class="flex items-center justify-between">
+						<span class="text-xs font-medium text-muted-foreground">
+							{activeRule ? formatRecurrenceSummary(activeRule.rrule, i18n.locale) : t('repeatNone')}
+						</span>
+						{#if activeRule}
+							<Button
+								variant="ghost"
+								size="sm"
+								class="h-6 px-2 text-xs text-destructive hover:bg-destructive/10 hover:text-destructive"
+								onclick={() => {
+									const ruleId = activeRule.id;
+									activePanel = null;
+									void plannerStore.deleteRecurrenceSeries(ruleId);
+								}}
+							>
+								{t('deleteSeries')}
+							</Button>
+						{/if}
+					</div>
+					<div class="flex flex-wrap gap-1.5">
+						<Button
+							variant={!activeRule ? 'secondary' : 'outline'}
+							size="sm"
+							class="h-7 px-2 text-xs"
+							onclick={() => void applyRecurrencePreset('none')}
+						>
+							{t('repeatNone')}
+						</Button>
+						<Button
+							variant={parsedRule?.freq === 'DAILY' ? 'secondary' : 'outline'}
+							size="sm"
+							class="h-7 px-2 text-xs"
+							onclick={() => void applyRecurrencePreset('daily')}
+						>
+							{t('repeatDaily')}
+						</Button>
+						<Button
+							variant={activeRule?.rrule === 'FREQ=WEEKLY;BYDAY=MO,TU,WE,TH,FR'
+								? 'secondary'
+								: 'outline'}
+							size="sm"
+							class="h-7 px-2 text-xs"
+							onclick={() => void applyRecurrencePreset('weekdays')}
+						>
+							{t('repeatWeekdays')}
+						</Button>
+						<Button
+							variant={parsedRule?.freq === 'WEEKLY' &&
+							activeRule?.rrule !== 'FREQ=WEEKLY;BYDAY=MO,TU,WE,TH,FR'
+								? 'secondary'
+								: 'outline'}
+							size="sm"
+							class="h-7 px-2 text-xs"
+							onclick={() => void applyRecurrencePreset('weekly')}
+						>
+							{t('repeatWeekly')}
+						</Button>
+						<Button
+							variant={parsedRule?.freq === 'MONTHLY' ? 'secondary' : 'outline'}
+							size="sm"
+							class="h-7 px-2 text-xs"
+							onclick={() => void applyRecurrencePreset('monthly')}
+						>
+							{t('repeatMonthly')}
+						</Button>
+						<Button
+							variant={parsedRule?.freq === 'YEARLY' ? 'secondary' : 'outline'}
+							size="sm"
+							class="h-7 px-2 text-xs"
+							onclick={() => void applyRecurrencePreset('yearly')}
+						>
+							{t('repeatYearly')}
+						</Button>
+					</div>
+
+					{#if parsedRule?.freq === 'WEEKLY'}
+						<div class="flex flex-wrap items-center gap-1.5">
+							{#each WEEKDAY_CHIPS as chip (chip.day)}
+								{@const selected = parsedRule.byDay.includes(chip.day)}
+								<button
+									type="button"
+									onclick={() => void toggleWeeklyDay(chip.day)}
+									class={cn(
+										'flex size-7 items-center justify-center rounded-full border text-xs font-medium transition-colors cursor-pointer',
+										selected
+											? 'border-primary bg-primary text-primary-foreground'
+											: 'bg-background text-muted-foreground hover:text-foreground'
+									)}
+								>
+									{i18n.locale === 'es' ? chip.es : chip.en}
+								</button>
+							{/each}
+						</div>
+					{/if}
+
+					{#if activeRule}
+						<div class="flex items-center gap-2 pt-0.5">
+							<span class="text-xs text-muted-foreground">{t('repeatUntil')}</span>
+							<input
+								type="date"
+								value={activeRule.endDate ?? ''}
+								onchange={(e) =>
+									void setRepeatEndDate((e.currentTarget as HTMLInputElement).value)}
+								class="h-7 rounded-md border border-input bg-background px-2 text-xs outline-none focus:ring-2 focus:ring-ring"
+							/>
+						</div>
+					{/if}
 				</div>
 			{:else if activePanel === 'link' && isRoot && task.scheduledDate}
 				<div class="space-y-2.5 border-b bg-muted/25 px-4 py-3">

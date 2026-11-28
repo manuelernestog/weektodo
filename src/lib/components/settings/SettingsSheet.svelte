@@ -1,4 +1,5 @@
 <script lang="ts">
+	import Bell from 'lucide-svelte/icons/bell';
 	import Database from 'lucide-svelte/icons/database';
 	import Download from 'lucide-svelte/icons/download';
 	import Eye from 'lucide-svelte/icons/eye';
@@ -11,6 +12,7 @@
 	import { Button } from '$lib/components/ui/button';
 	import { Switch } from '$lib/components/ui/switch';
 	import { todayDateKey } from '$lib/domain/dates';
+	import { sendTaskReminder } from '$lib/domain/notifications';
 	import { i18n, t, type TranslationKey } from '$lib/i18n';
 	import { plannerStore } from '$lib/stores/planner.svelte';
 	import { uiStore } from '$lib/stores/ui.svelte';
@@ -28,7 +30,14 @@
 	let activeSection = $state<SectionId>('general');
 	let statusMessage = $state<string | null>(null);
 	let statusIsError = $state(false);
+	let notifMessage = $state<string | null>(null);
 	let fileInput = $state<HTMLInputElement | null>(null);
+
+	async function handleTestNotification() {
+		notifMessage = null;
+		const ok = await sendTaskReminder('WeekToDo', t('notificationTestSent'));
+		notifMessage = ok ? t('notificationTestSent') : t('notificationDenied');
+	}
 
 	function handleWindowKeydown(event: KeyboardEvent) {
 		if (event.key === 'Escape' && uiStore.settingsOpen) {
@@ -282,6 +291,24 @@
 										onCheckedChange={(val) => uiStore.setAutoRollover(Boolean(val))}
 									/>
 								</div>
+							</div>
+
+							<div class="rounded-lg border bg-card p-3.5">
+								<div class="flex items-center justify-between gap-3">
+									<div class="text-xs font-medium">{t('notificationsSection')}</div>
+									<Button
+										variant="outline"
+										size="sm"
+										class="h-7 text-xs"
+										onclick={() => void handleTestNotification()}
+									>
+										<Bell class="size-3.5" />
+										{t('testNotification')}
+									</Button>
+								</div>
+								{#if notifMessage}
+									<p class="mt-2 text-[11px] text-muted-foreground">{notifMessage}</p>
+								{/if}
 							</div>
 
 							<div class="rounded-lg border bg-card p-3.5">

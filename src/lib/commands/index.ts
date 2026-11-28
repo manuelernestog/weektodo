@@ -1,16 +1,19 @@
 import {
 	createRepository,
 	type CreateListInput,
+	type CreateRecurrenceRuleInput,
 	type CreateSpaceInput,
 	type CreateTaskInput,
 	type DbRepository,
+	type MaterializeRecurrenceOverrides,
 	type MoveTaskTarget,
 	type UpdateListInput,
+	type UpdateRecurrenceRuleInput,
 	type UpdateSpaceInput,
 	type UpdateTaskInput
 } from '$lib/db';
 import type { BackupPayload, ImportBackupResult } from '$lib/domain/backup';
-import type { Space, Task, TaskList } from '$lib/domain/types';
+import type { RecurrenceRule, Space, Task, TaskList } from '$lib/domain/types';
 
 export interface CommandContext {
 	getRepo: () => Promise<DbRepository>;
@@ -43,6 +46,16 @@ export interface AppCommands {
 	rolloverOverdueTasks(todayDate: string): Promise<number>;
 	exportBackup(): Promise<BackupPayload>;
 	importBackup(payload: BackupPayload): Promise<ImportBackupResult>;
+
+	listRecurrenceRules(): Promise<RecurrenceRule[]>;
+	createRecurrenceRule(input: CreateRecurrenceRuleInput): Promise<RecurrenceRule>;
+	updateRecurrenceRule(id: string, patch: UpdateRecurrenceRuleInput): Promise<RecurrenceRule>;
+	deleteRecurrenceRule(id: string): Promise<void>;
+	materializeRecurrenceOccurrence(
+		ruleId: string,
+		occurrenceDate: string,
+		overrides?: MaterializeRecurrenceOverrides
+	): Promise<Task>;
 }
 
 /**
@@ -82,7 +95,15 @@ export function createCommandBus(ctx: CommandContext): AppCommands {
 		rolloverOverdueTasks: async (todayDate) =>
 			(await ctx.getRepo()).rolloverOverdueTasks(todayDate),
 		exportBackup: async () => (await ctx.getRepo()).exportBackupData(),
-		importBackup: async (payload) => (await ctx.getRepo()).importBackupData(payload)
+		importBackup: async (payload) => (await ctx.getRepo()).importBackupData(payload),
+
+		listRecurrenceRules: async () => (await ctx.getRepo()).listActiveRecurrenceRules(),
+		createRecurrenceRule: async (input) => (await ctx.getRepo()).createRecurrenceRule(input),
+		updateRecurrenceRule: async (id, patch) =>
+			(await ctx.getRepo()).updateRecurrenceRule(id, patch),
+		deleteRecurrenceRule: async (id) => (await ctx.getRepo()).deleteRecurrenceRule(id),
+		materializeRecurrenceOccurrence: async (ruleId, occurrenceDate, overrides) =>
+			(await ctx.getRepo()).materializeRecurrenceOccurrence(ruleId, occurrenceDate, overrides)
 	};
 }
 

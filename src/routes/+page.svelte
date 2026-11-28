@@ -16,6 +16,7 @@
 	import { Button } from '$lib/components/ui/button';
 	import WeekDatePicker from '$lib/components/week/WeekDatePicker.svelte';
 	import WeekPanel from '$lib/components/week/WeekPanel.svelte';
+	import { checkDueReminders } from '$lib/domain/notifications';
 	import { t } from '$lib/i18n';
 	import { plannerStore } from '$lib/stores/planner.svelte';
 	import { uiStore } from '$lib/stores/ui.svelte';
@@ -23,9 +24,16 @@
 
 	let splitContainer = $state<HTMLElement | null>(null);
 	let isResizing = $state(false);
+	const notifiedReminderKeys = new Set<string>();
 
 	onMount(() => {
-		void plannerStore.init();
+		void plannerStore.init().then(() => {
+			void checkDueReminders(plannerStore.weekTasks, notifiedReminderKeys);
+		});
+		const timer = setInterval(() => {
+			void checkDueReminders(plannerStore.weekTasks, notifiedReminderKeys);
+		}, 30_000);
+		return () => clearInterval(timer);
 	});
 
 	function isEditableElement(target: EventTarget | null): boolean {
