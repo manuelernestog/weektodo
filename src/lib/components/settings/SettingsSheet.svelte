@@ -9,11 +9,14 @@
   import Moon from "lucide-svelte/icons/moon";
   import RefreshCw from "lucide-svelte/icons/refresh-cw";
   import SlidersHorizontal from "lucide-svelte/icons/sliders-horizontal";
+  import Sparkles from "lucide-svelte/icons/sparkles";
   import Sun from "lucide-svelte/icons/sun";
   import Trash2 from "lucide-svelte/icons/trash-2";
   import Upload from "lucide-svelte/icons/upload";
   import Workflow from "lucide-svelte/icons/workflow";
   import X from "lucide-svelte/icons/x";
+  import { PROVIDER_DEFAULTS } from "$lib/ai/client";
+  import type { AiProviderId } from "$lib/ai/types";
   import { Button } from "$lib/components/ui/button";
   import { Switch } from "$lib/components/ui/switch";
   import { isTauriRuntime } from "$lib/db";
@@ -21,23 +24,29 @@
   import { formatHourLabel, todayDateKey } from "$lib/domain/dates";
   import { sendTaskReminder } from "$lib/domain/notifications";
   import { i18n, t, type TranslationKey } from "$lib/i18n";
+  import { aiStore } from "$lib/stores/ai.svelte";
   import { plannerStore } from "$lib/stores/planner.svelte";
   import { syncStore, type SyncProviderId } from "$lib/stores/sync.svelte";
   import { uiStore } from "$lib/stores/ui.svelte";
   import { pickSyncFolder } from "$lib/sync/local-folder-adapter";
   import { cn } from "$lib/utils";
 
-  type SectionId = "general" | "appearance" | "behavior" | "sync" | "data";
+  type SectionId = "general" | "appearance" | "behavior" | "sync" | "ai" | "data";
 
   const SECTIONS: { id: SectionId; labelKey: TranslationKey; icon: typeof SlidersHorizontal }[] = [
     { id: "general", labelKey: "sectionGeneral", icon: SlidersHorizontal },
     { id: "appearance", labelKey: "sectionAppearance", icon: Eye },
     { id: "behavior", labelKey: "sectionBehavior", icon: Workflow },
     { id: "sync", labelKey: "sectionSync", icon: Cloud },
+    { id: "ai", labelKey: "sectionAi", icon: Sparkles },
     { id: "data", labelKey: "sectionData", icon: Database },
   ];
 
   let activeSection = $state<SectionId>("general");
+  let aiTestMessage = $state<string | null>(null);
+  let aiTestIsError = $state(false);
+  let aiTesting = $state(false);
+  let aiDetecting = $state(false);
   let statusMessage = $state<string | null>(null);
   let statusIsError = $state(false);
   let configMessage = $state<string | null>(null);
@@ -224,6 +233,38 @@
 
   async function handleConnectGoogleDrive() {
     await syncStore.connectGoogleDrive(draftGdriveClientId, draftGdriveClientSecret, draftSyncPassphrase);
+  }
+
+  async function handleDetectAiModels() {
+    aiDetecting = true;
+    aiTestMessage = null;
+    aiTestIsError = false;
+    try {
+      const models = await aiStore.detectModels();
+      if (models.length > 0) {
+        aiTestMessage = `${t("aiModelsFound")}: ${models.slice(0, 3).join(", ")}`;
+      }
+    } catch (err) {
+      aiTestIsError = true;
+      aiTestMessage = err instanceof Error ? err.message : String(err);
+    } finally {
+      aiDetecting = false;
+    }
+  }
+
+  async function handleTestAiConnection() {
+    aiTesting = true;
+    aiTestMessage = null;
+    aiTestIsError = false;
+    try {
+      const info = await aiStore.testConnection();
+      aiTestMessage = `${t("aiTestSuccess")}: ${info}`;
+    } catch (err) {
+      aiTestIsError = true;
+      aiTestMessage = err instanceof Error ? err.message : String(err);
+    } finally {
+      aiTesting = false;
+    }
   }
 
   async function handleConfirmClearAll() {
@@ -932,6 +973,135 @@
                   </div>
                 </form>
               {/if}
+            </div>
+          {:else if activeSection === "ai"}
+            {@const providers: AiProviderId[] = ["lmstudio", "ollama", "openai", "gemini", "anthropic"]}
+            <div class="space-y-4">
+              <div>
+                <h3 class="text-xs font-semibold text-muted-foreground uppercase tracking-wider">
+                  {t("sectionAi")}
+                </h3>
+                <p class="mt-1 text-[11px] text-muted-foreground">{t("aiDesc")}</p>
+              </div>
+
+              <div class="space-y-3 rounded-lg border bg-card p-3.5">
+                <div class="space-y-1.5">
+                  <span class="block text-xs font-medium">{t("aiProvider")}</span>
+                  <div class="flex flex-wrap gap-1.5">
+                    {#each providers as provId (provId)}
+                      <Button
+                        type="button"
+                        variant={aiStore.config.provider === provId ? "secondary" : "outline"}
+                        size="sm"
+                        class="h-7 px-2.5 text-xs"
+                        onclick={() => {
+                          aiTestMessage = null;
+                          aiStore.setProvider(provId);
+                        }}
+                      >
+                        {PROVIDER_DEFAULTS[provId].label}
+                      </Button>
+                    {/each}
+                  </div>
+                </div>
+
+                {#if aiStore.config.provider === "lmstudio" || aiStore.config.provider === "ollama" || aiStore.config.provider === "openai"}
+                  <div class="space-y-1">
+                    <label class="block text-xs font-medium" for="ai-baseurl-input">
+                      {t("aiBaseUrl")}
+                    </label>
+                    <input
+                      id="ai-baseurl-input"
+                      type="url"
+                      value={aiStore.config.baseUrl}
+                      oninput={(e) => aiStore.updateConfig({ baseUrl: (e.currentTarget as HTMLInputElement).value })}
+                      class="h-8 w-full rounded-md border border-input bg-background px-2.5 text-xs outline-none focus:ring-2 focus:ring-ring"
+                    />
+                  </div>
+                {/if}
+
+                <div class="space-y-1">
+                  <div class="flex items-center justify-between gap-2">
+                    <label class="block text-xs font-medium" for="ai-model-input">
+                      {t("aiModel")}
+                    </label>
+                    {#if aiStore.config.provider === "lmstudio" || aiStore.config.provider === "ollama" || aiStore.config.provider === "openai"}
+                      <button
+                        type="button"
+                        disabled={aiDetecting}
+                        onclick={() => void handleDetectAiModels()}
+                        class="text-[11px] font-medium text-primary hover:underline cursor-pointer disabled:opacity-50"
+                      >
+                        {t("aiDetectModels")}
+                      </button>
+                    {/if}
+                  </div>
+                  <input
+                    id="ai-model-input"
+                    type="text"
+                    value={aiStore.config.model}
+                    oninput={(e) => aiStore.updateConfig({ model: (e.currentTarget as HTMLInputElement).value })}
+                    class="h-8 w-full rounded-md border border-input bg-background px-2.5 text-xs outline-none focus:ring-2 focus:ring-ring"
+                  />
+                  {#if aiStore.availableModels.length > 0}
+                    <div class="flex flex-wrap gap-1 pt-1">
+                      {#each aiStore.availableModels.slice(0, 8) as modelName (modelName)}
+                        <button
+                          type="button"
+                          onclick={() => aiStore.updateConfig({ model: modelName })}
+                          class={cn(
+                            "rounded border px-2 py-0.5 text-[10px] transition-colors cursor-pointer",
+                            aiStore.config.model === modelName
+                              ? "border-primary/40 bg-secondary font-medium text-foreground"
+                              : "bg-background text-muted-foreground hover:text-foreground"
+                          )}
+                        >
+                          {modelName}
+                        </button>
+                      {/each}
+                    </div>
+                  {/if}
+                </div>
+
+                <div class="space-y-1">
+                  <label class="block text-xs font-medium" for="ai-apikey-input">
+                    {PROVIDER_DEFAULTS[aiStore.config.provider].requiresKey
+                      ? t("aiApiKey")
+                      : t("aiApiKeyOptional")}
+                  </label>
+                  <input
+                    id="ai-apikey-input"
+                    type="password"
+                    value={aiStore.config.apiKey}
+                    oninput={(e) => aiStore.updateConfig({ apiKey: (e.currentTarget as HTMLInputElement).value })}
+                    class="h-8 w-full rounded-md border border-input bg-background px-2.5 text-xs outline-none focus:ring-2 focus:ring-ring"
+                  />
+                </div>
+
+                {#if aiTestMessage}
+                  <p
+                    class={cn(
+                      "rounded-md px-2.5 py-1.5 text-xs",
+                      aiTestIsError ? "bg-destructive/10 text-destructive" : "bg-secondary text-foreground"
+                    )}
+                  >
+                    {aiTestMessage}
+                  </p>
+                {/if}
+
+                <div class="flex justify-end">
+                  <Button
+                    type="button"
+                    variant="outline"
+                    size="sm"
+                    class="h-8 text-xs"
+                    disabled={aiTesting}
+                    onclick={() => void handleTestAiConnection()}
+                  >
+                    {t("aiTestConnection")}
+                  </Button>
+                </div>
+              </div>
             </div>
           {:else}
             <div class="space-y-4">

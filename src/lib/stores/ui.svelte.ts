@@ -129,6 +129,7 @@ class UiStore {
 	splitRatio = $state<number>(loadSplitRatio());
 	settingsOpen = $state<boolean>(false);
 	searchOpen = $state<boolean>(false);
+	aiOpen = $state<boolean>(false);
 
 	get showPlanner(): boolean {
 		return this.layoutMode !== 'lists';
@@ -223,6 +224,18 @@ class UiStore {
 
 	toggleSearch() {
 		this.searchOpen = !this.searchOpen;
+	}
+
+	openAi() {
+		this.aiOpen = true;
+	}
+
+	closeAi() {
+		this.aiOpen = false;
+	}
+
+	toggleAi() {
+		this.aiOpen = !this.aiOpen;
 	}
 
 	setDarkMode(enabled: boolean) {

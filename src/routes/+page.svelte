@@ -10,7 +10,9 @@
 	import RotateCcw from 'lucide-svelte/icons/rotate-ccw';
 	import Search from 'lucide-svelte/icons/search';
 	import Settings from 'lucide-svelte/icons/settings';
+	import Sparkles from 'lucide-svelte/icons/sparkles';
 	import { onMount } from 'svelte';
+	import AiAssistantDrawer from '$lib/components/ai/AiAssistantDrawer.svelte';
 	import FocusDrawer from '$lib/components/lists/FocusDrawer.svelte';
 	import ListsPanel from '$lib/components/lists/ListsPanel.svelte';
 	import SearchCommandDialog from '$lib/components/search/SearchCommandDialog.svelte';
@@ -85,8 +87,20 @@
 			uiStore.toggleSearch();
 			return;
 		}
+		if ((event.metaKey || event.ctrlKey) && event.key.toLowerCase() === 'j') {
+			event.preventDefault();
+			uiStore.toggleAi();
+			return;
+		}
 		if (event.ctrlKey || event.metaKey) return;
-		if (uiStore.selectedTaskId !== null || uiStore.settingsOpen || uiStore.searchOpen) return;
+		if (
+			uiStore.selectedTaskId !== null ||
+			uiStore.settingsOpen ||
+			uiStore.searchOpen ||
+			uiStore.aiOpen
+		) {
+			return;
+		}
 		if (isEditableElement(event.target)) return;
 
 		if (event.altKey && event.key === 'ArrowLeft') {
@@ -349,6 +363,17 @@
 				variant="ghost"
 				size="icon"
 				class="size-8"
+				aria-label={t('aiAssistant')}
+				title={`${t('aiAssistant')} (⌘J)`}
+				onclick={() => uiStore.toggleAi()}
+			>
+				<Sparkles class="size-4" />
+			</Button>
+
+			<Button
+				variant="ghost"
+				size="icon"
+				class="size-8"
 				aria-label={t('settings')}
 				title={t('settings')}
 				onclick={() => uiStore.openSettings()}
@@ -441,6 +466,7 @@
 	<RecurringDeleteDialog />
 	<FocusDrawer />
 	<SearchCommandDialog />
+	<AiAssistantDrawer />
 	<SettingsSheet />
 	<ToastHost />
 </div>

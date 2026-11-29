@@ -418,8 +418,13 @@ pub async fn sync_http_request(
     url: String,
     headers: Vec<(String, String)>,
     body: Option<Vec<u8>>,
+    timeout_secs: Option<u64>,
 ) -> Result<HttpResponsePayload, String> {
-    let client = build_client()?;
+    let client = Client::builder()
+        .connect_timeout(Duration::from_secs(15))
+        .timeout(Duration::from_secs(timeout_secs.unwrap_or(180)))
+        .build()
+        .map_err(|e| format!("Error creando cliente HTTP: {}", e))?;
     let parsed_method = Method::from_bytes(method.trim().to_ascii_uppercase().as_bytes())
         .map_err(|e| format!("Método HTTP inválido: {}", e))?;
 
@@ -437,10 +442,13 @@ pub async fn sync_http_request(
         req = req.body(bytes);
     }
 
-    let resp = req
-        .send()
-        .await
-        .map_err(|e| format!("Error en petición HTTP: {}", e))?;
+    let resp = req.send().await.map_err(|e| {
+        if e.is_timeout() {
+            "Tiempo de espera agotado esperando la respuesta del servidor.".to_string()
+        } else {
+            format!("Error en petición HTTP: {}", e)
+        }
+    })?;
     let status = resp.status().as_u16();
     let resp_bytes = resp
         .bytes()
