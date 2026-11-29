@@ -166,9 +166,11 @@
 							</div>
 						{:else}
 							<div class="space-y-2">
-								<div class="rounded-xl border bg-card px-3 py-2.5 text-xs leading-relaxed">
-									<p class="whitespace-pre-wrap">{msg.content}</p>
-								</div>
+								{#if !msg.actions || msg.actions.length === 0}
+									<div class="rounded-xl border bg-card px-3 py-2.5 text-xs leading-relaxed">
+										<p class="whitespace-pre-wrap">{msg.content}</p>
+									</div>
+								{/if}
 
 								{#if msg.actions && msg.actions.length > 0}
 									{@const selected = msg.selectedIndices ?? []}
