@@ -5,6 +5,16 @@ mod sync_http;
 use tauri::Manager;
 use tauri_plugin_sql::{Migration, MigrationKind};
 
+#[cfg(all(desktop, not(target_os = "macos")))]
+fn tray_icon_for_theme(theme: Option<tauri::Theme>) -> tauri::Result<tauri::image::Image<'static>> {
+    match theme {
+        Some(tauri::Theme::Dark) => {
+            tauri::image::Image::from_bytes(include_bytes!("../icons/tray-icon-light.png"))
+        }
+        _ => tauri::image::Image::from_bytes(include_bytes!("../icons/tray-icon-dark.png")),
+    }
+}
+
 #[cfg(desktop)]
 fn show_main_window(app: &tauri::AppHandle) {
     #[cfg(target_os = "macos")]
@@ -49,7 +59,7 @@ pub fn run() {
             let quit_item = MenuItem::with_id(app, "quit", "Salir", true, None::<&str>)?;
             let menu = Menu::with_items(app, &[&show_item, &quit_item])?;
 
-            let mut tray_builder = TrayIconBuilder::new()
+            let mut tray_builder = TrayIconBuilder::with_id("main-tray")
                 .menu(&menu)
                 .tooltip("WeekToDo")
                 .show_menu_on_left_click(false)
@@ -69,8 +79,20 @@ pub fn run() {
                     }
                 });
 
-            if let Some(icon) = app.default_window_icon() {
-                tray_builder = tray_builder.icon(icon.clone());
+            #[cfg(target_os = "macos")]
+            {
+                let tray_icon = tauri::image::Image::from_bytes(include_bytes!(
+                    "../icons/tray-icon-template.png"
+                ))?;
+                tray_builder = tray_builder.icon(tray_icon).icon_as_template(true);
+            }
+
+            #[cfg(not(target_os = "macos"))]
+            {
+                let theme = app
+                    .get_webview_window("main")
+                    .and_then(|window| window.theme().ok());
+                tray_builder = tray_builder.icon(tray_icon_for_theme(theme)?);
             }
 
             tray_builder.build(app)?;
@@ -85,8 +107,8 @@ pub fn run() {
 
             Ok(())
         })
-        .on_window_event(|window, event| {
-            if let tauri::WindowEvent::CloseRequested { api, .. } = event {
+        .on_window_event(|window, event| match event {
+            tauri::WindowEvent::CloseRequested { api, .. } => {
                 api.prevent_close();
                 let _ = window.hide();
                 #[cfg(target_os = "macos")]
@@ -94,6 +116,15 @@ pub fn run() {
                     .app_handle()
                     .set_activation_policy(tauri::ActivationPolicy::Accessory);
             }
+            #[cfg(not(target_os = "macos"))]
+            tauri::WindowEvent::ThemeChanged(theme) => {
+                if let Some(tray) = window.app_handle().tray_by_id("main-tray") {
+                    if let Ok(icon) = tray_icon_for_theme(Some(*theme)) {
+                        let _ = tray.set_icon(Some(icon));
+                    }
+                }
+            }
+            _ => {}
         });
 
     let app = builder
