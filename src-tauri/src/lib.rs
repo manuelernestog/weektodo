@@ -1,4 +1,5 @@
 mod sync_fs;
+mod sync_http;
 
 use tauri::Manager;
 use tauri_plugin_sql::{Migration, MigrationKind};
@@ -99,7 +100,14 @@ pub fn run() {
             sync_fs::sync_fs_list,
             sync_fs::sync_fs_read,
             sync_fs::sync_fs_write,
-            sync_fs::sync_fs_delete
+            sync_fs::sync_fs_delete,
+            sync_http::sync_webdav_test,
+            sync_http::sync_webdav_list,
+            sync_http::sync_webdav_read,
+            sync_http::sync_webdav_write,
+            sync_http::sync_webdav_delete,
+            sync_http::sync_http_request,
+            sync_http::sync_oauth_loopback
         ])
         .build(tauri::generate_context!())
         .expect("error while building tauri application");

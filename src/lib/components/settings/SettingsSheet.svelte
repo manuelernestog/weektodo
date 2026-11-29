@@ -22,7 +22,7 @@
 	import { sendTaskReminder } from '$lib/domain/notifications';
 	import { i18n, t, type TranslationKey } from '$lib/i18n';
 	import { plannerStore } from '$lib/stores/planner.svelte';
-	import { syncStore } from '$lib/stores/sync.svelte';
+	import { syncStore, type SyncProviderId } from '$lib/stores/sync.svelte';
 	import { uiStore } from '$lib/stores/ui.svelte';
 	import { pickSyncFolder } from '$lib/sync/local-folder-adapter';
 	import { cn } from '$lib/utils';
@@ -47,9 +47,20 @@
 	let autostartBusy = $state(false);
 	let fileInput = $state<HTMLInputElement | null>(null);
 	let configFileInput = $state<HTMLInputElement | null>(null);
+
+	let activeSyncProvider = $state<SyncProviderId>(syncStore.provider ?? 'local_folder');
 	let draftSyncFolder = $state(syncStore.folderPath);
+	let draftWebDavUrl = $state(syncStore.webdavUrl);
+	let draftWebDavUser = $state(syncStore.webdavUsername);
+	let draftWebDavPass = $state(syncStore.webdavPassword);
+	let draftGdriveClientId = $state(syncStore.gdriveClientId);
+	let draftGdriveClientSecret = $state(syncStore.gdriveClientSecret);
 	let draftSyncPassphrase = $state(syncStore.passphrase);
 	let showSyncPassphrase = $state(false);
+	let webdavTestMessage = $state<string | null>(null);
+	let webdavTestIsError = $state(false);
+	let webdavTesting = $state(false);
+
 	let confirmClearAllOpen = $state(false);
 	let clearingAll = $state(false);
 
@@ -57,8 +68,15 @@
 
 	$effect(() => {
 		if (uiStore.settingsOpen) {
+			activeSyncProvider = syncStore.provider ?? 'local_folder';
 			draftSyncFolder = syncStore.folderPath;
+			draftWebDavUrl = syncStore.webdavUrl;
+			draftWebDavUser = syncStore.webdavUsername;
+			draftWebDavPass = syncStore.webdavPassword;
+			draftGdriveClientId = syncStore.gdriveClientId;
+			draftGdriveClientSecret = syncStore.gdriveClientSecret;
 			draftSyncPassphrase = syncStore.passphrase;
+			webdavTestMessage = null;
 			if (showAutostartOption) {
 				void isAutostartEnabled().then((val) => {
 					autostartEnabled = val;
@@ -180,7 +198,41 @@
 
 	async function handleSaveSync(event: SubmitEvent) {
 		event.preventDefault();
-		await syncStore.configureLocalFolder(draftSyncFolder, draftSyncPassphrase);
+		if (activeSyncProvider === 'local_folder') {
+			await syncStore.configureLocalFolder(draftSyncFolder, draftSyncPassphrase);
+		} else if (activeSyncProvider === 'webdav') {
+			await syncStore.configureWebDav(
+				draftWebDavUrl,
+				draftWebDavUser,
+				draftWebDavPass,
+				draftSyncPassphrase
+			);
+		} else if (activeSyncProvider === 'google_drive' && syncStore.isGoogleConnected) {
+			await syncStore.configureGoogleDrivePassphrase(draftSyncPassphrase);
+		}
+	}
+
+	async function handleTestWebDav() {
+		webdavTesting = true;
+		webdavTestMessage = null;
+		webdavTestIsError = false;
+		try {
+			await syncStore.testWebDav(draftWebDavUrl, draftWebDavUser, draftWebDavPass);
+			webdavTestMessage = t('syncTestSuccess');
+		} catch (err) {
+			webdavTestIsError = true;
+			webdavTestMessage = err instanceof Error ? err.message : String(err);
+		} finally {
+			webdavTesting = false;
+		}
+	}
+
+	async function handleConnectGoogleDrive() {
+		await syncStore.connectGoogleDrive(
+			draftGdriveClientId,
+			draftGdriveClientSecret,
+			draftSyncPassphrase
+		);
 	}
 
 	async function handleConfirmClearAll() {
@@ -562,6 +614,15 @@
 										<span>
 											{syncStore.enabled ? t('syncStatusActive') : t('syncStatusInactive')}
 										</span>
+										{#if syncStore.enabled && syncStore.provider}
+											<span class="rounded bg-secondary px-1.5 py-0.5 text-[10px] text-muted-foreground">
+												{syncStore.provider === 'local_folder'
+													? t('syncTabLocalFolder')
+													: syncStore.provider === 'webdav'
+														? t('syncTabWebDav')
+														: t('syncTabGoogleDrive')}
+											</span>
+										{/if}
 									</div>
 									<p class="text-[11px] text-muted-foreground">
 										{t('syncLastSynced')}: {formatSyncTimestamp(syncStore.lastSyncedAt)}
@@ -595,40 +656,195 @@
 								{/if}
 							</div>
 
-							<!-- Configuración Carpeta Local -->
-							<form onsubmit={(e) => void handleSaveSync(e)} class="space-y-3 rounded-lg border bg-card p-3.5">
-								<div>
-									<div class="text-xs font-medium">{t('syncProviderLocalFolder')}</div>
-									<p class="mt-0.5 text-[11px] text-muted-foreground">
-										{t('syncProviderLocalFolderDesc')}
-									</p>
-								</div>
+							<!-- Selector de proveedor -->
+							<div class="inline-flex w-full rounded-lg border bg-muted/40 p-0.5">
+								<button
+									type="button"
+									onclick={() => (activeSyncProvider = 'local_folder')}
+									class={cn(
+										'flex-1 rounded-md px-2.5 py-1.5 text-xs font-medium transition-colors cursor-pointer',
+										activeSyncProvider === 'local_folder'
+											? 'bg-background text-foreground shadow-xs'
+											: 'text-muted-foreground hover:text-foreground'
+									)}
+								>
+									{t('syncTabLocalFolder')}
+								</button>
+								<button
+									type="button"
+									onclick={() => (activeSyncProvider = 'webdav')}
+									class={cn(
+										'flex-1 rounded-md px-2.5 py-1.5 text-xs font-medium transition-colors cursor-pointer',
+										activeSyncProvider === 'webdav'
+											? 'bg-background text-foreground shadow-xs'
+											: 'text-muted-foreground hover:text-foreground'
+									)}
+								>
+									{t('syncTabWebDav')}
+								</button>
+								<button
+									type="button"
+									onclick={() => (activeSyncProvider = 'google_drive')}
+									class={cn(
+										'flex-1 rounded-md px-2.5 py-1.5 text-xs font-medium transition-colors cursor-pointer',
+										activeSyncProvider === 'google_drive'
+											? 'bg-background text-foreground shadow-xs'
+											: 'text-muted-foreground hover:text-foreground'
+									)}
+								>
+									{t('syncTabGoogleDrive')}
+								</button>
+							</div>
 
-								<div class="flex gap-2">
-									<input
-										type="text"
-										bind:value={draftSyncFolder}
-										placeholder={t('syncFolderPlaceholder')}
-										class="h-8 min-w-0 flex-1 rounded-md border border-input bg-background px-2.5 text-xs outline-none focus:ring-2 focus:ring-ring"
-									/>
-									{#if showAutostartOption}
-										<Button
-											type="button"
-											variant="outline"
-											size="sm"
-											class="h-8 shrink-0 text-xs"
-											onclick={() => void handlePickSyncFolder()}
-										>
-											<FolderOpen class="size-3.5" />
-											{t('syncChooseFolder')}
-										</Button>
+							<!-- Configuración del proveedor activo -->
+							<form onsubmit={(e) => void handleSaveSync(e)} class="space-y-3 rounded-lg border bg-card p-3.5">
+								{#if activeSyncProvider === 'local_folder'}
+									<div>
+										<div class="text-xs font-medium">{t('syncProviderLocalFolder')}</div>
+										<p class="mt-0.5 text-[11px] text-muted-foreground">
+											{t('syncProviderLocalFolderDesc')}
+										</p>
+									</div>
+
+									<div class="flex gap-2">
+										<input
+											type="text"
+											bind:value={draftSyncFolder}
+											placeholder={t('syncFolderPlaceholder')}
+											class="h-8 min-w-0 flex-1 rounded-md border border-input bg-background px-2.5 text-xs outline-none focus:ring-2 focus:ring-ring"
+										/>
+										{#if showAutostartOption}
+											<Button
+												type="button"
+												variant="outline"
+												size="sm"
+												class="h-8 shrink-0 text-xs"
+												onclick={() => void handlePickSyncFolder()}
+											>
+												<FolderOpen class="size-3.5" />
+												{t('syncChooseFolder')}
+											</Button>
+										{/if}
+									</div>
+									{#if !showAutostartOption}
+										<p class="text-[11px] text-muted-foreground">{t('syncDesktopOnly')}</p>
 									{/if}
-								</div>
-								{#if !showAutostartOption}
-									<p class="text-[11px] text-muted-foreground">{t('syncDesktopOnly')}</p>
+								{:else if activeSyncProvider === 'webdav'}
+									<div class="space-y-2.5">
+										<div class="space-y-1">
+											<label class="block text-xs font-medium" for="webdav-url-input">
+												{t('syncWebDavUrl')}
+											</label>
+											<input
+												id="webdav-url-input"
+												type="url"
+												bind:value={draftWebDavUrl}
+												placeholder={t('syncWebDavUrlPlaceholder')}
+												class="h-8 w-full rounded-md border border-input bg-background px-2.5 text-xs outline-none focus:ring-2 focus:ring-ring"
+											/>
+										</div>
+										<div class="grid grid-cols-1 gap-2 sm:grid-cols-2">
+											<div class="space-y-1">
+												<label class="block text-xs font-medium" for="webdav-user-input">
+													{t('syncWebDavUser')}
+												</label>
+												<input
+													id="webdav-user-input"
+													type="text"
+													bind:value={draftWebDavUser}
+													class="h-8 w-full rounded-md border border-input bg-background px-2.5 text-xs outline-none focus:ring-2 focus:ring-ring"
+												/>
+											</div>
+											<div class="space-y-1">
+												<label class="block text-xs font-medium" for="webdav-pass-input">
+													{t('syncWebDavPassword')}
+												</label>
+												<input
+													id="webdav-pass-input"
+													type="password"
+													bind:value={draftWebDavPass}
+													class="h-8 w-full rounded-md border border-input bg-background px-2.5 text-xs outline-none focus:ring-2 focus:ring-ring"
+												/>
+											</div>
+										</div>
+										{#if webdavTestMessage}
+											<p
+												class={cn(
+													'rounded-md px-2.5 py-1.5 text-xs',
+													webdavTestIsError
+														? 'bg-destructive/10 text-destructive'
+														: 'bg-secondary text-foreground'
+												)}
+											>
+												{webdavTestMessage}
+											</p>
+										{/if}
+									</div>
+								{:else}
+									<div class="space-y-2.5">
+										<div>
+											<div class="flex items-center justify-between gap-2">
+												<span class="text-xs font-medium">{t('syncTabGoogleDrive')}</span>
+												<span
+													class={cn(
+														'rounded px-1.5 py-0.5 text-[10px] font-medium',
+														syncStore.isGoogleConnected
+															? 'bg-emerald-500/15 text-emerald-600 dark:text-emerald-400'
+															: 'bg-muted text-muted-foreground'
+													)}
+												>
+													{syncStore.isGoogleConnected
+														? t('syncGoogleConnected')
+														: t('syncGoogleNotConnected')}
+												</span>
+											</div>
+											<p class="mt-0.5 text-[11px] text-muted-foreground">{t('syncGoogleDesc')}</p>
+										</div>
+
+										{#if !draftGdriveClientId.trim()}
+											<p class="rounded-md bg-muted px-2.5 py-1.5 text-[11px] text-muted-foreground">
+												{t('syncGoogleMissingEnv')}
+											</p>
+										{/if}
+
+										<details class="rounded-md border bg-muted/20 px-2.5 py-1.5">
+											<summary class="cursor-pointer select-none text-[11px] font-medium text-muted-foreground hover:text-foreground">
+												{t('syncGoogleAdvanced')}
+											</summary>
+											<div class="mt-2 space-y-2 pb-1">
+												<div class="space-y-1">
+													<label class="block text-xs font-medium" for="gdrive-client-id-input">
+														{t('syncGoogleClientId')}
+													</label>
+													<input
+														id="gdrive-client-id-input"
+														type="text"
+														bind:value={draftGdriveClientId}
+														placeholder="xxxx.apps.googleusercontent.com"
+														class="h-8 w-full rounded-md border border-input bg-background px-2.5 text-xs outline-none focus:ring-2 focus:ring-ring"
+													/>
+												</div>
+												<div class="space-y-1">
+													<label class="block text-xs font-medium" for="gdrive-client-secret-input">
+														{t('syncGoogleClientSecret')}
+													</label>
+													<input
+														id="gdrive-client-secret-input"
+														type="password"
+														bind:value={draftGdriveClientSecret}
+														class="h-8 w-full rounded-md border border-input bg-background px-2.5 text-xs outline-none focus:ring-2 focus:ring-ring"
+													/>
+													<p class="text-[11px] text-muted-foreground">
+														{t('syncGoogleCredentialsHint')}
+													</p>
+												</div>
+											</div>
+										</details>
+									</div>
 								{/if}
 
-								<div class="space-y-1.5">
+								<!-- Contraseña E2EE compartida para cualquier proveedor -->
+								<div class="space-y-1.5 border-t pt-3">
 									<label class="block text-xs font-medium" for="sync-passphrase-input">
 										{t('syncPassphraseLabel')}
 									</label>
@@ -664,19 +880,59 @@
 									</p>
 								{/if}
 
-								<div class="flex justify-end">
-									<Button
-										type="submit"
-										size="sm"
-										class="h-8 text-xs"
-										disabled={syncStore.isSyncing || !draftSyncFolder.trim()}
-									>
-										{syncStore.isSyncing ? t('syncing') : t('syncEnable')}
-									</Button>
+								<div class="flex flex-wrap justify-end gap-2">
+									{#if activeSyncProvider === 'local_folder'}
+										<Button
+											type="submit"
+											size="sm"
+											class="h-8 text-xs"
+											disabled={syncStore.isSyncing || !draftSyncFolder.trim()}
+										>
+											{syncStore.isSyncing ? t('syncing') : t('syncEnable')}
+										</Button>
+									{:else if activeSyncProvider === 'webdav'}
+										<Button
+											type="button"
+											variant="outline"
+											size="sm"
+											class="h-8 text-xs"
+											disabled={webdavTesting || !draftWebDavUrl.trim()}
+											onclick={() => void handleTestWebDav()}
+										>
+											{t('syncTestConnection')}
+										</Button>
+										<Button
+											type="submit"
+											size="sm"
+											class="h-8 text-xs"
+											disabled={syncStore.isSyncing || !draftWebDavUrl.trim()}
+										>
+											{syncStore.isSyncing ? t('syncing') : t('syncEnable')}
+										</Button>
+									{:else}
+										<Button
+											type="button"
+											variant={syncStore.isGoogleConnected ? 'outline' : 'default'}
+											size="sm"
+											class="h-8 text-xs"
+											disabled={syncStore.isSyncing || !draftGdriveClientId.trim()}
+											onclick={() => void handleConnectGoogleDrive()}
+										>
+											{syncStore.isGoogleConnected ? t('syncGoogleReconnect') : t('syncGoogleConnect')}
+										</Button>
+										{#if syncStore.isGoogleConnected}
+											<Button
+												type="submit"
+												size="sm"
+												class="h-8 text-xs"
+												disabled={syncStore.isSyncing}
+											>
+												{syncStore.isSyncing ? t('syncing') : t('syncEnable')}
+											</Button>
+										{/if}
+									{/if}
 								</div>
 							</form>
-
-							<p class="px-1 text-[11px] text-muted-foreground">{t('syncComingSoon')}</p>
 						</div>
 					{:else}
 						<div class="space-y-4">
