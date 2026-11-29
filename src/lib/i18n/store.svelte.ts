@@ -103,6 +103,7 @@ const DICTIONARY = {
 		sectionBehavior: 'Comportamiento',
 		sectionSync: 'Sincronización',
 		sectionPlus: 'WeekToDo+',
+		sectionAbout: 'Acerca de',
 		sectionData: 'Datos',
 		syncTitle: 'Sincronización entre dispositivos',
 		syncDesc:
@@ -177,6 +178,15 @@ const DICTIONARY = {
 		plusComingSoonHint:
 			'Estamos preparando la infraestructura de WeekToDo+. Muy pronto podrás contratarlo aquí en 1 clic.',
 		plusManageLink: 'Ver WeekToDo+',
+		aboutTitle: 'Acerca de WeekToDo',
+		aboutTagline: 'Planificador semanal minimalista, local-first y de código abierto.',
+		aboutVersion: 'Versión',
+		aboutDeveloper: 'Desarrollado por',
+		aboutLicense: 'Licencia',
+		aboutRepository: 'GitHub',
+		aboutDonate: 'Donar',
+		aboutDonateHint:
+			'WeekToDo es gratis y open-source. Si te resulta útil en tu día a día, puedes apoyar su desarrollo con una donación o con WeekToDo+.',
 		aiAssistant: 'Asistente IA',
 		sectionAi: 'Asistente IA',
 		aiDesc:
@@ -400,6 +410,7 @@ const DICTIONARY = {
 		sectionBehavior: 'Behavior',
 		sectionSync: 'Sync',
 		sectionPlus: 'WeekToDo+',
+		sectionAbout: 'About',
 		sectionData: 'Data',
 		syncTitle: 'Cross-device sync',
 		syncDesc:
@@ -473,6 +484,15 @@ const DICTIONARY = {
 		plusComingSoonHint:
 			'We are preparing the WeekToDo+ infrastructure. Soon you will be able to subscribe right here in 1 click.',
 		plusManageLink: 'View WeekToDo+',
+		aboutTitle: 'About WeekToDo',
+		aboutTagline: 'Minimalist, local-first, open-source weekly planner.',
+		aboutVersion: 'Version',
+		aboutDeveloper: 'Developed by',
+		aboutLicense: 'License',
+		aboutRepository: 'GitHub',
+		aboutDonate: 'Donate',
+		aboutDonateHint:
+			'WeekToDo is free and open-source. If it helps your daily planning, you can support ongoing development with a donation or WeekToDo+.',
 		aiAssistant: 'AI Assistant',
 		sectionAi: 'AI Assistant',
 		aiDesc:
