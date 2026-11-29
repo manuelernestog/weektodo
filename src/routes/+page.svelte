@@ -48,26 +48,44 @@
 	let plannerMenuContainer = $state<HTMLElement | null>(null);
 	const notifiedReminderKeys = new Set<string>();
 
-	onMount(() => {
-		void plannerStore.init().then(async () => {
-			if (uiStore.startupSummaryNotification) {
-				const todayPendingCount = plannerStore
-					.getRootTasksForDay(todayDateKey())
-					.filter((task) => !task.completed && !task.isSkipped).length;
-				if (todayPendingCount > 0) {
-					const body =
-						todayPendingCount === 1
-							? t('todaySummarySingle')
-							: t('todaySummaryPlural').replace('{count}', String(todayPendingCount));
-					await sendTaskReminder('WeekToDo', body);
-				}
-			}
-			await checkDueReminders(plannerStore.weekTasks, notifiedReminderKeys);
-			await syncStore.init(async () => {
-				await Promise.all([plannerStore.refreshSpaces(), plannerStore.refreshAllTaskViews()]);
-			});
-			await mcpStore.init();
+	function dismissAppSplash() {
+		const splash = document.getElementById('app-splash');
+		if (!splash || splash.dataset.dismissed === 'true') return;
+		splash.dataset.dismissed = 'true';
+		requestAnimationFrame(() => {
+			splash.classList.add('is-hidden');
+			const remove = () => splash.remove();
+			splash.addEventListener('transitionend', remove, { once: true });
+			setTimeout(remove, 320);
 		});
+	}
+
+	onMount(() => {
+		void plannerStore
+			.init()
+			.then(async () => {
+				dismissAppSplash();
+				if (uiStore.startupSummaryNotification) {
+					const todayPendingCount = plannerStore
+						.getRootTasksForDay(todayDateKey())
+						.filter((task) => !task.completed && !task.isSkipped).length;
+					if (todayPendingCount > 0) {
+						const body =
+							todayPendingCount === 1
+								? t('todaySummarySingle')
+								: t('todaySummaryPlural').replace('{count}', String(todayPendingCount));
+						await sendTaskReminder('WeekToDo', body);
+					}
+				}
+				await checkDueReminders(plannerStore.weekTasks, notifiedReminderKeys);
+				await syncStore.init(async () => {
+					await Promise.all([plannerStore.refreshSpaces(), plannerStore.refreshAllTaskViews()]);
+				});
+				await mcpStore.init();
+			})
+			.catch(() => {
+				dismissAppSplash();
+			});
 		const timer = setInterval(() => {
 			void checkDueReminders(plannerStore.weekTasks, notifiedReminderKeys);
 		}, 30_000);
