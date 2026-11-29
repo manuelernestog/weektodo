@@ -25,6 +25,7 @@
 	import { checkDueReminders, sendTaskReminder } from '$lib/domain/notifications';
 	import { t } from '$lib/i18n';
 	import { plannerStore } from '$lib/stores/planner.svelte';
+	import { syncStore } from '$lib/stores/sync.svelte';
 	import { uiStore } from '$lib/stores/ui.svelte';
 	import { cn } from '$lib/utils';
 
@@ -49,11 +50,22 @@
 				}
 			}
 			await checkDueReminders(plannerStore.weekTasks, notifiedReminderKeys);
+			await syncStore.init(async () => {
+				await Promise.all([plannerStore.refreshSpaces(), plannerStore.refreshAllTaskViews()]);
+			});
 		});
 		const timer = setInterval(() => {
 			void checkDueReminders(plannerStore.weekTasks, notifiedReminderKeys);
 		}, 30_000);
-		return () => clearInterval(timer);
+		const syncTimer = setInterval(() => {
+			if (syncStore.enabled) {
+				void syncStore.syncNow();
+			}
+		}, 120_000);
+		return () => {
+			clearInterval(timer);
+			clearInterval(syncTimer);
+		};
 	});
 
 	function isEditableElement(target: EventTarget | null): boolean {
@@ -139,6 +151,11 @@
 			plannerMenuOpen = false;
 		}
 		handleGlobalKeydown(e);
+	}}
+	onfocus={() => {
+		if (syncStore.enabled) {
+			void syncStore.syncNow();
+		}
 	}}
 	onclick={handleWindowClick}
 	onpointermove={handlePointerMove}

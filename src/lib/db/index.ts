@@ -1,5 +1,5 @@
 import type { BackupPayload, ImportBackupResult } from '$lib/domain/backup';
-import type { RecurrenceRule, Space, Task, TaskList } from '$lib/domain/types';
+import type { RecurrenceRule, Space, SyncOp, Task, TaskList } from '$lib/domain/types';
 
 export interface CreateSpaceInput {
 	title: string;
@@ -184,6 +184,27 @@ export interface DbRepository {
 		overrides?: MaterializeRecurrenceOverrides
 	): Promise<Task>;
 	search(query: string, limit?: number): Promise<SearchResults>;
+	clearAllData(): Promise<void>;
+
+	getDeviceId(): Promise<string>;
+	getMeta(key: string): Promise<string | null>;
+	setMeta(key: string, value: string): Promise<void>;
+	listPendingSyncOps(limit?: number): Promise<SyncOp[]>;
+	countPendingSyncOps(): Promise<number>;
+	markSyncOpsSynced(opIds: string[], syncedAt: number): Promise<void>;
+	applyRemoteSyncOps(ops: SyncOp[]): Promise<number>;
+	exportSyncSnapshot(): Promise<SyncSnapshotPayload>;
+	applySyncSnapshot(snapshot: SyncSnapshotPayload): Promise<number>;
+}
+
+export interface SyncSnapshotPayload {
+	version: 1;
+	deviceId: string;
+	exportedAt: number;
+	spaces: Space[];
+	lists: TaskList[];
+	recurrenceRules: RecurrenceRule[];
+	tasks: Task[];
 }
 
 export function isTauriRuntime(): boolean {

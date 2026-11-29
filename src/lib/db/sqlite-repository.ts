@@ -6,6 +6,7 @@ import type {
 	RecurrenceRule,
 	Space,
 	SyncEntityType,
+	SyncOp,
 	SyncOpAction,
 	Task,
 	TaskList
@@ -21,6 +22,7 @@ import type {
 	MoveTaskTarget,
 	SearchResults,
 	SearchTaskMatch,
+	SyncSnapshotPayload,
 	UpdateListInput,
 	UpdateRecurrenceRuleInput,
 	UpdateSpaceInput,
@@ -1659,5 +1661,422 @@ export class SqliteRepository implements DbRepository {
 			recurrenceRules: ruleRows.map(mapRecurrenceRule),
 			lists: listRows.map(mapList)
 		};
+	}
+
+	async clearAllData(): Promise<void> {
+		const db = this.requireDb();
+		const now = nowUtcMs();
+
+		const [taskRows, ruleRows, listRows, spaceRows] = await Promise.all([
+			db.select<{ id: string }[]>('SELECT id FROM tasks WHERE deleted_at IS NULL'),
+			db.select<{ id: string }[]>('SELECT id FROM recurrence_rules WHERE deleted_at IS NULL'),
+			db.select<{ id: string }[]>('SELECT id FROM lists WHERE deleted_at IS NULL'),
+			db.select<{ id: string }[]>('SELECT id FROM spaces WHERE deleted_at IS NULL')
+		]);
+
+		await Promise.all([
+			db.execute('UPDATE tasks SET deleted_at = $1, updated_at = $1 WHERE deleted_at IS NULL', [now]),
+			db.execute(
+				'UPDATE recurrence_rules SET deleted_at = $1, updated_at = $1 WHERE deleted_at IS NULL',
+				[now]
+			),
+			db.execute('UPDATE lists SET deleted_at = $1, updated_at = $1 WHERE deleted_at IS NULL', [now]),
+			db.execute('UPDATE spaces SET deleted_at = $1, updated_at = $1 WHERE deleted_at IS NULL', [now])
+		]);
+
+		for (const r of taskRows) {
+			await this.appendOplog('task', r.id, 'delete', { id: r.id, deletedAt: now }, now);
+		}
+		for (const r of ruleRows) {
+			await this.appendOplog('recurrence_rule', r.id, 'delete', { id: r.id, deletedAt: now }, now);
+		}
+		for (const r of listRows) {
+			await this.appendOplog('list', r.id, 'delete', { id: r.id, deletedAt: now }, now);
+		}
+		for (const r of spaceRows) {
+			await this.appendOplog('space', r.id, 'delete', { id: r.id, deletedAt: now }, now);
+		}
+	}
+
+	async getDeviceId(): Promise<string> {
+		return this.deviceId;
+	}
+
+	async getMeta(key: string): Promise<string | null> {
+		const db = this.requireDb();
+		const rows = await db.select<{ value: string }[]>(
+			'SELECT value FROM app_meta WHERE key = $1',
+			[key]
+		);
+		return rows[0]?.value ?? null;
+	}
+
+	async setMeta(key: string, value: string): Promise<void> {
+		const db = this.requireDb();
+		const now = nowUtcMs();
+		await db.execute(
+			`INSERT INTO app_meta (key, value, updated_at)
+			 VALUES ($1, $2, $3)
+			 ON CONFLICT(key) DO UPDATE SET value = excluded.value, updated_at = excluded.updated_at`,
+			[key, value, now]
+		);
+	}
+
+	async listPendingSyncOps(limit = 500): Promise<SyncOp[]> {
+		const db = this.requireDb();
+		const rows = await db.select<{
+			op_id: string;
+			entity: SyncEntityType;
+			entity_id: string;
+			action: SyncOpAction;
+			payload_json: string;
+			hlc_timestamp: string;
+			device_id: string;
+			synced_at: number | null;
+		}[]>(
+			`SELECT * FROM sync_oplog
+			 WHERE synced_at IS NULL
+			 ORDER BY hlc_timestamp ASC, op_id ASC
+			 LIMIT $1`,
+			[limit]
+		);
+		return rows.map((r) => ({
+			opId: r.op_id,
+			entity: r.entity,
+			entityId: r.entity_id,
+			action: r.action,
+			payloadJson: r.payload_json,
+			hlcTimestamp: r.hlc_timestamp,
+			deviceId: r.device_id,
+			syncedAt: r.synced_at
+		}));
+	}
+
+	async countPendingSyncOps(): Promise<number> {
+		const db = this.requireDb();
+		const rows = await db.select<{ cnt: number }[]>(
+			'SELECT COUNT(*) AS cnt FROM sync_oplog WHERE synced_at IS NULL'
+		);
+		return rows[0]?.cnt ?? 0;
+	}
+
+	async markSyncOpsSynced(opIds: string[], syncedAt: number): Promise<void> {
+		if (opIds.length === 0) return;
+		const db = this.requireDb();
+		for (const opId of opIds) {
+			await db.execute('UPDATE sync_oplog SET synced_at = $1 WHERE op_id = $2', [syncedAt, opId]);
+		}
+	}
+
+	private async rowExists(table: 'spaces' | 'lists' | 'recurrence_rules' | 'tasks', id: string): Promise<boolean> {
+		const db = this.requireDb();
+		const rows = await db.select<{ id: string }[]>(`SELECT id FROM ${table} WHERE id = $1 LIMIT 1`, [id]);
+		return rows.length > 0;
+	}
+
+	private async upsertRemoteSpace(space: Space): Promise<boolean> {
+		const db = this.requireDb();
+		const existing = await db.select<{ updated_at: number }[]>(
+			'SELECT updated_at FROM spaces WHERE id = $1',
+			[space.id]
+		);
+		if (existing.length > 0 && existing[0].updated_at > space.updatedAt) {
+			return false;
+		}
+		await db.execute(
+			`INSERT INTO spaces (id, title, color, icon, sort_order, is_archived, updated_at, deleted_at)
+			 VALUES ($1, $2, $3, $4, $5, $6, $7, $8)
+			 ON CONFLICT(id) DO UPDATE SET
+			   title = excluded.title, color = excluded.color, icon = excluded.icon,
+			   sort_order = excluded.sort_order, is_archived = excluded.is_archived,
+			   updated_at = excluded.updated_at, deleted_at = excluded.deleted_at`,
+			[
+				space.id,
+				space.title,
+				space.color,
+				space.icon,
+				space.sortOrder,
+				space.isArchived ? 1 : 0,
+				space.updatedAt,
+				space.deletedAt
+			]
+		);
+		return true;
+	}
+
+	private async upsertRemoteList(list: TaskList): Promise<boolean> {
+		const db = this.requireDb();
+		const existing = await db.select<{ updated_at: number }[]>(
+			'SELECT updated_at FROM lists WHERE id = $1',
+			[list.id]
+		);
+		if (existing.length > 0 && existing[0].updated_at > list.updatedAt) {
+			return false;
+		}
+		const spaceId =
+			list.spaceId && (await this.rowExists('spaces', list.spaceId)) ? list.spaceId : null;
+		await db.execute(
+			`INSERT INTO lists (id, space_id, title, description, color, icon, due_date, sort_order, is_archived, updated_at, deleted_at)
+			 VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11)
+			 ON CONFLICT(id) DO UPDATE SET
+			   space_id = excluded.space_id, title = excluded.title, description = excluded.description,
+			   color = excluded.color, icon = excluded.icon, due_date = excluded.due_date,
+			   sort_order = excluded.sort_order, is_archived = excluded.is_archived,
+			   updated_at = excluded.updated_at, deleted_at = excluded.deleted_at`,
+			[
+				list.id,
+				spaceId,
+				list.title,
+				list.description,
+				list.color,
+				list.icon,
+				list.dueDate,
+				list.sortOrder,
+				list.isArchived ? 1 : 0,
+				list.updatedAt,
+				list.deletedAt
+			]
+		);
+		return true;
+	}
+
+	private async upsertRemoteRecurrenceRule(rule: RecurrenceRule): Promise<boolean> {
+		const db = this.requireDb();
+		const existing = await db.select<{ updated_at: number }[]>(
+			'SELECT updated_at FROM recurrence_rules WHERE id = $1',
+			[rule.id]
+		);
+		if (existing.length > 0 && existing[0].updated_at > rule.updatedAt) {
+			return false;
+		}
+		const linkedListId =
+			rule.linkedListId && (await this.rowExists('lists', rule.linkedListId))
+				? rule.linkedListId
+				: null;
+		const linkedSpaceId =
+			!linkedListId && rule.linkedSpaceId && (await this.rowExists('spaces', rule.linkedSpaceId))
+				? rule.linkedSpaceId
+				: null;
+
+		await db.execute(
+			`INSERT INTO recurrence_rules (id, title, notes, rrule, start_date, end_date, start_minute, duration_minutes, color, reminder_offset_minutes, linked_list_id, linked_space_id, subtask_templates_json, updated_at, deleted_at)
+			 VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15)
+			 ON CONFLICT(id) DO UPDATE SET
+			   title = excluded.title, notes = excluded.notes, rrule = excluded.rrule,
+			   start_date = excluded.start_date, end_date = excluded.end_date,
+			   start_minute = excluded.start_minute, duration_minutes = excluded.duration_minutes,
+			   color = excluded.color, reminder_offset_minutes = excluded.reminder_offset_minutes,
+			   linked_list_id = excluded.linked_list_id, linked_space_id = excluded.linked_space_id,
+			   subtask_templates_json = excluded.subtask_templates_json,
+			   updated_at = excluded.updated_at, deleted_at = excluded.deleted_at`,
+			[
+				rule.id,
+				rule.title,
+				rule.notes,
+				rule.rrule,
+				rule.startDate,
+				rule.endDate,
+				rule.startMinute,
+				rule.durationMinutes,
+				rule.color,
+				rule.reminderOffsetMinutes,
+				linkedListId,
+				linkedSpaceId,
+				JSON.stringify(rule.subtaskTemplates ?? []),
+				rule.updatedAt,
+				rule.deletedAt
+			]
+		);
+		return true;
+	}
+
+	private async upsertRemoteTask(task: Task): Promise<boolean> {
+		const db = this.requireDb();
+		const existing = await db.select<{ updated_at: number }[]>(
+			'SELECT updated_at FROM tasks WHERE id = $1',
+			[task.id]
+		);
+		if (existing.length > 0 && existing[0].updated_at > task.updatedAt) {
+			return false;
+		}
+		if (task.parentId && !(await this.rowExists('tasks', task.parentId))) {
+			return false;
+		}
+		if (task.listId && !(await this.rowExists('lists', task.listId))) {
+			return false;
+		}
+		const linkedListId =
+			task.linkedListId && (await this.rowExists('lists', task.linkedListId))
+				? task.linkedListId
+				: null;
+		const linkedSpaceId =
+			!linkedListId && task.linkedSpaceId && (await this.rowExists('spaces', task.linkedSpaceId))
+				? task.linkedSpaceId
+				: null;
+		const recurrenceId =
+			task.recurrenceId && (await this.rowExists('recurrence_rules', task.recurrenceId))
+				? task.recurrenceId
+				: null;
+
+		const sanitized: Task = {
+			...task,
+			linkedListId,
+			linkedSpaceId,
+			recurrenceId
+		};
+		validateTaskInvariants(sanitized, null);
+
+		await db.execute(
+			`INSERT INTO tasks (
+				id, parent_id, title, notes, completed, completed_at,
+				scheduled_date, start_minute, duration_minutes, color, reminder_at,
+				list_id, linked_list_id, linked_space_id, recurrence_id, occurrence_date,
+				is_skipped, sort_order, updated_at, deleted_at
+			) VALUES (
+				$1, $2, $3, $4, $5, $6,
+				$7, $8, $9, $10, $11,
+				$12, $13, $14, $15, $16,
+				$17, $18, $19, $20
+			)
+			ON CONFLICT(id) DO UPDATE SET
+				parent_id = excluded.parent_id, title = excluded.title, notes = excluded.notes,
+				completed = excluded.completed, completed_at = excluded.completed_at,
+				scheduled_date = excluded.scheduled_date, start_minute = excluded.start_minute,
+				duration_minutes = excluded.duration_minutes, color = excluded.color,
+				reminder_at = excluded.reminder_at, list_id = excluded.list_id,
+				linked_list_id = excluded.linked_list_id, linked_space_id = excluded.linked_space_id,
+				recurrence_id = excluded.recurrence_id, occurrence_date = excluded.occurrence_date,
+				is_skipped = excluded.is_skipped, sort_order = excluded.sort_order,
+				updated_at = excluded.updated_at, deleted_at = excluded.deleted_at`,
+			[
+				sanitized.id,
+				sanitized.parentId,
+				sanitized.title,
+				sanitized.notes,
+				sanitized.completed ? 1 : 0,
+				sanitized.completedAt,
+				sanitized.scheduledDate,
+				sanitized.startMinute,
+				sanitized.durationMinutes,
+				sanitized.color,
+				sanitized.reminderAt,
+				sanitized.listId,
+				sanitized.linkedListId,
+				sanitized.linkedSpaceId,
+				sanitized.recurrenceId,
+				sanitized.occurrenceDate,
+				sanitized.isSkipped ? 1 : 0,
+				sanitized.sortOrder,
+				sanitized.updatedAt,
+				sanitized.deletedAt
+			]
+		);
+		return true;
+	}
+
+	private async softDeleteRemoteRow(
+		table: 'spaces' | 'lists' | 'recurrence_rules' | 'tasks',
+		id: string,
+		deletedAt: number
+	): Promise<boolean> {
+		const db = this.requireDb();
+		const res = await db.execute(
+			`UPDATE ${table} SET deleted_at = $1, updated_at = $1 WHERE id = $2 AND updated_at <= $1`,
+			[deletedAt, id]
+		);
+		return (res.rowsAffected ?? 0) > 0;
+	}
+
+	async applyRemoteSyncOps(ops: SyncOp[]): Promise<number> {
+		if (ops.length === 0) return 0;
+
+		const entityRank = (op: SyncOp, payload: Record<string, unknown>): number => {
+			if (op.entity === 'space') return 0;
+			if (op.entity === 'list') return 1;
+			if (op.entity === 'recurrence_rule') return 2;
+			return payload.parentId ? 4 : 3;
+		};
+
+		const parsedOps = ops.map((op) => ({
+			op,
+			payload: JSON.parse(op.payloadJson) as Record<string, unknown>
+		}));
+		parsedOps.sort((a, b) => {
+			const rankDiff = entityRank(a.op, a.payload) - entityRank(b.op, b.payload);
+			if (rankDiff !== 0) return rankDiff;
+			return a.op.hlcTimestamp.localeCompare(b.op.hlcTimestamp);
+		});
+
+		let applied = 0;
+		for (const { op, payload } of parsedOps) {
+			if (op.action === 'delete') {
+				const deletedAt =
+					typeof payload.deletedAt === 'number' ? payload.deletedAt : nowUtcMs();
+				const table =
+					op.entity === 'space'
+						? 'spaces'
+						: op.entity === 'list'
+							? 'lists'
+							: op.entity === 'recurrence_rule'
+								? 'recurrence_rules'
+								: 'tasks';
+				if (await this.softDeleteRemoteRow(table, op.entityId, deletedAt)) {
+					applied++;
+				}
+				continue;
+			}
+
+			if (op.entity === 'space') {
+				if (await this.upsertRemoteSpace(payload as unknown as Space)) applied++;
+			} else if (op.entity === 'list') {
+				if (await this.upsertRemoteList(payload as unknown as TaskList)) applied++;
+			} else if (op.entity === 'recurrence_rule') {
+				if (await this.upsertRemoteRecurrenceRule(payload as unknown as RecurrenceRule)) applied++;
+			} else if (op.entity === 'task') {
+				if (await this.upsertRemoteTask(payload as unknown as Task)) applied++;
+			}
+		}
+
+		return applied;
+	}
+
+	async exportSyncSnapshot(): Promise<SyncSnapshotPayload> {
+		const db = this.requireDb();
+		const [spaceRows, listRows, ruleRows, taskRows] = await Promise.all([
+			db.select<SpaceRow[]>('SELECT * FROM spaces ORDER BY sort_order ASC'),
+			db.select<ListRow[]>('SELECT * FROM lists ORDER BY sort_order ASC'),
+			db.select<RecurrenceRuleRow[]>('SELECT * FROM recurrence_rules ORDER BY start_date ASC'),
+			db.select<TaskRow[]>('SELECT * FROM tasks ORDER BY sort_order ASC')
+		]);
+		return {
+			version: 1,
+			deviceId: this.deviceId,
+			exportedAt: nowUtcMs(),
+			spaces: spaceRows.map(mapSpace),
+			lists: listRows.map(mapList),
+			recurrenceRules: ruleRows.map(mapRecurrenceRule),
+			tasks: taskRows.map(mapTask)
+		};
+	}
+
+	async applySyncSnapshot(snapshot: SyncSnapshotPayload): Promise<number> {
+		let applied = 0;
+		for (const space of snapshot.spaces ?? []) {
+			if (await this.upsertRemoteSpace(space)) applied++;
+		}
+		for (const list of snapshot.lists ?? []) {
+			if (await this.upsertRemoteList(list)) applied++;
+		}
+		for (const rule of snapshot.recurrenceRules ?? []) {
+			if (await this.upsertRemoteRecurrenceRule(rule)) applied++;
+		}
+		const tasks = snapshot.tasks ?? [];
+		for (const task of tasks.filter((t) => t.parentId === null)) {
+			if (await this.upsertRemoteTask(task)) applied++;
+		}
+		for (const task of tasks.filter((t) => t.parentId !== null)) {
+			if (await this.upsertRemoteTask(task)) applied++;
+		}
+		return applied;
 	}
 }

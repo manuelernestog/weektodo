@@ -1,7 +1,25 @@
 import type { TimeFormat } from '$lib/domain/dates';
 import type { LayoutMode, WeekViewMode } from '$lib/domain/types';
+import type { Locale } from '$lib/i18n';
 
 export type MobileTab = 'week' | 'lists';
+
+export interface AppPreferencesPayload {
+	version: 1;
+	kind: 'weektodo-preferences';
+	exportedAt: number;
+	locale: Locale;
+	darkMode: boolean;
+	weekStartsOn: 0 | 1;
+	visibleDays: number[];
+	weekViewMode: WeekViewMode;
+	blockStartHour: number;
+	blockEndHour: number;
+	timeFormat: TimeFormat;
+	autoRollover: boolean;
+	startupSummaryNotification: boolean;
+	splitRatio: number;
+}
 
 export const NEW_SPACE_OPTION = '__new_space__';
 export const DEFAULT_SPACE_VALUE = '__principal__';
@@ -277,6 +295,70 @@ class UiStore {
 		const clamped = Math.min(0.75, Math.max(0.25, ratio));
 		this.splitRatio = clamped;
 		writeStorage(KEYS.splitRatio, String(clamped));
+	}
+
+	exportPreferences(locale: Locale): AppPreferencesPayload {
+		return {
+			version: 1,
+			kind: 'weektodo-preferences',
+			exportedAt: Date.now(),
+			locale,
+			darkMode: this.darkMode,
+			weekStartsOn: this.weekStartsOn,
+			visibleDays: [...this.visibleDays],
+			weekViewMode: this.weekViewMode,
+			blockStartHour: this.blockStartHour,
+			blockEndHour: this.blockEndHour,
+			timeFormat: this.timeFormat,
+			autoRollover: this.autoRollover,
+			startupSummaryNotification: this.startupSummaryNotification,
+			splitRatio: this.splitRatio
+		};
+	}
+
+	importPreferences(rawText: string, setLocale: (locale: Locale) => void): void {
+		const parsed = JSON.parse(rawText) as Partial<AppPreferencesPayload>;
+		if (
+			!parsed ||
+			typeof parsed !== 'object' ||
+			parsed.kind !== 'weektodo-preferences' ||
+			parsed.version !== 1
+		) {
+			throw new Error('Archivo de configuración inválido.');
+		}
+		if (parsed.locale === 'es' || parsed.locale === 'en') {
+			setLocale(parsed.locale);
+		}
+		if (typeof parsed.darkMode === 'boolean') this.setDarkMode(parsed.darkMode);
+		if (parsed.weekStartsOn === 0 || parsed.weekStartsOn === 1) {
+			this.setWeekStartsOn(parsed.weekStartsOn);
+		}
+		if (Array.isArray(parsed.visibleDays)) {
+			const valid = Array.from(
+				new Set(
+					parsed.visibleDays.filter((d): d is number => Number.isInteger(d) && d >= 0 && d <= 6)
+				)
+			);
+			if (valid.length > 0) {
+				this.visibleDays = valid;
+				writeStorage(KEYS.visibleDays, JSON.stringify(valid));
+			}
+		}
+		if (parsed.weekViewMode === 'list' || parsed.weekViewMode === 'blocks') {
+			this.setWeekViewMode(parsed.weekViewMode);
+		}
+		if (typeof parsed.blockStartHour === 'number') this.setBlockStartHour(parsed.blockStartHour);
+		if (typeof parsed.blockEndHour === 'number') this.setBlockEndHour(parsed.blockEndHour);
+		if (parsed.timeFormat === '24h' || parsed.timeFormat === '12h') {
+			this.setTimeFormat(parsed.timeFormat);
+		}
+		if (typeof parsed.autoRollover === 'boolean') this.setAutoRollover(parsed.autoRollover);
+		if (typeof parsed.startupSummaryNotification === 'boolean') {
+			this.setStartupSummaryNotification(parsed.startupSummaryNotification);
+		}
+		if (typeof parsed.splitRatio === 'number' && Number.isFinite(parsed.splitRatio)) {
+			this.setSplitRatio(parsed.splitRatio);
+		}
 	}
 }
 

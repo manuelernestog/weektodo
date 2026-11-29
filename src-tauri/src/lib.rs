@@ -1,3 +1,5 @@
+mod sync_fs;
+
 use tauri::Manager;
 use tauri_plugin_sql::{Migration, MigrationKind};
 
@@ -32,6 +34,7 @@ pub fn run() {
 
     #[cfg(desktop)]
     let builder = builder
+        .plugin(tauri_plugin_dialog::init())
         .plugin(tauri_plugin_autostart::init(
             tauri_plugin_autostart::MacosLauncher::LaunchAgent,
             Some(vec!["--autostart"]),
@@ -92,6 +95,12 @@ pub fn run() {
         });
 
     let app = builder
+        .invoke_handler(tauri::generate_handler![
+            sync_fs::sync_fs_list,
+            sync_fs::sync_fs_read,
+            sync_fs::sync_fs_write,
+            sync_fs::sync_fs_delete
+        ])
         .build(tauri::generate_context!())
         .expect("error while building tauri application");
 

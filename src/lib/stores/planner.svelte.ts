@@ -26,6 +26,7 @@ import {
 } from '$lib/domain/recurrence';
 import type { RecurrenceRule, Space, Task, TaskList } from '$lib/domain/types';
 import { i18n, t } from '$lib/i18n';
+import { syncStore } from './sync.svelte';
 import { toastStore } from './toast.svelte';
 import { uiStore } from './ui.svelte';
 
@@ -66,10 +67,14 @@ class PlannerStore {
 	);
 	weekRangeLabel = $derived(formatWeekRange(this.weekDays, i18n.locale));
 
-	private async runAction<T>(fn: () => Promise<T>): Promise<T> {
+	private async runAction<T>(fn: () => Promise<T>, mutates = true): Promise<T> {
 		this.error = null;
 		try {
-			return await fn();
+			const res = await fn();
+			if (mutates) {
+				syncStore.notifyLocalMutation();
+			}
+			return res;
 		} catch (err) {
 			this.error = err instanceof Error ? err.message : 'Ocurrió un error inesperado.';
 			throw err;
@@ -234,7 +239,7 @@ class PlannerStore {
 		this.overdueCount = await commands.countOverdueTasks(todayDateKey());
 	}
 
-	private async refreshAllTaskViews(): Promise<void> {
+	async refreshAllTaskViews(): Promise<void> {
 		await Promise.all([
 			this.refreshWeek(),
 			this.refreshLists(uiStore.activeSpaceId),
@@ -264,22 +269,22 @@ class PlannerStore {
 
 	async prevWeek(): Promise<void> {
 		this.anchorDate = addDays(this.anchorDate, -7);
-		await this.runAction(() => this.refreshWeek());
+		await this.runAction(() => this.refreshWeek(), false);
 	}
 
 	async nextWeek(): Promise<void> {
 		this.anchorDate = addDays(this.anchorDate, 7);
-		await this.runAction(() => this.refreshWeek());
+		await this.runAction(() => this.refreshWeek(), false);
 	}
 
 	async goToToday(): Promise<void> {
 		this.anchorDate = todayDateKey();
-		await this.runAction(() => this.refreshWeek());
+		await this.runAction(() => this.refreshWeek(), false);
 	}
 
 	async goToDate(dateKey: string): Promise<void> {
 		this.anchorDate = dateKey;
-		await this.runAction(() => this.refreshWeek());
+		await this.runAction(() => this.refreshWeek(), false);
 	}
 
 	async getScheduledDatesInRange(startDate: string, endDate: string): Promise<Set<string>> {
@@ -298,7 +303,7 @@ class PlannerStore {
 
 	async setActiveSpace(spaceId: string | null): Promise<void> {
 		uiStore.setActiveSpace(spaceId);
-		await this.runAction(() => this.refreshLists(spaceId));
+		await this.runAction(() => this.refreshLists(spaceId), false);
 	}
 
 	async createSpace(title: string): Promise<Space> {
@@ -881,7 +886,7 @@ class PlannerStore {
 	}
 
 	async exportBackup(): Promise<BackupPayload> {
-		return this.runAction(() => commands.exportBackup());
+		return this.runAction(() => commands.exportBackup(), false);
 	}
 
 	async importBackup(rawText: string): Promise<ImportBackupResult> {
@@ -890,6 +895,17 @@ class PlannerStore {
 			const result = await commands.importBackup(payload);
 			await Promise.all([this.refreshSpaces(), this.refreshAllTaskViews()]);
 			return result;
+		});
+	}
+
+	async clearAllData(): Promise<void> {
+		return this.runAction(async () => {
+			uiStore.closeTaskDetail();
+			uiStore.closeFocusDrawer();
+			uiStore.clearRecurringDelete();
+			uiStore.setActiveSpace(null);
+			await commands.clearAllData();
+			await Promise.all([this.refreshSpaces(), this.refreshAllTaskViews()]);
 		});
 	}
 

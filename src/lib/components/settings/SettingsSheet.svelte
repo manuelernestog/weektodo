@@ -1,11 +1,16 @@
 <script lang="ts">
 	import Bell from 'lucide-svelte/icons/bell';
+	import Cloud from 'lucide-svelte/icons/cloud';
 	import Database from 'lucide-svelte/icons/database';
 	import Download from 'lucide-svelte/icons/download';
 	import Eye from 'lucide-svelte/icons/eye';
+	import EyeOff from 'lucide-svelte/icons/eye-off';
+	import FolderOpen from 'lucide-svelte/icons/folder-open';
 	import Moon from 'lucide-svelte/icons/moon';
+	import RefreshCw from 'lucide-svelte/icons/refresh-cw';
 	import SlidersHorizontal from 'lucide-svelte/icons/sliders-horizontal';
 	import Sun from 'lucide-svelte/icons/sun';
+	import Trash2 from 'lucide-svelte/icons/trash-2';
 	import Upload from 'lucide-svelte/icons/upload';
 	import Workflow from 'lucide-svelte/icons/workflow';
 	import X from 'lucide-svelte/icons/x';
@@ -17,33 +22,50 @@
 	import { sendTaskReminder } from '$lib/domain/notifications';
 	import { i18n, t, type TranslationKey } from '$lib/i18n';
 	import { plannerStore } from '$lib/stores/planner.svelte';
+	import { syncStore } from '$lib/stores/sync.svelte';
 	import { uiStore } from '$lib/stores/ui.svelte';
+	import { pickSyncFolder } from '$lib/sync/local-folder-adapter';
 	import { cn } from '$lib/utils';
 
-	type SectionId = 'general' | 'appearance' | 'behavior' | 'data';
+	type SectionId = 'general' | 'appearance' | 'behavior' | 'sync' | 'data';
 
 	const SECTIONS: { id: SectionId; labelKey: TranslationKey; icon: typeof SlidersHorizontal }[] = [
 		{ id: 'general', labelKey: 'sectionGeneral', icon: SlidersHorizontal },
 		{ id: 'appearance', labelKey: 'sectionAppearance', icon: Eye },
 		{ id: 'behavior', labelKey: 'sectionBehavior', icon: Workflow },
+		{ id: 'sync', labelKey: 'sectionSync', icon: Cloud },
 		{ id: 'data', labelKey: 'sectionData', icon: Database }
 	];
 
 	let activeSection = $state<SectionId>('general');
 	let statusMessage = $state<string | null>(null);
 	let statusIsError = $state(false);
+	let configMessage = $state<string | null>(null);
+	let configIsError = $state(false);
 	let notifMessage = $state<string | null>(null);
 	let autostartEnabled = $state(false);
 	let autostartBusy = $state(false);
 	let fileInput = $state<HTMLInputElement | null>(null);
+	let configFileInput = $state<HTMLInputElement | null>(null);
+	let draftSyncFolder = $state(syncStore.folderPath);
+	let draftSyncPassphrase = $state(syncStore.passphrase);
+	let showSyncPassphrase = $state(false);
+	let confirmClearAllOpen = $state(false);
+	let clearingAll = $state(false);
 
 	const showAutostartOption = isTauriRuntime();
 
 	$effect(() => {
-		if (uiStore.settingsOpen && showAutostartOption) {
-			void isAutostartEnabled().then((val) => {
-				autostartEnabled = val;
-			});
+		if (uiStore.settingsOpen) {
+			draftSyncFolder = syncStore.folderPath;
+			draftSyncPassphrase = syncStore.passphrase;
+			if (showAutostartOption) {
+				void isAutostartEnabled().then((val) => {
+					autostartEnabled = val;
+				});
+			}
+		} else {
+			confirmClearAllOpen = false;
 		}
 	});
 
@@ -64,7 +86,11 @@
 
 	function handleWindowKeydown(event: KeyboardEvent) {
 		if (event.key === 'Escape' && uiStore.settingsOpen) {
-			uiStore.closeSettings();
+			if (confirmClearAllOpen) {
+				confirmClearAllOpen = false;
+			} else {
+				uiStore.closeSettings();
+			}
 		}
 	}
 
@@ -78,7 +104,7 @@
 			const url = URL.createObjectURL(blob);
 			const a = document.createElement('a');
 			a.href = url;
-			a.download = `weektodo-v3-backup-${todayDateKey()}.json`;
+			a.download = `weektodo-v3-data-${todayDateKey()}.json`;
 			a.click();
 			URL.revokeObjectURL(url);
 			statusMessage = t('exportSuccess');
@@ -104,6 +130,79 @@
 		} finally {
 			input.value = '';
 		}
+	}
+
+	function handleExportConfig() {
+		configMessage = null;
+		configIsError = false;
+		try {
+			const payload = uiStore.exportPreferences(i18n.locale);
+			const json = JSON.stringify(payload, null, 2);
+			const blob = new Blob([json], { type: 'application/json' });
+			const url = URL.createObjectURL(blob);
+			const a = document.createElement('a');
+			a.href = url;
+			a.download = `weektodo-settings-${todayDateKey()}.json`;
+			a.click();
+			URL.revokeObjectURL(url);
+			configMessage = t('exportAppConfigSuccess');
+		} catch (err) {
+			configIsError = true;
+			configMessage = err instanceof Error ? err.message : t('importAppConfigInvalid');
+		}
+	}
+
+	async function handleConfigFileChange(event: Event) {
+		const input = event.currentTarget as HTMLInputElement;
+		const file = input.files?.[0];
+		if (!file) return;
+		configMessage = null;
+		configIsError = false;
+		try {
+			const text = await file.text();
+			uiStore.importPreferences(text, (nextLocale) => i18n.setLocale(nextLocale));
+			await plannerStore.refreshWeek();
+			configMessage = t('importAppConfigSuccess');
+		} catch {
+			configIsError = true;
+			configMessage = t('importAppConfigInvalid');
+		} finally {
+			input.value = '';
+		}
+	}
+
+	async function handlePickSyncFolder() {
+		const selected = await pickSyncFolder();
+		if (selected) {
+			draftSyncFolder = selected;
+		}
+	}
+
+	async function handleSaveSync(event: SubmitEvent) {
+		event.preventDefault();
+		await syncStore.configureLocalFolder(draftSyncFolder, draftSyncPassphrase);
+	}
+
+	async function handleConfirmClearAll() {
+		clearingAll = true;
+		statusMessage = null;
+		statusIsError = false;
+		try {
+			await plannerStore.clearAllData();
+			confirmClearAllOpen = false;
+			statusMessage = t('clearAllDataSuccess');
+		} catch (err) {
+			confirmClearAllOpen = false;
+			statusIsError = true;
+			statusMessage = err instanceof Error ? err.message : String(err);
+		} finally {
+			clearingAll = false;
+		}
+	}
+
+	function formatSyncTimestamp(ts: number | null): string {
+		if (!ts) return t('syncNever');
+		return new Date(ts).toLocaleString();
 	}
 </script>
 
@@ -441,11 +540,151 @@
 								<p class="mt-1 text-[11px] text-muted-foreground">{t('shortcutsHint')}</p>
 							</div>
 						</div>
+					{:else if activeSection === 'sync'}
+						<div class="space-y-4">
+							<div>
+								<h3 class="text-xs font-semibold text-muted-foreground uppercase tracking-wider">
+									{t('syncTitle')}
+								</h3>
+								<p class="mt-1 text-[11px] text-muted-foreground">{t('syncDesc')}</p>
+							</div>
+
+							<!-- Estado actual -->
+							<div class="flex flex-wrap items-center justify-between gap-3 rounded-lg border bg-card p-3.5">
+								<div class="space-y-1">
+									<div class="flex items-center gap-2 text-xs font-medium">
+										<span
+											class={cn(
+												'size-2 rounded-full',
+												syncStore.enabled ? 'bg-emerald-500' : 'bg-muted-foreground/40'
+											)}
+										></span>
+										<span>
+											{syncStore.enabled ? t('syncStatusActive') : t('syncStatusInactive')}
+										</span>
+									</div>
+									<p class="text-[11px] text-muted-foreground">
+										{t('syncLastSynced')}: {formatSyncTimestamp(syncStore.lastSyncedAt)}
+									</p>
+									<p class="text-[11px] text-muted-foreground">
+										{t('syncPendingOps')}: {syncStore.pendingOps}
+									</p>
+								</div>
+
+								{#if syncStore.enabled}
+									<div class="flex items-center gap-2">
+										<Button
+											variant="outline"
+											size="sm"
+											class="h-8 text-xs"
+											disabled={syncStore.isSyncing}
+											onclick={() => void syncStore.syncNow()}
+										>
+											<RefreshCw class={cn('size-3.5', syncStore.isSyncing && 'animate-spin')} />
+											{syncStore.isSyncing ? t('syncing') : t('syncNow')}
+										</Button>
+										<Button
+											variant="ghost"
+											size="sm"
+											class="h-8 text-xs text-muted-foreground"
+											onclick={() => syncStore.disableSync()}
+										>
+											{t('syncDisable')}
+										</Button>
+									</div>
+								{/if}
+							</div>
+
+							<!-- Configuración Carpeta Local -->
+							<form onsubmit={(e) => void handleSaveSync(e)} class="space-y-3 rounded-lg border bg-card p-3.5">
+								<div>
+									<div class="text-xs font-medium">{t('syncProviderLocalFolder')}</div>
+									<p class="mt-0.5 text-[11px] text-muted-foreground">
+										{t('syncProviderLocalFolderDesc')}
+									</p>
+								</div>
+
+								<div class="flex gap-2">
+									<input
+										type="text"
+										bind:value={draftSyncFolder}
+										placeholder={t('syncFolderPlaceholder')}
+										class="h-8 min-w-0 flex-1 rounded-md border border-input bg-background px-2.5 text-xs outline-none focus:ring-2 focus:ring-ring"
+									/>
+									{#if showAutostartOption}
+										<Button
+											type="button"
+											variant="outline"
+											size="sm"
+											class="h-8 shrink-0 text-xs"
+											onclick={() => void handlePickSyncFolder()}
+										>
+											<FolderOpen class="size-3.5" />
+											{t('syncChooseFolder')}
+										</Button>
+									{/if}
+								</div>
+								{#if !showAutostartOption}
+									<p class="text-[11px] text-muted-foreground">{t('syncDesktopOnly')}</p>
+								{/if}
+
+								<div class="space-y-1.5">
+									<label class="block text-xs font-medium" for="sync-passphrase-input">
+										{t('syncPassphraseLabel')}
+									</label>
+									<div class="flex gap-1.5">
+										<input
+											id="sync-passphrase-input"
+											type={showSyncPassphrase ? 'text' : 'password'}
+											bind:value={draftSyncPassphrase}
+											placeholder={t('syncPassphrasePlaceholder')}
+											class="h-8 min-w-0 flex-1 rounded-md border border-input bg-background px-2.5 text-xs outline-none focus:ring-2 focus:ring-ring"
+										/>
+										<Button
+											type="button"
+											variant="ghost"
+											size="icon"
+											class="size-8 shrink-0"
+											aria-label={t('close')}
+											onclick={() => (showSyncPassphrase = !showSyncPassphrase)}
+										>
+											{#if showSyncPassphrase}
+												<EyeOff class="size-3.5" />
+											{:else}
+												<Eye class="size-3.5" />
+											{/if}
+										</Button>
+									</div>
+									<p class="text-[11px] text-muted-foreground">{t('syncPassphraseHint')}</p>
+								</div>
+
+								{#if syncStore.lastError}
+									<p class="rounded-md bg-destructive/10 px-2.5 py-1.5 text-xs text-destructive">
+										{syncStore.lastError}
+									</p>
+								{/if}
+
+								<div class="flex justify-end">
+									<Button
+										type="submit"
+										size="sm"
+										class="h-8 text-xs"
+										disabled={syncStore.isSyncing || !draftSyncFolder.trim()}
+									>
+										{syncStore.isSyncing ? t('syncing') : t('syncEnable')}
+									</Button>
+								</div>
+							</form>
+
+							<p class="px-1 text-[11px] text-muted-foreground">{t('syncComingSoon')}</p>
+						</div>
 					{:else}
-						<div class="space-y-3">
+						<div class="space-y-4">
 							<h3 class="text-xs font-semibold text-muted-foreground uppercase tracking-wider">
 								{t('sectionData')}
 							</h3>
+
+							<!-- Respaldo de datos de usuario (v3 y v2) -->
 							<div class="space-y-3 rounded-lg border bg-card p-3.5">
 								<div>
 									<div class="text-xs font-medium">{t('portability')}</div>
@@ -490,10 +729,118 @@
 									</p>
 								{/if}
 							</div>
+
+							<!-- Exportar / importar preferencias de la aplicación -->
+							<div class="space-y-3 rounded-lg border bg-card p-3.5">
+								<div>
+									<div class="text-xs font-medium">{t('appConfigTitle')}</div>
+									<p class="mt-0.5 text-[11px] text-muted-foreground">{t('appConfigDesc')}</p>
+								</div>
+
+								<div class="flex flex-wrap gap-2">
+									<Button
+										variant="outline"
+										size="sm"
+										class="h-8 text-xs"
+										onclick={() => handleExportConfig()}
+									>
+										<Download class="size-3.5" />
+										{t('exportAppConfig')}
+									</Button>
+									<Button
+										variant="outline"
+										size="sm"
+										class="h-8 text-xs"
+										onclick={() => configFileInput?.click()}
+									>
+										<Upload class="size-3.5" />
+										{t('importAppConfig')}
+									</Button>
+									<input
+										bind:this={configFileInput}
+										type="file"
+										accept=".json,application/json"
+										onchange={(e) => void handleConfigFileChange(e)}
+										class="hidden"
+									/>
+								</div>
+
+								{#if configMessage}
+									<p
+										class="rounded-md px-2.5 py-1.5 text-xs {configIsError
+											? 'bg-destructive/10 text-destructive'
+											: 'bg-secondary text-foreground'}"
+									>
+										{configMessage}
+									</p>
+								{/if}
+							</div>
+
+							<!-- Zona de peligro: borrar todos los datos -->
+							<div class="flex flex-wrap items-center justify-between gap-3 rounded-lg border border-destructive/30 bg-card p-3.5">
+								<div class="min-w-0 flex-1 space-y-0.5">
+									<div class="text-xs font-medium text-destructive">{t('dangerZoneTitle')}</div>
+									<p class="text-[11px] text-muted-foreground">{t('dangerZoneDesc')}</p>
+								</div>
+								<Button
+									variant="destructive"
+									size="sm"
+									class="h-8 shrink-0 text-xs"
+									onclick={() => (confirmClearAllOpen = true)}
+								>
+									<Trash2 class="size-3.5" />
+									{t('clearAllDataBtn')}
+								</Button>
+							</div>
 						</div>
 					{/if}
 				</div>
 			</div>
 		</div>
 	</div>
+
+	{#if confirmClearAllOpen}
+		<div class="fixed inset-0 z-[60] flex items-center justify-center p-4">
+			<button
+				type="button"
+				aria-label={t('cancel')}
+				onclick={() => {
+					if (!clearingAll) confirmClearAllOpen = false;
+				}}
+				class="fixed inset-0 bg-black/50 backdrop-blur-[1px]"
+			></button>
+
+			<div
+				role="alertdialog"
+				aria-modal="true"
+				aria-label={t('clearAllDataTitle')}
+				class="relative z-10 w-full max-w-sm rounded-xl border bg-background p-5 shadow-2xl"
+			>
+				<h3 class="text-sm font-semibold text-destructive">{t('clearAllDataTitle')}</h3>
+				<p class="mt-2 text-xs leading-relaxed text-muted-foreground">
+					{t('clearAllDataConfirmDesc')}
+				</p>
+				<div class="mt-4 flex justify-end gap-2">
+					<Button
+						variant="ghost"
+						size="sm"
+						class="h-8 text-xs"
+						disabled={clearingAll}
+						onclick={() => (confirmClearAllOpen = false)}
+					>
+						{t('cancel')}
+					</Button>
+					<Button
+						variant="destructive"
+						size="sm"
+						class="h-8 text-xs"
+						disabled={clearingAll}
+						onclick={() => void handleConfirmClearAll()}
+					>
+						{t('clearAllDataConfirmBtn')}
+					</Button>
+				</div>
+			</div>
+		</div>
+	{/if}
 {/if}

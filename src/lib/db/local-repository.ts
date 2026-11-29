@@ -21,6 +21,7 @@ import type {
 	MoveTaskTarget,
 	SearchResults,
 	SearchTaskMatch,
+	SyncSnapshotPayload,
 	UpdateListInput,
 	UpdateRecurrenceRuleInput,
 	UpdateSpaceInput,
@@ -36,6 +37,7 @@ interface LocalState {
 	tasks: Task[];
 	recurrenceRules: RecurrenceRule[];
 	oplog: SyncOp[];
+	meta?: Record<string, string>;
 }
 
 function createEmptyState(): LocalState {
@@ -45,7 +47,8 @@ function createEmptyState(): LocalState {
 		lists: [],
 		tasks: [],
 		recurrenceRules: [],
-		oplog: []
+		oplog: [],
+		meta: {}
 	};
 }
 
@@ -1078,5 +1081,186 @@ export class LocalRepository implements DbRepository {
 			.slice(0, 15);
 
 		return { tasks, recurrenceRules, lists };
+	}
+
+	async clearAllData(): Promise<void> {
+		const now = nowUtcMs();
+		for (const t of this.state.tasks) {
+			if (t.deletedAt === null) {
+				t.deletedAt = now;
+				t.updatedAt = now;
+				this.recordOp('task', t.id, 'delete', { id: t.id, deletedAt: now }, now);
+			}
+		}
+		for (const r of this.state.recurrenceRules) {
+			if (r.deletedAt === null) {
+				r.deletedAt = now;
+				r.updatedAt = now;
+				this.recordOp('recurrence_rule', r.id, 'delete', { id: r.id, deletedAt: now }, now);
+			}
+		}
+		for (const l of this.state.lists) {
+			if (l.deletedAt === null) {
+				l.deletedAt = now;
+				l.updatedAt = now;
+				this.recordOp('list', l.id, 'delete', { id: l.id, deletedAt: now }, now);
+			}
+		}
+		for (const s of this.state.spaces) {
+			if (s.deletedAt === null) {
+				s.deletedAt = now;
+				s.updatedAt = now;
+				this.recordOp('space', s.id, 'delete', { id: s.id, deletedAt: now }, now);
+			}
+		}
+		this.persist();
+	}
+
+	async getDeviceId(): Promise<string> {
+		return this.state.deviceId;
+	}
+
+	async getMeta(key: string): Promise<string | null> {
+		return this.state.meta?.[key] ?? null;
+	}
+
+	async setMeta(key: string, value: string): Promise<void> {
+		if (!this.state.meta) this.state.meta = {};
+		this.state.meta[key] = value;
+		this.persist();
+	}
+
+	async listPendingSyncOps(limit = 500): Promise<SyncOp[]> {
+		return this.state.oplog
+			.filter((op) => op.syncedAt === null)
+			.sort((a, b) => a.hlcTimestamp.localeCompare(b.hlcTimestamp) || a.opId.localeCompare(b.opId))
+			.slice(0, limit);
+	}
+
+	async countPendingSyncOps(): Promise<number> {
+		return this.state.oplog.filter((op) => op.syncedAt === null).length;
+	}
+
+	async markSyncOpsSynced(opIds: string[], syncedAt: number): Promise<void> {
+		if (opIds.length === 0) return;
+		const idSet = new Set(opIds);
+		for (const op of this.state.oplog) {
+			if (idSet.has(op.opId)) {
+				op.syncedAt = syncedAt;
+			}
+		}
+		this.persist();
+	}
+
+	private upsertLww<T extends { id: string; updatedAt: number }>(arr: T[], item: T): boolean {
+		const idx = arr.findIndex((existing) => existing.id === item.id);
+		if (idx === -1) {
+			arr.push(item);
+			return true;
+		}
+		if (arr[idx].updatedAt > item.updatedAt) {
+			return false;
+		}
+		arr[idx] = item;
+		return true;
+	}
+
+	private deleteLww<T extends { id: string; updatedAt: number; deletedAt: number | null }>(
+		arr: T[],
+		id: string,
+		deletedAt: number
+	): boolean {
+		const idx = arr.findIndex((existing) => existing.id === id);
+		if (idx === -1) return false;
+		if (arr[idx].updatedAt > deletedAt) return false;
+		arr[idx] = { ...arr[idx], deletedAt, updatedAt: deletedAt };
+		return true;
+	}
+
+	async applyRemoteSyncOps(ops: SyncOp[]): Promise<number> {
+		if (ops.length === 0) return 0;
+
+		const entityRank = (op: SyncOp, payload: Record<string, unknown>): number => {
+			if (op.entity === 'space') return 0;
+			if (op.entity === 'list') return 1;
+			if (op.entity === 'recurrence_rule') return 2;
+			return payload.parentId ? 4 : 3;
+		};
+
+		const parsedOps = ops.map((op) => ({
+			op,
+			payload: JSON.parse(op.payloadJson) as Record<string, unknown>
+		}));
+		parsedOps.sort((a, b) => {
+			const rankDiff = entityRank(a.op, a.payload) - entityRank(b.op, b.payload);
+			if (rankDiff !== 0) return rankDiff;
+			return a.op.hlcTimestamp.localeCompare(b.op.hlcTimestamp);
+		});
+
+		let applied = 0;
+		for (const { op, payload } of parsedOps) {
+			if (op.action === 'delete') {
+				const deletedAt =
+					typeof payload.deletedAt === 'number' ? payload.deletedAt : nowUtcMs();
+				if (op.entity === 'space' && this.deleteLww(this.state.spaces, op.entityId, deletedAt)) applied++;
+				else if (op.entity === 'list' && this.deleteLww(this.state.lists, op.entityId, deletedAt)) applied++;
+				else if (
+					op.entity === 'recurrence_rule' &&
+					this.deleteLww(this.state.recurrenceRules, op.entityId, deletedAt)
+				)
+					applied++;
+				else if (op.entity === 'task' && this.deleteLww(this.state.tasks, op.entityId, deletedAt)) applied++;
+				continue;
+			}
+
+			if (op.entity === 'space' && this.upsertLww(this.state.spaces, payload as unknown as Space)) {
+				applied++;
+			} else if (
+				op.entity === 'list' &&
+				this.upsertLww(this.state.lists, payload as unknown as TaskList)
+			) {
+				applied++;
+			} else if (
+				op.entity === 'recurrence_rule' &&
+				this.upsertLww(this.state.recurrenceRules, payload as unknown as RecurrenceRule)
+			) {
+				applied++;
+			} else if (op.entity === 'task' && this.upsertLww(this.state.tasks, payload as unknown as Task)) {
+				applied++;
+			}
+		}
+
+		if (applied > 0) this.persist();
+		return applied;
+	}
+
+	async exportSyncSnapshot(): Promise<SyncSnapshotPayload> {
+		return {
+			version: 1,
+			deviceId: this.state.deviceId,
+			exportedAt: nowUtcMs(),
+			spaces: [...this.state.spaces],
+			lists: [...this.state.lists],
+			recurrenceRules: [...this.state.recurrenceRules],
+			tasks: [...this.state.tasks]
+		};
+	}
+
+	async applySyncSnapshot(snapshot: SyncSnapshotPayload): Promise<number> {
+		let applied = 0;
+		for (const s of snapshot.spaces ?? []) {
+			if (this.upsertLww(this.state.spaces, s)) applied++;
+		}
+		for (const l of snapshot.lists ?? []) {
+			if (this.upsertLww(this.state.lists, l)) applied++;
+		}
+		for (const r of snapshot.recurrenceRules ?? []) {
+			if (this.upsertLww(this.state.recurrenceRules, r)) applied++;
+		}
+		for (const t of snapshot.tasks ?? []) {
+			if (this.upsertLww(this.state.tasks, t)) applied++;
+		}
+		if (applied > 0) this.persist();
+		return applied;
 	}
 }

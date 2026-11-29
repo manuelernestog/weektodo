@@ -8,13 +8,14 @@ import {
 	type MaterializeRecurrenceOverrides,
 	type MoveTaskTarget,
 	type SearchResults,
+	type SyncSnapshotPayload,
 	type UpdateListInput,
 	type UpdateRecurrenceRuleInput,
 	type UpdateSpaceInput,
 	type UpdateTaskInput
 } from '$lib/db';
 import type { BackupPayload, ImportBackupResult } from '$lib/domain/backup';
-import type { RecurrenceRule, Space, Task, TaskList } from '$lib/domain/types';
+import type { RecurrenceRule, Space, SyncOp, Task, TaskList } from '$lib/domain/types';
 
 export interface CommandContext {
 	getRepo: () => Promise<DbRepository>;
@@ -68,6 +69,17 @@ export interface AppCommands {
 		overrides?: MaterializeRecurrenceOverrides
 	): Promise<Task>;
 	search(query: string, limit?: number): Promise<SearchResults>;
+	clearAllData(): Promise<void>;
+
+	getDeviceId(): Promise<string>;
+	getMeta(key: string): Promise<string | null>;
+	setMeta(key: string, value: string): Promise<void>;
+	listPendingSyncOps(limit?: number): Promise<SyncOp[]>;
+	countPendingSyncOps(): Promise<number>;
+	markSyncOpsSynced(opIds: string[], syncedAt: number): Promise<void>;
+	applyRemoteSyncOps(ops: SyncOp[]): Promise<number>;
+	exportSyncSnapshot(): Promise<SyncSnapshotPayload>;
+	applySyncSnapshot(snapshot: SyncSnapshotPayload): Promise<number>;
 }
 
 /**
@@ -125,7 +137,19 @@ export function createCommandBus(ctx: CommandContext): AppCommands {
 			(await ctx.getRepo()).restoreRecurrenceRule(ruleId, previousEndDate, taskIdsToRestore),
 		materializeRecurrenceOccurrence: async (ruleId, occurrenceDate, overrides) =>
 			(await ctx.getRepo()).materializeRecurrenceOccurrence(ruleId, occurrenceDate, overrides),
-		search: async (query, limit) => (await ctx.getRepo()).search(query, limit)
+		search: async (query, limit) => (await ctx.getRepo()).search(query, limit),
+		clearAllData: async () => (await ctx.getRepo()).clearAllData(),
+
+		getDeviceId: async () => (await ctx.getRepo()).getDeviceId(),
+		getMeta: async (key) => (await ctx.getRepo()).getMeta(key),
+		setMeta: async (key, value) => (await ctx.getRepo()).setMeta(key, value),
+		listPendingSyncOps: async (limit) => (await ctx.getRepo()).listPendingSyncOps(limit),
+		countPendingSyncOps: async () => (await ctx.getRepo()).countPendingSyncOps(),
+		markSyncOpsSynced: async (opIds, syncedAt) =>
+			(await ctx.getRepo()).markSyncOpsSynced(opIds, syncedAt),
+		applyRemoteSyncOps: async (ops) => (await ctx.getRepo()).applyRemoteSyncOps(ops),
+		exportSyncSnapshot: async () => (await ctx.getRepo()).exportSyncSnapshot(),
+		applySyncSnapshot: async (snapshot) => (await ctx.getRepo()).applySyncSnapshot(snapshot)
 	};
 }
 
