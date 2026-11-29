@@ -1,4 +1,6 @@
 <script lang="ts">
+	import { LogicalPosition } from '@tauri-apps/api/dpi';
+	import { getCurrentWindow } from '@tauri-apps/api/window';
 	import CalendarDays from 'lucide-svelte/icons/calendar-days';
 	import Check from 'lucide-svelte/icons/check';
 	import ChevronDown from 'lucide-svelte/icons/chevron-down';
@@ -23,6 +25,7 @@
 	import ToastHost from '$lib/components/ui/toast/ToastHost.svelte';
 	import WeekDatePicker from '$lib/components/week/WeekDatePicker.svelte';
 	import WeekPanel from '$lib/components/week/WeekPanel.svelte';
+	import { isTauriRuntime } from '$lib/db';
 	import { todayDateKey } from '$lib/domain/dates';
 	import { checkDueReminders, sendTaskReminder } from '$lib/domain/notifications';
 	import { t } from '$lib/i18n';
@@ -30,6 +33,13 @@
 	import { syncStore } from '$lib/stores/sync.svelte';
 	import { uiStore } from '$lib/stores/ui.svelte';
 	import { cn } from '$lib/utils';
+
+	const isMacDesktop =
+		typeof navigator !== 'undefined' &&
+		isTauriRuntime() &&
+		/Mac/i.test(navigator.platform || navigator.userAgent);
+	const pillClass =
+		'inline-flex items-center rounded-full border border-border/40 bg-background shadow-[0_3px_14px_rgba(0,0,0,0.08),0_1px_3px_rgba(0,0,0,0.04)] dark:border-border/55 dark:bg-card dark:shadow-[0_4px_18px_rgba(0,0,0,0.45),0_1px_3px_rgba(0,0,0,0.25)]';
 
 	let splitContainer = $state<HTMLElement | null>(null);
 	let isResizing = $state(false);
@@ -157,6 +167,80 @@
 			plannerMenuOpen = false;
 		}
 	}
+
+	function handleHeaderMouseDown(e: MouseEvent) {
+		if (!isTauriRuntime() || e.button !== 0) return;
+		const target = e.target as HTMLElement | null;
+		if (
+			target?.closest(
+				'button, a, input, select, textarea, [role="button"], [role="menuitem"], [role="menu"], [data-no-drag]'
+			)
+		) {
+			return;
+		}
+		e.preventDefault();
+
+		const win = getCurrentWindow();
+		if (e.detail === 2) {
+			void win.toggleMaximize();
+			return;
+		}
+
+		let pointerUp = false;
+		const onEarlyUp = () => {
+			pointerUp = true;
+		};
+		window.addEventListener('mouseup', onEarlyUp, { once: true });
+
+		void (async () => {
+			try {
+				const maximized = await win.isMaximized();
+				window.removeEventListener('mouseup', onEarlyUp);
+				if (pointerUp) return;
+
+				if (!maximized) {
+					await win.startDragging();
+					return;
+				}
+
+				const startX = e.clientX;
+				const startY = e.clientY;
+				const ratioX = Math.min(0.9, Math.max(0.1, startX / Math.max(1, window.innerWidth)));
+
+				const cleanup = () => {
+					window.removeEventListener('mousemove', onMouseMove);
+					window.removeEventListener('mouseup', cleanup);
+					window.removeEventListener('blur', cleanup);
+				};
+
+				const onMouseMove = (moveEvent: MouseEvent) => {
+					if (Math.hypot(moveEvent.clientX - startX, moveEvent.clientY - startY) < 4) {
+						return;
+					}
+					cleanup();
+					void (async () => {
+						try {
+							await win.unmaximize();
+							const [scale, size] = await Promise.all([win.scaleFactor(), win.outerSize()]);
+							const logicalWidth = size.width / scale;
+							const targetX = Math.round(moveEvent.screenX - logicalWidth * ratioX);
+							const targetY = Math.round(moveEvent.screenY - startY);
+							await win.setPosition(new LogicalPosition(targetX, targetY));
+							await win.startDragging();
+						} catch {
+							// Ignorar errores de ventana si el usuario soltó rápido
+						}
+					})();
+				};
+
+				window.addEventListener('mousemove', onMouseMove);
+				window.addEventListener('mouseup', cleanup);
+				window.addEventListener('blur', cleanup);
+			} catch {
+				window.removeEventListener('mouseup', onEarlyUp);
+			}
+		})();
+	}
 </script>
 
 <svelte:window
@@ -177,81 +261,111 @@
 />
 
 <div class={cn('flex h-dvh flex-col overflow-hidden bg-background', isResizing && 'select-none')}>
+	<!-- svelte-ignore a11y_no_static_element_interactions -->
 	<header
-		class="flex h-12 shrink-0 items-center justify-between gap-2 border-b px-3 sm:grid sm:grid-cols-[1fr_auto_1fr] sm:px-4"
+		onmousedown={handleHeaderMouseDown}
+		class={cn(
+			'flex h-12 shrink-0 items-center justify-between gap-2 border-b border-border/35 bg-background sm:grid sm:h-[52px] sm:grid-cols-[1fr_auto_1fr]',
+			isMacDesktop ? 'pl-[86px] pr-3.5' : 'px-3 sm:px-4'
+		)}
 	>
-		<!-- Izquierda: Marca + Navegación de semana + Mini calendario -->
-		<div class="flex min-w-0 items-center gap-1">
-			<span class="mr-1.5 text-sm font-semibold tracking-tight">{t('appName')}</span>
-			<Button
-				variant="ghost"
-				size="icon"
-				class="size-8"
-				aria-label={t('prevWeek')}
-				onclick={() => void plannerStore.prevWeek()}
-			>
-				<ChevronLeft class="size-4" />
-			</Button>
-			<Button
-				variant="ghost"
-				size="icon"
-				class="size-8"
-				aria-label={t('nextWeek')}
-				onclick={() => void plannerStore.nextWeek()}
-			>
-				<ChevronRight class="size-4" />
-			</Button>
-			<Button
-				variant="outline"
-				size="sm"
-				class="hidden h-7 px-2.5 text-xs md:inline-flex"
-				onclick={() => void plannerStore.goToToday()}
-			>
-				{t('today')}
-			</Button>
-			<WeekDatePicker />
+		<!-- Izquierda: Marca (no macOS) + Navegación de semana (< | Hoy | >) + Mini calendario en pills -->
+		<div class="flex min-w-0 items-center gap-1.5">
+			{#if !isMacDesktop}
+				<span class="mr-1 text-sm font-semibold tracking-tight">{t('appName')}</span>
+			{/if}
+
+			<div data-no-drag class={cn(pillClass, 'p-0.5')}>
+				<Button
+					variant="ghost"
+					size="icon"
+					class="size-7 rounded-full text-foreground/80 hover:bg-muted/70 hover:text-foreground"
+					aria-label={t('prevWeek')}
+					onclick={() => void plannerStore.prevWeek()}
+				>
+					<ChevronLeft class="size-3.5" />
+				</Button>
+				<span class="hidden h-3.5 w-px bg-border/50 md:block"></span>
+				<Button
+					variant="ghost"
+					size="sm"
+					class="hidden h-7 rounded-full px-2.5 text-xs font-medium text-foreground/85 hover:bg-muted/70 hover:text-foreground md:inline-flex"
+					onclick={() => void plannerStore.goToToday()}
+				>
+					{t('today')}
+				</Button>
+				<span class="h-3.5 w-px bg-border/50"></span>
+				<Button
+					variant="ghost"
+					size="icon"
+					class="size-7 rounded-full text-foreground/80 hover:bg-muted/70 hover:text-foreground"
+					aria-label={t('nextWeek')}
+					onclick={() => void plannerStore.nextWeek()}
+				>
+					<ChevronRight class="size-3.5" />
+				</Button>
+			</div>
+
+			<div data-no-drag class={cn(pillClass, 'p-0.5')}>
+				<WeekDatePicker />
+			</div>
 		</div>
 
-		<!-- Centro (Desktop): Planificador (con dropdown Lista/Bloques) + Tablero combinables -->
-		<div class="hidden justify-self-center items-center gap-1 rounded-md border bg-muted/40 p-0.5 sm:inline-flex">
+		<!-- Centro (Desktop): Planificador (con dropdown Lista/Bloques) + Tablero en pill flotante -->
+		<div data-no-drag class={cn(pillClass, 'hidden justify-self-center gap-0.5 p-0.5 sm:inline-flex')}>
 			<div bind:this={plannerMenuContainer} class="relative inline-flex items-center">
-				<Button
-					variant="ghost"
-					size="sm"
+				<div
 					class={cn(
-						'h-7 rounded-r-none px-2.5 text-xs',
+						'inline-flex items-center rounded-full transition-colors',
 						uiStore.showPlanner
-							? 'bg-foreground/5 font-medium text-foreground shadow-xs hover:bg-foreground/10 hover:text-foreground'
-							: 'text-muted-foreground hover:bg-accent/60 hover:text-foreground'
+							? 'bg-muted text-foreground'
+							: 'text-muted-foreground hover:bg-muted/55 hover:text-foreground'
 					)}
-					onclick={() => uiStore.togglePlanner()}
 				>
-					<CalendarDays class="size-3.5" />
-					{t('layoutWeek')}
-				</Button>
-				<Button
-					variant="ghost"
-					size="sm"
-					aria-label={t('plannerView')}
-					aria-expanded={plannerMenuOpen}
-					class={cn(
-						'h-7 rounded-l-none border-l px-1.5 text-xs',
-						uiStore.showPlanner
-							? 'border-foreground/10 bg-foreground/5 font-medium text-foreground shadow-xs hover:bg-foreground/15 hover:text-foreground'
-							: 'border-border/50 text-muted-foreground hover:bg-accent/60 hover:text-foreground'
-					)}
-					onclick={(e) => {
-						e.stopPropagation();
-						plannerMenuOpen = !plannerMenuOpen;
-					}}
-				>
-					<ChevronDown class="size-3" />
-				</Button>
+					<Button
+						variant="ghost"
+						size="sm"
+						class={cn(
+							'h-7 gap-1.5 rounded-l-full rounded-r-none px-2.5 text-xs hover:bg-transparent',
+							uiStore.showPlanner
+								? 'font-medium text-foreground hover:text-foreground'
+								: 'text-muted-foreground hover:text-foreground'
+						)}
+						onclick={() => uiStore.togglePlanner()}
+					>
+						<CalendarDays class="size-3.5" />
+						{t('layoutWeek')}
+					</Button>
+					<span
+						class={cn(
+							'h-3.5 w-px',
+							uiStore.showPlanner ? 'bg-border/70' : 'bg-border/45'
+						)}
+					></span>
+					<Button
+						variant="ghost"
+						size="sm"
+						aria-label={t('plannerView')}
+						aria-expanded={plannerMenuOpen}
+						class={cn(
+							'h-7 rounded-l-none rounded-r-full px-1.5 text-xs hover:bg-transparent',
+							uiStore.showPlanner
+								? 'font-medium text-foreground hover:text-foreground'
+								: 'text-muted-foreground hover:text-foreground'
+						)}
+						onclick={(e) => {
+							e.stopPropagation();
+							plannerMenuOpen = !plannerMenuOpen;
+						}}
+					>
+						<ChevronDown class="size-3 opacity-75" />
+					</Button>
+				</div>
 
 				{#if plannerMenuOpen}
 					<div
 						role="menu"
-						class="absolute left-0 top-full z-40 mt-1.5 w-36 rounded-lg border bg-popover p-1 text-popover-foreground shadow-lg"
+						class="absolute left-0 top-full z-40 mt-2 w-36 rounded-xl border bg-popover p-1 text-popover-foreground shadow-lg"
 					>
 						<button
 							type="button"
@@ -261,7 +375,7 @@
 								plannerMenuOpen = false;
 							}}
 							class={cn(
-								'flex w-full items-center justify-between gap-2 rounded-md px-2 py-1.5 text-xs transition-colors hover:bg-accent cursor-pointer',
+								'flex w-full items-center justify-between gap-2 rounded-lg px-2 py-1.5 text-xs transition-colors hover:bg-accent cursor-pointer',
 								uiStore.weekViewMode === 'list' && 'font-medium'
 							)}
 						>
@@ -281,7 +395,7 @@
 								plannerMenuOpen = false;
 							}}
 							class={cn(
-								'flex w-full items-center justify-between gap-2 rounded-md px-2 py-1.5 text-xs transition-colors hover:bg-accent cursor-pointer',
+								'flex w-full items-center justify-between gap-2 rounded-lg px-2 py-1.5 text-xs transition-colors hover:bg-accent cursor-pointer',
 								uiStore.weekViewMode === 'blocks' && 'font-medium'
 							)}
 						>
@@ -301,10 +415,10 @@
 				variant="ghost"
 				size="sm"
 				class={cn(
-					'h-7 px-2.5 text-xs',
+					'h-7 gap-1.5 rounded-full px-2.5 text-xs',
 					uiStore.showBoard
-						? 'bg-foreground/5 font-medium text-foreground shadow-xs hover:bg-foreground/15 hover:text-foreground'
-						: 'text-muted-foreground hover:bg-accent/60 hover:text-foreground'
+						? 'bg-muted font-medium text-foreground hover:bg-muted/85 hover:text-foreground'
+						: 'text-muted-foreground hover:bg-muted/55 hover:text-foreground'
 				)}
 				onclick={() => uiStore.toggleBoard()}
 			>
@@ -313,13 +427,13 @@
 			</Button>
 		</div>
 
-		<!-- Derecha: Rollover + Toggle vista Mobile + Buscador + Ajustes -->
+		<!-- Derecha: Rollover + Toggle vista Mobile + Buscador/IA/Ajustes en pill flotante -->
 		<div class="flex items-center gap-1.5 justify-self-end">
 			{#if plannerStore.overdueCount > 0}
 				<Button
-					variant="outline"
+					variant="ghost"
 					size="sm"
-					class="h-7 px-2 text-xs"
+					class={cn(pillClass, 'h-8 px-2.5 text-xs hover:bg-muted/70')}
 					title={t('rolloverTitle')}
 					onclick={() => void plannerStore.rolloverOverdue()}
 				>
@@ -331,9 +445,9 @@
 
 			{#if uiStore.mobileTab === 'week'}
 				<Button
-					variant="outline"
+					variant="ghost"
 					size="sm"
-					class="h-7 px-2 text-xs sm:hidden"
+					class={cn(pillClass, 'h-8 px-2.5 text-xs hover:bg-muted/70 sm:hidden')}
 					aria-label={t('plannerView')}
 					onclick={() =>
 						uiStore.setWeekViewMode(uiStore.weekViewMode === 'list' ? 'blocks' : 'list')}
@@ -348,38 +462,40 @@
 				</Button>
 			{/if}
 
-			<Button
-				variant="ghost"
-				size="icon"
-				class="size-8"
-				aria-label={t('search')}
-				title={`${t('search')} (⌘K)`}
-				onclick={() => uiStore.openSearch()}
-			>
-				<Search class="size-4" />
-			</Button>
+			<div data-no-drag class={cn(pillClass, 'gap-0.5 p-0.5')}>
+				<Button
+					variant="ghost"
+					size="icon"
+					class="size-7 rounded-full text-foreground/80 hover:bg-muted/70 hover:text-foreground"
+					aria-label={t('search')}
+					title={`${t('search')} (⌘K)`}
+					onclick={() => uiStore.openSearch()}
+				>
+					<Search class="size-3.5" />
+				</Button>
 
-			<Button
-				variant="ghost"
-				size="icon"
-				class="size-8"
-				aria-label={t('aiAssistant')}
-				title={`${t('aiAssistant')} (⌘J)`}
-				onclick={() => uiStore.toggleAi()}
-			>
-				<Sparkles class="size-4" />
-			</Button>
+				<Button
+					variant="ghost"
+					size="icon"
+					class="size-7 rounded-full text-foreground/80 hover:bg-muted/70 hover:text-foreground"
+					aria-label={t('aiAssistant')}
+					title={`${t('aiAssistant')} (⌘J)`}
+					onclick={() => uiStore.toggleAi()}
+				>
+					<Sparkles class="size-3.5" />
+				</Button>
 
-			<Button
-				variant="ghost"
-				size="icon"
-				class="size-8"
-				aria-label={t('settings')}
-				title={t('settings')}
-				onclick={() => uiStore.openSettings()}
-			>
-				<Settings class="size-4" />
-			</Button>
+				<Button
+					variant="ghost"
+					size="icon"
+					class="size-7 rounded-full text-foreground/80 hover:bg-muted/70 hover:text-foreground"
+					aria-label={t('settings')}
+					title={t('settings')}
+					onclick={() => uiStore.openSettings()}
+				>
+					<Settings class="size-3.5" />
+				</Button>
+			</div>
 		</div>
 	</header>
 

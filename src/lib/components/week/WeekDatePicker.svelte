@@ -76,7 +76,7 @@
 	<Button
 		variant="ghost"
 		size="sm"
-		class="h-8 gap-1.5 px-2 text-xs font-medium text-muted-foreground hover:text-foreground"
+		class="h-7 gap-1.5 rounded-full px-2.5 text-xs font-medium text-foreground/85 hover:bg-muted/70 hover:text-foreground"
 		title={t('jumpToDate')}
 		aria-label={t('jumpToDate')}
 		aria-expanded={open}
