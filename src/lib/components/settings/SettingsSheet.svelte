@@ -1128,7 +1128,7 @@
                   <input
                     bind:this={fileInput}
                     type="file"
-                    accept=".json,application/json"
+                    accept=".json,.wtdb,application/json"
                     onchange={(e) => void handleFileChange(e)}
                     class="hidden"
                   />
