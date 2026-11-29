@@ -190,8 +190,8 @@
 					class={cn(
 						'h-7 rounded-r-none px-2.5 text-xs',
 						uiStore.showPlanner
-							? 'bg-primary text-primary-foreground shadow-xs hover:bg-primary/90 hover:text-primary-foreground'
-							: 'text-muted-foreground hover:bg-accent hover:text-foreground'
+							? 'bg-foreground/5 font-medium text-foreground shadow-xs hover:bg-foreground/10 hover:text-foreground'
+							: 'text-muted-foreground hover:bg-accent/60 hover:text-foreground'
 					)}
 					onclick={() => uiStore.togglePlanner()}
 				>
@@ -206,8 +206,8 @@
 					class={cn(
 						'h-7 rounded-l-none border-l px-1.5 text-xs',
 						uiStore.showPlanner
-							? 'border-primary-foreground/20 bg-primary text-primary-foreground shadow-xs hover:bg-primary/90 hover:text-primary-foreground'
-							: 'border-border/60 text-muted-foreground hover:bg-accent hover:text-foreground'
+							? 'border-foreground/10 bg-foreground/5 font-medium text-foreground shadow-xs hover:bg-foreground/15 hover:text-foreground'
+							: 'border-border/50 text-muted-foreground hover:bg-accent/60 hover:text-foreground'
 					)}
 					onclick={(e) => {
 						e.stopPropagation();
@@ -272,8 +272,8 @@
 				class={cn(
 					'h-7 px-2.5 text-xs',
 					uiStore.showBoard
-						? 'bg-primary text-primary-foreground shadow-xs hover:bg-primary/90 hover:text-primary-foreground'
-						: 'text-muted-foreground hover:bg-accent hover:text-foreground'
+						? 'bg-foreground/5 font-medium text-foreground shadow-xs hover:bg-foreground/15 hover:text-foreground'
+						: 'text-muted-foreground hover:bg-accent/60 hover:text-foreground'
 				)}
 				onclick={() => uiStore.toggleBoard()}
 			>
