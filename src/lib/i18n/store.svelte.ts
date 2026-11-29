@@ -137,7 +137,17 @@ const DICTIONARY = {
 		listDeleted: 'Lista eliminada',
 		spaceDeleted: 'Espacio eliminado',
 		occurrenceDeleted: 'Ocurrencia eliminada',
-		seriesDeleted: 'Serie recurrente actualizada'
+		seriesDeleted: 'Serie recurrente actualizada',
+		search: 'Buscar',
+		searchPlaceholder: 'Buscar tareas, subtareas, listas o series...',
+		searchEmptyHint: 'Escribe para buscar en todas tus tareas, notas, series y listas.',
+		searchNoResults: 'No se encontraron resultados.',
+		searchFilterAll: 'Todas',
+		searchFilterPending: 'Pendientes',
+		searchFilterCompleted: 'Completadas',
+		searchSectionTasks: 'Tareas',
+		searchSectionRecurring: 'Series recurrentes',
+		searchSectionLists: 'Listas'
 	},
 	en: {
 		appName: 'WeekToDo',
@@ -272,7 +282,17 @@ const DICTIONARY = {
 		listDeleted: 'List deleted',
 		spaceDeleted: 'Space deleted',
 		occurrenceDeleted: 'Occurrence deleted',
-		seriesDeleted: 'Recurring series updated'
+		seriesDeleted: 'Recurring series updated',
+		search: 'Search',
+		searchPlaceholder: 'Search tasks, subtasks, lists, or series...',
+		searchEmptyHint: 'Type to search across all your tasks, notes, series, and lists.',
+		searchNoResults: 'No results found.',
+		searchFilterAll: 'All',
+		searchFilterPending: 'Pending',
+		searchFilterCompleted: 'Completed',
+		searchSectionTasks: 'Tasks',
+		searchSectionRecurring: 'Recurring series',
+		searchSectionLists: 'Lists'
 	}
 } as const;
 

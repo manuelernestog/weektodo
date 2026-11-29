@@ -19,6 +19,8 @@ import type {
 	DbRepository,
 	MaterializeRecurrenceOverrides,
 	MoveTaskTarget,
+	SearchResults,
+	SearchTaskMatch,
 	UpdateListInput,
 	UpdateRecurrenceRuleInput,
 	UpdateSpaceInput,
@@ -1583,6 +1585,79 @@ export class SqliteRepository implements DbRepository {
 			spaces: payload.spaces.filter((s) => s.deletedAt === null).length,
 			lists: payload.lists.filter((l) => l.deletedAt === null).length,
 			tasks: orderedTasks.length
+		};
+	}
+
+	async search(query: string, limit = 40): Promise<SearchResults> {
+		const trimmed = query.trim();
+		if (!trimmed) {
+			return { tasks: [], recurrenceRules: [], lists: [] };
+		}
+
+		const db = this.requireDb();
+		const pattern = `%${trimmed.toLowerCase()}%`;
+
+		const [taskRows, ruleRows, listRows] = await Promise.all([
+			db.select<TaskRow[]>(
+				`SELECT * FROM tasks
+				 WHERE deleted_at IS NULL
+				   AND is_skipped = 0
+				   AND (LOWER(title) LIKE $1 OR LOWER(COALESCE(notes, '')) LIKE $1)
+				 ORDER BY completed ASC, COALESCE(scheduled_date, '9999-12-31') ASC, updated_at DESC
+				 LIMIT $2`,
+				[pattern, limit]
+			),
+			db.select<RecurrenceRuleRow[]>(
+				`SELECT * FROM recurrence_rules
+				 WHERE deleted_at IS NULL
+				   AND (LOWER(title) LIKE $1 OR LOWER(COALESCE(notes, '')) LIKE $1)
+				 ORDER BY start_date ASC
+				 LIMIT 15`,
+				[pattern]
+			),
+			db.select<ListRow[]>(
+				`SELECT * FROM lists
+				 WHERE deleted_at IS NULL
+				   AND is_archived = 0
+				   AND (LOWER(title) LIKE $1 OR LOWER(COALESCE(description, '')) LIKE $1)
+				 ORDER BY sort_order ASC
+				 LIMIT 15`,
+				[pattern]
+			)
+		]);
+
+		const matchedTasks = taskRows.map(mapTask);
+		const parentIds = Array.from(
+			new Set(matchedTasks.map((t) => t.parentId).filter((id): id is string => id !== null))
+		);
+		const parentMap = new Map<string, Task>();
+		if (parentIds.length > 0) {
+			const placeholders = parentIds.map((_, idx) => `$${idx + 1}`).join(', ');
+			const parentRows = await db.select<TaskRow[]>(
+				`SELECT * FROM tasks WHERE deleted_at IS NULL AND id IN (${placeholders})`,
+				parentIds
+			);
+			for (const row of parentRows) {
+				const mapped = mapTask(row);
+				parentMap.set(mapped.id, mapped);
+			}
+		}
+
+		const tasks: SearchTaskMatch[] = [];
+		for (const task of matchedTasks) {
+			if (task.parentId !== null) {
+				const parentTask = parentMap.get(task.parentId) ?? null;
+				if (!parentTask) continue;
+				tasks.push({ task, parentTask });
+			} else {
+				tasks.push({ task, parentTask: null });
+			}
+		}
+
+		return {
+			tasks,
+			recurrenceRules: ruleRows.map(mapRecurrenceRule),
+			lists: listRows.map(mapList)
 		};
 	}
 }

@@ -7,10 +7,12 @@
 	import ListChecks from 'lucide-svelte/icons/list-checks';
 	import ListTodo from 'lucide-svelte/icons/list-todo';
 	import RotateCcw from 'lucide-svelte/icons/rotate-ccw';
+	import Search from 'lucide-svelte/icons/search';
 	import Settings from 'lucide-svelte/icons/settings';
 	import { onMount } from 'svelte';
 	import FocusDrawer from '$lib/components/lists/FocusDrawer.svelte';
 	import ListsPanel from '$lib/components/lists/ListsPanel.svelte';
+	import SearchCommandDialog from '$lib/components/search/SearchCommandDialog.svelte';
 	import SettingsSheet from '$lib/components/settings/SettingsSheet.svelte';
 	import RecurringDeleteDialog from '$lib/components/tasks/RecurringDeleteDialog.svelte';
 	import TaskDetailSheet from '$lib/components/tasks/TaskDetailSheet.svelte';
@@ -63,8 +65,13 @@
 	}
 
 	function handleGlobalKeydown(event: KeyboardEvent) {
+		if ((event.metaKey || event.ctrlKey) && event.key.toLowerCase() === 'k') {
+			event.preventDefault();
+			uiStore.toggleSearch();
+			return;
+		}
 		if (event.ctrlKey || event.metaKey) return;
-		if (uiStore.selectedTaskId !== null || uiStore.settingsOpen) return;
+		if (uiStore.selectedTaskId !== null || uiStore.settingsOpen || uiStore.searchOpen) return;
 		if (isEditableElement(event.target)) return;
 
 		if (event.altKey && event.key === 'ArrowLeft') {
@@ -89,6 +96,9 @@
 			uiStore.setWeekViewMode(uiStore.weekViewMode === 'list' ? 'blocks' : 'list');
 		} else if (event.key === 't' || event.key === 'T') {
 			void plannerStore.goToToday();
+		} else if (event.key === '/') {
+			event.preventDefault();
+			uiStore.openSearch();
 		}
 	}
 
@@ -223,6 +233,17 @@
 				variant="ghost"
 				size="icon"
 				class="size-8"
+				aria-label={t('search')}
+				title={`${t('search')} (⌘K)`}
+				onclick={() => uiStore.openSearch()}
+			>
+				<Search class="size-4" />
+			</Button>
+
+			<Button
+				variant="ghost"
+				size="icon"
+				class="size-8"
 				aria-label={t('settings')}
 				title={t('settings')}
 				onclick={() => uiStore.openSettings()}
@@ -314,6 +335,7 @@
 	<TaskDetailSheet />
 	<RecurringDeleteDialog />
 	<FocusDrawer />
+	<SearchCommandDialog />
 	<SettingsSheet />
 	<ToastHost />
 </div>

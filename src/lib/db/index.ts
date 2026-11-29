@@ -107,6 +107,17 @@ export interface MaterializeRecurrenceOverrides {
 	isSkipped?: boolean;
 }
 
+export interface SearchTaskMatch {
+	task: Task;
+	parentTask: Task | null;
+}
+
+export interface SearchResults {
+	tasks: SearchTaskMatch[];
+	recurrenceRules: RecurrenceRule[];
+	lists: TaskList[];
+}
+
 export type MoveTaskTarget =
 	| {
 			type: 'list';
@@ -172,6 +183,7 @@ export interface DbRepository {
 		occurrenceDate: string,
 		overrides?: MaterializeRecurrenceOverrides
 	): Promise<Task>;
+	search(query: string, limit?: number): Promise<SearchResults>;
 }
 
 export function isTauriRuntime(): boolean {

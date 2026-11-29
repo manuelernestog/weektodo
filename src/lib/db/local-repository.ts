@@ -19,6 +19,8 @@ import type {
 	DbRepository,
 	MaterializeRecurrenceOverrides,
 	MoveTaskTarget,
+	SearchResults,
+	SearchTaskMatch,
 	UpdateListInput,
 	UpdateRecurrenceRuleInput,
 	UpdateSpaceInput,
@@ -1016,5 +1018,65 @@ export class LocalRepository implements DbRepository {
 			lists: activeLists.length,
 			tasks: orderedTasks.length
 		};
+	}
+
+	async search(query: string, limit = 40): Promise<SearchResults> {
+		const trimmed = query.trim().toLowerCase();
+		if (!trimmed) {
+			return { tasks: [], recurrenceRules: [], lists: [] };
+		}
+
+		const activeTasks = this.state.tasks.filter((t) => t.deletedAt === null);
+		const taskById = new Map(activeTasks.map((t) => [t.id, t]));
+
+		const matchedTasks = activeTasks
+			.filter(
+				(t) =>
+					!t.isSkipped &&
+					(t.title.toLowerCase().includes(trimmed) ||
+						(t.notes !== null && t.notes.toLowerCase().includes(trimmed)))
+			)
+			.sort((a, b) => {
+				if (a.completed !== b.completed) return a.completed ? 1 : -1;
+				const dateA = a.scheduledDate ?? '9999-12-31';
+				const dateB = b.scheduledDate ?? '9999-12-31';
+				if (dateA !== dateB) return dateA.localeCompare(dateB);
+				return b.updatedAt - a.updatedAt;
+			});
+
+		const tasks: SearchTaskMatch[] = [];
+		for (const task of matchedTasks) {
+			if (tasks.length >= limit) break;
+			if (task.parentId !== null) {
+				const parentTask = taskById.get(task.parentId) ?? null;
+				if (!parentTask) continue;
+				tasks.push({ task, parentTask });
+			} else {
+				tasks.push({ task, parentTask: null });
+			}
+		}
+
+		const recurrenceRules = this.state.recurrenceRules
+			.filter(
+				(r) =>
+					r.deletedAt === null &&
+					(r.title.toLowerCase().includes(trimmed) ||
+						(r.notes !== null && r.notes.toLowerCase().includes(trimmed)))
+			)
+			.sort((a, b) => a.startDate.localeCompare(b.startDate))
+			.slice(0, 15);
+
+		const lists = this.state.lists
+			.filter(
+				(l) =>
+					l.deletedAt === null &&
+					!l.isArchived &&
+					(l.title.toLowerCase().includes(trimmed) ||
+						(l.description !== null && l.description.toLowerCase().includes(trimmed)))
+			)
+			.sort((a, b) => a.sortOrder - b.sortOrder)
+			.slice(0, 15);
+
+		return { tasks, recurrenceRules, lists };
 	}
 }

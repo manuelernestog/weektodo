@@ -1,5 +1,10 @@
 import { commands } from '$lib/commands';
-import type { MaterializeRecurrenceOverrides, UpdateTaskInput } from '$lib/db';
+import type {
+	MaterializeRecurrenceOverrides,
+	SearchResults,
+	SearchTaskMatch,
+	UpdateTaskInput
+} from '$lib/db';
 import {
 	parseBackupJson,
 	type BackupPayload,
@@ -971,6 +976,58 @@ class PlannerStore {
 			total += p.total;
 		}
 		return { completed, total };
+	}
+
+	async search(query: string): Promise<SearchResults> {
+		return commands.search(query);
+	}
+
+	async openSearchTaskResult(match: SearchTaskMatch): Promise<void> {
+		const rootTask = match.parentTask ?? match.task;
+		if (rootTask.scheduledDate) {
+			if (uiStore.layoutMode === 'lists') {
+				uiStore.setLayoutMode('split');
+			}
+			uiStore.setMobileTab('week');
+			await this.goToDate(rootTask.scheduledDate);
+			uiStore.openTaskDetail(rootTask.id);
+			return;
+		}
+		if (rootTask.listId) {
+			const list = this.allLists.find((l) => l.id === rootTask.listId);
+			if (uiStore.layoutMode === 'week') {
+				uiStore.setLayoutMode('split');
+			}
+			uiStore.setMobileTab('lists');
+			await this.setActiveSpace(list?.spaceId ?? null);
+			uiStore.openTaskDetail(rootTask.id);
+		}
+	}
+
+	async openSearchRuleResult(rule: RecurrenceRule): Promise<void> {
+		const today = todayDateKey();
+		const upcoming = expandRecurrenceInRange(rule, today, addDays(today, 366));
+		const targetDate = upcoming[0] ?? rule.endDate ?? rule.startDate;
+		if (uiStore.layoutMode === 'lists') {
+			uiStore.setLayoutMode('split');
+		}
+		uiStore.setMobileTab('week');
+		await this.goToDate(targetDate);
+		const existing = this.weekTasks.find(
+			(t) =>
+				t.parentId === null &&
+				t.recurrenceId === rule.id &&
+				(t.occurrenceDate === targetDate || t.scheduledDate === targetDate)
+		);
+		uiStore.openTaskDetail(existing ? existing.id : makeVirtualTaskId(rule.id, targetDate));
+	}
+
+	async openSearchListResult(list: TaskList): Promise<void> {
+		if (uiStore.layoutMode === 'week') {
+			uiStore.setLayoutMode('split');
+		}
+		uiStore.setMobileTab('lists');
+		await this.setActiveSpace(list.spaceId);
 	}
 }
 

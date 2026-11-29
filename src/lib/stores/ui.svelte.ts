@@ -69,6 +69,7 @@ class UiStore {
 	timeFormat = $state<TimeFormat>(loadTimeFormat());
 	splitRatio = $state<number>(loadSplitRatio());
 	settingsOpen = $state<boolean>(false);
+	searchOpen = $state<boolean>(false);
 
 	constructor() {
 		if (typeof document !== 'undefined' && this.darkMode) {
@@ -126,6 +127,18 @@ class UiStore {
 
 	closeSettings() {
 		this.settingsOpen = false;
+	}
+
+	openSearch() {
+		this.searchOpen = true;
+	}
+
+	closeSearch() {
+		this.searchOpen = false;
+	}
+
+	toggleSearch() {
+		this.searchOpen = !this.searchOpen;
 	}
 
 	setDarkMode(enabled: boolean) {

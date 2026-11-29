@@ -7,6 +7,7 @@ import {
 	type DbRepository,
 	type MaterializeRecurrenceOverrides,
 	type MoveTaskTarget,
+	type SearchResults,
 	type UpdateListInput,
 	type UpdateRecurrenceRuleInput,
 	type UpdateSpaceInput,
@@ -66,6 +67,7 @@ export interface AppCommands {
 		occurrenceDate: string,
 		overrides?: MaterializeRecurrenceOverrides
 	): Promise<Task>;
+	search(query: string, limit?: number): Promise<SearchResults>;
 }
 
 /**
@@ -122,7 +124,8 @@ export function createCommandBus(ctx: CommandContext): AppCommands {
 		restoreRecurrenceRule: async (ruleId, previousEndDate, taskIdsToRestore) =>
 			(await ctx.getRepo()).restoreRecurrenceRule(ruleId, previousEndDate, taskIdsToRestore),
 		materializeRecurrenceOccurrence: async (ruleId, occurrenceDate, overrides) =>
-			(await ctx.getRepo()).materializeRecurrenceOccurrence(ruleId, occurrenceDate, overrides)
+			(await ctx.getRepo()).materializeRecurrenceOccurrence(ruleId, occurrenceDate, overrides),
+		search: async (query, limit) => (await ctx.getRepo()).search(query, limit)
 	};
 }
 
