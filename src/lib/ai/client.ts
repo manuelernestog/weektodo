@@ -387,8 +387,11 @@ export async function requestAiAssistant(
 		'- {"type":"create_list","title":"...","spaceId":string or null}',
 		'Rules:',
 		'1. NEVER invent a taskId, listId, or spaceId. Use only IDs present in the context below.',
-		'2. Every create_task must belong EITHER to scheduledDate OR to listId (not both). If no list or date is specified, default to today.',
-		'3. startMinute is minutes since midnight (e.g. 09:00 = 540, 14:30 = 870). If startMinute is set, durationMinutes must be > 0 (default 60).',
+		'2. NEVER mention raw IDs or UUIDs in "reply" — always refer to tasks, lists, and spaces by their human-readable "title". Only use IDs inside "actions".',
+		'3. In "weekDays", each day has "taskCount" and "tasks". Tasks with "startMinute": null / "hasSpecificTime": false ARE scheduled for that day (all-day / unscheduled-hour tasks) and MUST always be counted and listed when answering about a day\'s tasks.',
+		'4. Tasks may include a "subtasks" array ([{id, title, completed}]). Include subtasks when summarizing a task or answering about subtasks; you can also complete, update, or delete any subtask using its id.',
+		'5. Every create_task must belong EITHER to scheduledDate OR to listId (not both). If no list or date is specified, default to today.',
+		'6. startMinute is minutes since midnight (e.g. 09:00 = 540, 14:30 = 870). If startMinute is set, durationMinutes must be > 0 (default 60).',
 		'',
 		`Current planner context (JSON):`,
 		contextJson
@@ -401,6 +404,22 @@ export async function requestAiAssistant(
 	return parseAssistantJson(rawText);
 }
 
+function isLikelyId(value: string): boolean {
+	return (
+		/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(value) ||
+		value.startsWith('virtual:')
+	);
+}
+
+function resolveDisplayName(
+	title: string | null,
+	fallbackId: string,
+	genericLabel: string
+): string {
+	if (title) return title;
+	return isLikelyId(fallbackId) ? genericLabel : fallbackId;
+}
+
 export function describeAiAction(
 	action: AiProposedAction,
 	lookup: {
@@ -411,20 +430,27 @@ export function describeAiAction(
 	}
 ): string {
 	const es = lookup.locale === 'es';
+	const fallbackTask = es ? 'Tarea' : 'Task';
+	const fallbackList = es ? 'Lista' : 'List';
+
 	if (action.type === 'create_task') {
 		const where = action.scheduledDate
 			? action.startMinute !== null && action.startMinute !== undefined
 				? `${action.scheduledDate} ${formatMinutes(action.startMinute, lookup.timeFormat)}`
 				: action.scheduledDate
 			: action.listId
-				? lookup.getListTitle(action.listId) ?? action.listId
+				? resolveDisplayName(lookup.getListTitle(action.listId), action.listId, fallbackList)
 				: '';
 		const prefix = es ? 'Crear' : 'Create';
 		const subs = action.subtasks?.length ? ` (+${action.subtasks.length})` : '';
 		return `${prefix}: "${action.title}"${subs}${where ? ` → ${where}` : ''}`;
 	}
 	if (action.type === 'update_task') {
-		const name = lookup.getTaskTitle(action.taskId) ?? action.taskId;
+		const name = resolveDisplayName(
+			lookup.getTaskTitle(action.taskId),
+			action.taskId,
+			fallbackTask
+		);
 		const details: string[] = [];
 		if (action.title) details.push(`"${action.title}"`);
 		if (action.startMinute !== undefined && action.startMinute !== null) {
@@ -434,24 +460,36 @@ export function describeAiAction(
 		return `${es ? 'Editar' : 'Update'}: "${name}"${details.length ? ` (${details.join(', ')})` : ''}`;
 	}
 	if (action.type === 'complete_task') {
-		const name = lookup.getTaskTitle(action.taskId) ?? action.taskId;
+		const name = resolveDisplayName(
+			lookup.getTaskTitle(action.taskId),
+			action.taskId,
+			fallbackTask
+		);
 		return action.completed
 			? `${es ? 'Completar' : 'Complete'}: "${name}"`
 			: `${es ? 'Reabrir' : 'Reopen'}: "${name}"`;
 	}
 	if (action.type === 'move_task') {
-		const name = lookup.getTaskTitle(action.taskId) ?? action.taskId;
+		const name = resolveDisplayName(
+			lookup.getTaskTitle(action.taskId),
+			action.taskId,
+			fallbackTask
+		);
 		const dest = action.scheduledDate
 			? action.startMinute !== undefined && action.startMinute !== null
 				? `${action.scheduledDate} ${formatMinutes(action.startMinute, lookup.timeFormat)}`
 				: action.scheduledDate
 			: action.listId
-				? lookup.getListTitle(action.listId) ?? action.listId
+				? resolveDisplayName(lookup.getListTitle(action.listId), action.listId, fallbackList)
 				: '';
 		return `${es ? 'Mover' : 'Move'}: "${name}" → ${dest}`;
 	}
 	if (action.type === 'delete_task') {
-		const name = lookup.getTaskTitle(action.taskId) ?? action.taskId;
+		const name = resolveDisplayName(
+			lookup.getTaskTitle(action.taskId),
+			action.taskId,
+			fallbackTask
+		);
 		return `${es ? 'Eliminar' : 'Delete'}: "${name}"`;
 	}
 	return `${es ? 'Crear lista' : 'Create list'}: "${action.title}"`;

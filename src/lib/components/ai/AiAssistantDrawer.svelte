@@ -6,6 +6,7 @@
 	import Sparkles from 'lucide-svelte/icons/sparkles';
 	import X from 'lucide-svelte/icons/x';
 	import { describeAiAction, PROVIDER_DEFAULTS } from '$lib/ai/client';
+	import type { AiChatMessage, AiProposedAction } from '$lib/ai/types';
 	import { Button } from '$lib/components/ui/button';
 	import { Checkbox } from '$lib/components/ui/checkbox';
 	import { i18n, t } from '$lib/i18n';
@@ -18,12 +19,16 @@
 	let inputEl = $state<HTMLTextAreaElement | null>(null);
 	let messagesContainer = $state<HTMLElement | null>(null);
 
-	const lookup = $derived({
-		getTaskTitle: (id: string) => plannerStore.getTaskByIdFromCache(id)?.title ?? null,
-		getListTitle: (id: string) => plannerStore.getListTitleById(id),
-		locale: i18n.locale,
-		timeFormat: uiStore.timeFormat
-	});
+	function describeActionForMessage(action: AiProposedAction, msg: AiChatMessage): string {
+		return describeAiAction(action, {
+			getTaskTitle: (id: string) =>
+				plannerStore.getTaskByIdFromCache(id)?.title ?? msg.resolvedTitles?.[id] ?? null,
+			getListTitle: (id: string) =>
+				plannerStore.getListTitleById(id) ?? msg.resolvedTitles?.[id] ?? null,
+			locale: i18n.locale,
+			timeFormat: uiStore.timeFormat
+		});
+	}
 
 	$effect(() => {
 		if (uiStore.aiOpen) {
@@ -202,7 +207,7 @@
 															action.type === 'delete_task' && 'text-destructive'
 														)}
 													>
-														{describeAiAction(action, lookup)}
+														{describeActionForMessage(action, msg)}
 													</span>
 												</div>
 											{/each}

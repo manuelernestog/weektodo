@@ -6,7 +6,7 @@ import {
 } from '$lib/ai/client';
 import type { AiChatMessage, AiConfig, AiProviderId } from '$lib/ai/types';
 import { commands } from '$lib/commands';
-import { todayDateKey } from '$lib/domain/dates';
+import { formatMinutes, todayDateKey } from '$lib/domain/dates';
 import { uuidv7 } from '$lib/domain/id';
 import { i18n, t } from '$lib/i18n';
 import { plannerStore } from './planner.svelte';
@@ -98,53 +98,101 @@ class AiStore {
 		this.error = null;
 	}
 
+	private collectKnownTitles(): Record<string, string> {
+		const titles: Record<string, string> = {};
+		for (const s of plannerStore.spaces) titles[s.id] = s.title;
+		for (const l of plannerStore.allLists) titles[l.id] = l.title;
+		for (const t of plannerStore.weekTasks) titles[t.id] = t.title;
+		for (const t of plannerStore.listTasks) titles[t.id] = t.title;
+		return titles;
+	}
+
+	private replaceIdsWithTitles(text: string, titles: Record<string, string>): string {
+		let sanitized = text;
+		for (const [id, title] of Object.entries(titles)) {
+			if (id && title && sanitized.includes(id)) {
+				sanitized = sanitized.replaceAll(id, title);
+			}
+		}
+		return sanitized;
+	}
+
 	buildPlannerContext(): string {
 		const today = todayDateKey();
-		const weekDays = plannerStore.weekDays.map((d) => ({
-			date: d.dateKey,
-			label: `${d.weekdayLabel} ${d.dayNumber}`,
-			isToday: d.isToday
-		}));
+		const es = i18n.locale === 'es';
+		const noHourLabel = es ? 'sin hora (tarea del día)' : 'no specific time (day task)';
+
+		const rootWeekTasks = plannerStore.weekTasks.filter(
+			(task) => task.parentId === null && !task.isSkipped
+		);
+
+		const weekDays = plannerStore.weekDays.map((d) => {
+			const dayTasks = rootWeekTasks
+				.filter((task) => task.scheduledDate === d.dateKey)
+				.map((task) => ({
+					id: task.id,
+					title: task.title,
+					completed: task.completed,
+					hasSpecificTime: task.startMinute !== null,
+					time:
+						task.startMinute !== null
+							? formatMinutes(task.startMinute, uiStore.timeFormat)
+							: noHourLabel,
+					startMinute: task.startMinute,
+					durationMinutes: task.durationMinutes,
+					notes: task.notes,
+					isRecurring: Boolean(task.recurrenceId),
+					subtasks: plannerStore
+						.getSubtasksFor(task.id, plannerStore.weekTasks)
+						.map((sub) => ({
+							id: sub.id,
+							title: sub.title,
+							completed: sub.completed
+						}))
+				}));
+			return {
+				date: d.dateKey,
+				label: `${d.weekdayLabel} ${d.dayNumber}`,
+				isToday: d.isToday,
+				taskCount: dayTasks.length,
+				tasks: dayTasks
+			};
+		});
 
 		const spaces = plannerStore.spaces.map((s) => ({ id: s.id, title: s.title }));
-		const lists = plannerStore.allLists.map((l) => ({
-			id: l.id,
-			title: l.title,
-			spaceId: l.spaceId
-		}));
-
-		const weekTasks = plannerStore.weekTasks
-			.filter((t) => t.parentId === null && !t.isSkipped)
-			.map((t) => ({
-				id: t.id,
-				title: t.title,
-				completed: t.completed,
-				scheduledDate: t.scheduledDate,
-				startMinute: t.startMinute,
-				durationMinutes: t.durationMinutes,
-				notes: t.notes,
-				isRecurring: Boolean(t.recurrenceId)
-			}));
-
-		const listTasks = plannerStore.listTasks
-			.filter((t) => t.parentId === null)
-			.map((t) => ({
-				id: t.id,
-				title: t.title,
-				completed: t.completed,
-				listId: t.listId,
-				durationMinutes: t.durationMinutes,
-				notes: t.notes
-			}));
+		const rootListTasks = plannerStore.listTasks.filter((task) => task.parentId === null);
+		const lists = plannerStore.allLists.map((l) => {
+			const tasks = rootListTasks
+				.filter((task) => task.listId === l.id)
+				.map((task) => ({
+					id: task.id,
+					title: task.title,
+					completed: task.completed,
+					durationMinutes: task.durationMinutes,
+					notes: task.notes,
+					subtasks: plannerStore
+						.getSubtasksFor(task.id, plannerStore.listTasks)
+						.map((sub) => ({
+							id: sub.id,
+							title: sub.title,
+							completed: sub.completed
+						}))
+				}));
+			return {
+				id: l.id,
+				title: l.title,
+				spaceId: l.spaceId,
+				taskCount: tasks.length,
+				tasks
+			};
+		});
 
 		return JSON.stringify({
 			today,
 			activeSpaceId: uiStore.activeSpaceId,
 			weekDays,
 			spaces,
-			lists,
-			weekTasks,
-			listTasks
+			lists
 		});
 	}
 
@@ -166,14 +214,16 @@ class AiStore {
 
 		this.isLoading = true;
 		try {
+			const knownTitles = this.collectKnownTitles();
 			const contextJson = this.buildPlannerContext();
 			const res = await requestAiAssistant(this.config, prompt, history, contextJson, i18n.locale);
 			this.messages.push({
 				id: uuidv7(),
 				role: 'assistant',
-				content: res.reply,
+				content: this.replaceIdsWithTitles(res.reply, knownTitles),
 				actions: res.actions,
 				selectedIndices: res.actions.map((_, idx) => idx),
+				resolvedTitles: knownTitles,
 				applied: false,
 				applying: false,
 				applySummary: null
