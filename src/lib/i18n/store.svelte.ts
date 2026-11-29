@@ -102,6 +102,7 @@ const DICTIONARY = {
 		sectionAppearance: 'Apariencia',
 		sectionBehavior: 'Comportamiento',
 		sectionSync: 'Sincronización',
+		sectionPlus: 'WeekToDo+',
 		sectionData: 'Datos',
 		syncTitle: 'Sincronización entre dispositivos',
 		syncDesc:
@@ -156,11 +157,38 @@ const DICTIONARY = {
 		syncCloudBenefit2: 'Cifrado de extremo a extremo (E2EE) y respaldos automáticos.',
 		syncCloudBenefit3:
 			'Opcional y 100% compatible: ayuda a sostener el desarrollo open-source de WeekToDo.',
+		plusTitle: 'WeekToDo+',
+		plusBadge: 'Próximamente',
+		plusIncludedBadge: 'Incluido en WeekToDo+',
+		plusSubtitle:
+			'Una sola suscripción opcional para tener sincronización en la nube e IA listas en 1 clic, mientras apoyas el desarrollo open-source de WeekToDo.',
+		plusPlanLabel: 'Todo en una sola suscripción',
+		plusPriceHint: 'Escritorio y móvil incluidos',
+		plusCloudTitle: 'WeekToDo Cloud',
+		plusCloudDesc:
+			'Sincronización instantánea entre escritorio y móvil con cifrado de extremo a extremo (E2EE) y respaldos automáticos.',
+		plusAiTitle: 'WeekToDo AI',
+		plusAiDesc:
+			'Asistente IA integrado y listo desde el primer momento para planificar tu semana sin API keys ni modelos locales.',
+		plusOpenSourceTitle: 'Siempre local-first y abierto',
+		plusOpenSourceDesc:
+			'Carpeta local, WebDAV, Google Drive, modelos locales, tus propias API keys y el servidor MCP siguen siendo 100% gratuitos.',
+		plusSubscribeBtn: 'Suscribirse a WeekToDo+',
+		plusComingSoonHint:
+			'Estamos preparando la infraestructura de WeekToDo+. Muy pronto podrás contratarlo aquí en 1 clic.',
+		plusManageLink: 'Ver WeekToDo+',
 		aiAssistant: 'Asistente IA',
 		sectionAi: 'Asistente IA',
 		aiDesc:
 			'Conecta tu modelo local (LM Studio, Ollama) o tu propia API key para planificar, crear y reorganizar tareas.',
 		aiProvider: 'Proveedor',
+		aiProviderCloud: 'WeekToDo AI',
+		aiCloudTitle: 'WeekToDo AI',
+		aiCloudDesc:
+			'IA lista para usar en 1 clic sin crear cuentas externas, gestionar API keys ni instalar modelos locales.',
+		aiCloudBenefit1: 'Planifica, resume y organiza tu semana al instante desde el primer día.',
+		aiCloudBenefit2: 'Sin configuraciones técnicas ni facturación aparte con proveedores externos.',
+		aiCloudBenefit3: 'Incluido junto a WeekToDo Cloud dentro de la suscripción única WeekToDo+.',
 		aiBaseUrl: 'URL base del API',
 		aiApiKey: 'API Key',
 		aiApiKeyOptional: 'API Key (opcional en modelos locales)',
@@ -371,6 +399,7 @@ const DICTIONARY = {
 		sectionAppearance: 'Appearance',
 		sectionBehavior: 'Behavior',
 		sectionSync: 'Sync',
+		sectionPlus: 'WeekToDo+',
 		sectionData: 'Data',
 		syncTitle: 'Cross-device sync',
 		syncDesc:
@@ -424,11 +453,38 @@ const DICTIONARY = {
 		syncCloudBenefit1: 'Set up desktop and mobile sync in seconds with zero technical steps.',
 		syncCloudBenefit2: 'End-to-end encryption (E2EE) with automatic cloud backups.',
 		syncCloudBenefit3: 'Optional and non-intrusive — helps fund WeekToDo open-source development.',
+		plusTitle: 'WeekToDo+',
+		plusBadge: 'Coming soon',
+		plusIncludedBadge: 'Included in WeekToDo+',
+		plusSubtitle:
+			'One optional subscription for 1-click cloud sync and ready-to-use AI, while helping fund WeekToDo open-source development.',
+		plusPlanLabel: 'Everything in one subscription',
+		plusPriceHint: 'Desktop and mobile included',
+		plusCloudTitle: 'WeekToDo Cloud',
+		plusCloudDesc:
+			'Instant sync across desktop and mobile with end-to-end encryption (E2EE) and automatic cloud backups.',
+		plusAiTitle: 'WeekToDo AI',
+		plusAiDesc:
+			'Built-in AI assistant ready out of the box to help plan your week with no API keys or local setup.',
+		plusOpenSourceTitle: 'Always local-first & open',
+		plusOpenSourceDesc:
+			'Local folder, WebDAV, Google Drive, local models, your own API keys, and the local MCP server stay 100% free.',
+		plusSubscribeBtn: 'Subscribe to WeekToDo+',
+		plusComingSoonHint:
+			'We are preparing the WeekToDo+ infrastructure. Soon you will be able to subscribe right here in 1 click.',
+		plusManageLink: 'View WeekToDo+',
 		aiAssistant: 'AI Assistant',
 		sectionAi: 'AI Assistant',
 		aiDesc:
 			'Connect your local model (LM Studio, Ollama) or your own API key to plan, create, and organize tasks.',
 		aiProvider: 'Provider',
+		aiProviderCloud: 'WeekToDo AI',
+		aiCloudTitle: 'WeekToDo AI',
+		aiCloudDesc:
+			'1-click ready-to-use AI with no external accounts, API keys, or local model setup.',
+		aiCloudBenefit1: 'Plan, summarize, and organize your week instantly out of the box.',
+		aiCloudBenefit2: 'No technical setup or separate billing with external AI providers.',
+		aiCloudBenefit3: 'Included alongside WeekToDo Cloud in a single WeekToDo+ subscription.',
 		aiBaseUrl: 'API Base URL',
 		aiApiKey: 'API Key',
 		aiApiKeyOptional: 'API Key (optional for local models)',
