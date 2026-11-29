@@ -80,11 +80,19 @@
 	let draftStartTime = $state('');
 	let newSubtaskTitle = $state('');
 	let activePanel = $state<'move' | 'time' | 'color' | 'link' | 'reminder' | 'repeat' | null>(null);
+	let editScope = $state<'single' | 'future' | 'all'>('single');
+	let lastOpenedRuleId = $state<string | null>(null);
 
 	$effect(() => {
 		if (!task) {
 			activePanel = null;
+			editScope = 'single';
+			lastOpenedRuleId = null;
 			return;
+		}
+		if (task.recurrenceId !== lastOpenedRuleId) {
+			editScope = 'single';
+			lastOpenedRuleId = task.recurrenceId;
 		}
 		draftTitle = task.title;
 		draftNotes = task.notes ?? '';
@@ -114,7 +122,7 @@
 			return;
 		}
 		if (trimmed !== task.title) {
-			await plannerStore.updateTask(task.id, { title: trimmed });
+			await plannerStore.updateTask(task.id, { title: trimmed }, editScope);
 		}
 	}
 
@@ -122,30 +130,34 @@
 		if (!task) return;
 		const normalized = draftNotes.trim() ? draftNotes : null;
 		if (normalized !== (task.notes ?? null)) {
-			await plannerStore.updateTask(task.id, { notes: normalized });
+			await plannerStore.updateTask(task.id, { notes: normalized }, editScope);
 		}
 	}
 
 	async function setStartTime(timeStr: string) {
 		if (!task || !task.scheduledDate) return;
 		if (!timeStr) {
-			await plannerStore.updateTask(task.id, { startMinute: null });
+			await plannerStore.updateTask(task.id, { startMinute: null }, editScope);
 			return;
 		}
 		const [hh, mm] = timeStr.split(':').map(Number);
 		if (Number.isNaN(hh) || Number.isNaN(mm)) return;
 		const startMinute = hh * 60 + mm;
 		const durationMinutes = task.durationMinutes ?? 60;
-		await plannerStore.updateTask(task.id, { startMinute, durationMinutes });
+		await plannerStore.updateTask(task.id, { startMinute, durationMinutes }, editScope);
 	}
 
 	async function setDuration(minutes: number | null) {
 		if (!task) return;
 		if (minutes === null && task.startMinute !== null) {
-			await plannerStore.updateTask(task.id, { startMinute: null, durationMinutes: null });
+			await plannerStore.updateTask(
+				task.id,
+				{ startMinute: null, durationMinutes: null },
+				editScope
+			);
 			return;
 		}
-		await plannerStore.updateTask(task.id, { durationMinutes: minutes });
+		await plannerStore.updateTask(task.id, { durationMinutes: minutes }, editScope);
 	}
 
 	async function setReminderByMinute(minuteOfDay: number) {
@@ -379,7 +391,13 @@
 						type="button"
 						title={t('delete')}
 						aria-label={t('delete')}
-						onclick={() => void plannerStore.deleteTask(task.id)}
+						onclick={() => {
+							if (isRoot && task.recurrenceId) {
+								uiStore.requestRecurringDelete(task.id);
+							} else {
+								void plannerStore.deleteTask(task.id);
+							}
+						}}
 						class="flex size-7 items-center justify-center rounded-md text-muted-foreground transition-colors hover:bg-destructive/15 hover:text-destructive cursor-pointer"
 					>
 						<Trash2 class="size-3.5" />
@@ -396,6 +414,53 @@
 					</button>
 				</div>
 			</header>
+
+			{#if isRoot && activeRule}
+				<div class="flex flex-wrap items-center justify-between gap-2 border-b bg-muted/20 px-4 py-1.5">
+					<span class="flex items-center gap-1.5 text-[11px] text-muted-foreground">
+						<Repeat class="size-3" />
+						{formatRecurrenceSummary(activeRule.rrule, i18n.locale)}
+					</span>
+					<div class="inline-flex rounded-md border bg-background p-0.5">
+						<button
+							type="button"
+							onclick={() => (editScope = 'single')}
+							class={cn(
+								'rounded px-2 py-0.5 text-[11px] font-medium transition-colors cursor-pointer',
+								editScope === 'single'
+									? 'bg-secondary text-foreground'
+									: 'text-muted-foreground hover:text-foreground'
+							)}
+						>
+							{t('editScopeSingle')}
+						</button>
+						<button
+							type="button"
+							onclick={() => (editScope = 'future')}
+							class={cn(
+								'rounded px-2 py-0.5 text-[11px] font-medium transition-colors cursor-pointer',
+								editScope === 'future'
+									? 'bg-secondary text-foreground'
+									: 'text-muted-foreground hover:text-foreground'
+							)}
+						>
+							{t('editScopeFuture')}
+						</button>
+						<button
+							type="button"
+							onclick={() => (editScope = 'all')}
+							class={cn(
+								'rounded px-2 py-0.5 text-[11px] font-medium transition-colors cursor-pointer',
+								editScope === 'all'
+									? 'bg-secondary text-foreground'
+									: 'text-muted-foreground hover:text-foreground'
+							)}
+						>
+							{t('editScopeAll')}
+						</button>
+					</div>
+				</div>
+			{/if}
 
 			<!-- Panel contextual desplegable bajo la cabecera -->
 			{#if activePanel === 'move'}
@@ -650,7 +715,7 @@
 								class="h-6 px-2 text-xs"
 								onclick={() => {
 									activePanel = null;
-									void plannerStore.linkTaskToList(task.id, null);
+									void plannerStore.linkTaskToList(task.id, null, editScope);
 								}}
 							>
 								{t('unlink')}
@@ -666,7 +731,7 @@
 									class="h-7 px-2 text-xs"
 									onclick={() => {
 										activePanel = null;
-										void plannerStore.linkTaskToList(task.id, list.id);
+										void plannerStore.linkTaskToList(task.id, list.id, editScope);
 									}}
 								>
 									{list.title}
@@ -683,7 +748,7 @@
 									class="h-7 px-2 text-xs"
 									onclick={() => {
 										activePanel = null;
-										void plannerStore.linkTaskToSpace(task.id, space.id);
+										void plannerStore.linkTaskToSpace(task.id, space.id, editScope);
 									}}
 								>
 									{space.title}
@@ -700,7 +765,7 @@
 						aria-label={t('noColor')}
 						onclick={() => {
 							activePanel = null;
-							void plannerStore.updateTask(task.id, { color: null });
+							void plannerStore.updateTask(task.id, { color: null }, editScope);
 						}}
 						class={cn(
 							'flex size-6 items-center justify-center rounded-full border text-[10px] text-muted-foreground cursor-pointer',
@@ -717,7 +782,7 @@
 							style="background-color: {preset.hex}"
 							onclick={() => {
 								activePanel = null;
-								void plannerStore.updateTask(task.id, { color: preset.hex });
+								void plannerStore.updateTask(task.id, { color: preset.hex }, editScope);
 							}}
 							class={cn(
 								'size-6 rounded-full cursor-pointer transition-transform hover:scale-105',

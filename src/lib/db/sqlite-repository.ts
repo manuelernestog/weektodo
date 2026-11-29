@@ -333,6 +333,25 @@ export class SqliteRepository implements DbRepository {
 		await this.appendOplog('space', id, 'delete', { id, deletedAt: now }, now);
 	}
 
+	async restoreSpace(id: string, listIds: string[]): Promise<void> {
+		const db = this.requireDb();
+		const now = nowUtcMs();
+		await db.execute(
+			'UPDATE spaces SET deleted_at = NULL, updated_at = $1 WHERE id = $2',
+			[now, id]
+		);
+		for (const listId of listIds) {
+			await db.execute(
+				'UPDATE lists SET space_id = $1, updated_at = $2 WHERE id = $3 AND deleted_at IS NULL',
+				[id, now, listId]
+			);
+		}
+		const rows = await db.select<SpaceRow[]>('SELECT * FROM spaces WHERE id = $1', [id]);
+		if (rows.length > 0) {
+			await this.appendOplog('space', id, 'upsert', mapSpace(rows[0]), now);
+		}
+	}
+
 	async listTaskLists(spaceId: string | null = null): Promise<TaskList[]> {
 		const db = this.requireDb();
 		const rows =
@@ -463,6 +482,35 @@ export class SqliteRepository implements DbRepository {
 			[now, id]
 		);
 		await this.appendOplog('list', id, 'delete', { id, deletedAt: now }, now);
+	}
+
+	async restoreTaskList(id: string): Promise<void> {
+		const db = this.requireDb();
+		const listRows = await db.select<ListRow[]>('SELECT * FROM lists WHERE id = $1', [id]);
+		if (listRows.length === 0) return;
+		const prevDeletedAt = listRows[0].deleted_at;
+		const now = nowUtcMs();
+
+		await db.execute('UPDATE lists SET deleted_at = NULL, updated_at = $1 WHERE id = $2', [
+			now,
+			id
+		]);
+		if (prevDeletedAt !== null) {
+			await db.execute(
+				`UPDATE tasks SET deleted_at = NULL, updated_at = $1
+				 WHERE list_id = $2 AND deleted_at = $3`,
+				[now, id, prevDeletedAt]
+			);
+			await db.execute(
+				`UPDATE tasks SET deleted_at = NULL, updated_at = $1
+				 WHERE deleted_at = $2 AND parent_id IN (SELECT id FROM tasks WHERE list_id = $3)`,
+				[now, prevDeletedAt, id]
+			);
+		}
+		const updatedRows = await db.select<ListRow[]>('SELECT * FROM lists WHERE id = $1', [id]);
+		if (updatedRows.length > 0) {
+			await this.appendOplog('list', id, 'upsert', mapList(updatedRows[0]), now);
+		}
 	}
 
 	async getTaskById(id: string): Promise<Task | null> {
@@ -850,6 +898,29 @@ export class SqliteRepository implements DbRepository {
 		await this.appendOplog('task', taskId, 'delete', { id: taskId, deletedAt: now }, now);
 	}
 
+	async restoreTask(taskId: string): Promise<void> {
+		const db = this.requireDb();
+		const rows = await db.select<TaskRow[]>('SELECT * FROM tasks WHERE id = $1', [taskId]);
+		if (rows.length === 0) return;
+		const prevDeletedAt = rows[0].deleted_at;
+		const now = nowUtcMs();
+
+		await db.execute(
+			'UPDATE tasks SET deleted_at = NULL, is_skipped = 0, updated_at = $1 WHERE id = $2',
+			[now, taskId]
+		);
+		if (prevDeletedAt !== null) {
+			await db.execute(
+				'UPDATE tasks SET deleted_at = NULL, updated_at = $1 WHERE parent_id = $2 AND deleted_at = $3',
+				[now, taskId, prevDeletedAt]
+			);
+		}
+		const updatedRows = await db.select<TaskRow[]>('SELECT * FROM tasks WHERE id = $1', [taskId]);
+		if (updatedRows.length > 0) {
+			await this.appendOplog('task', taskId, 'upsert', mapTask(updatedRows[0]), now);
+		}
+	}
+
 	async countOverdueTasks(todayDate: string): Promise<number> {
 		const db = this.requireDb();
 		const rows = await db.select<{ cnt: number }[]>(
@@ -1065,6 +1136,71 @@ export class SqliteRepository implements DbRepository {
 			[now, id]
 		);
 		await this.appendOplog('recurrence_rule', id, 'delete', { id, deletedAt: now }, now);
+	}
+
+	async deleteTasksForRuleFromDate(ruleId: string, fromDate: string): Promise<string[]> {
+		const db = this.requireDb();
+		const rows = await db.select<TaskRow[]>(
+			`SELECT * FROM tasks
+			 WHERE deleted_at IS NULL
+			   AND parent_id IS NULL
+			   AND recurrence_id = $1
+			   AND occurrence_date >= $2`,
+			[ruleId, fromDate]
+		);
+		if (rows.length === 0) return [];
+		const now = nowUtcMs();
+		const ids = rows.map((r) => r.id);
+		for (const id of ids) {
+			await db.execute(
+				'UPDATE tasks SET deleted_at = $1, updated_at = $1 WHERE parent_id = $2 AND deleted_at IS NULL',
+				[now, id]
+			);
+			await db.execute(
+				'UPDATE tasks SET deleted_at = $1, updated_at = $1 WHERE id = $2 AND deleted_at IS NULL',
+				[now, id]
+			);
+			await this.appendOplog('task', id, 'delete', { id, deletedAt: now }, now);
+		}
+		return ids;
+	}
+
+	async updateTasksForRule(ruleId: string, patch: UpdateTaskInput): Promise<void> {
+		const db = this.requireDb();
+		const rows = await db.select<{ id: string }[]>(
+			`SELECT id FROM tasks
+			 WHERE deleted_at IS NULL
+			   AND parent_id IS NULL
+			   AND is_skipped = 0
+			   AND recurrence_id = $1`,
+			[ruleId]
+		);
+		for (const row of rows) {
+			await this.updateTask(row.id, patch);
+		}
+	}
+
+	async restoreRecurrenceRule(
+		ruleId: string,
+		previousEndDate: string | null,
+		taskIdsToRestore: string[]
+	): Promise<void> {
+		const db = this.requireDb();
+		const now = nowUtcMs();
+		await db.execute(
+			'UPDATE recurrence_rules SET deleted_at = NULL, end_date = $1, updated_at = $2 WHERE id = $3',
+			[previousEndDate, now, ruleId]
+		);
+		for (const taskId of taskIdsToRestore) {
+			await this.restoreTask(taskId);
+		}
+		const ruleRows = await db.select<RecurrenceRuleRow[]>(
+			'SELECT * FROM recurrence_rules WHERE id = $1',
+			[ruleId]
+		);
+		if (ruleRows.length > 0) {
+			await this.appendOplog('recurrence_rule', ruleId, 'upsert', mapRecurrenceRule(ruleRows[0]), now);
+		}
 	}
 
 	async materializeRecurrenceOccurrence(

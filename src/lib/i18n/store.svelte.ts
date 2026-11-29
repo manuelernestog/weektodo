@@ -123,7 +123,21 @@ const DICTIONARY = {
 		startupSummaryNotif: 'Resumen diario al iniciar',
 		startupSummaryNotifDesc: 'Envía una notificación con la cantidad de tareas planificadas para hoy.',
 		todaySummarySingle: 'Tienes 1 tarea planificada para hoy.',
-		todaySummaryPlural: 'Tienes {count} tareas planificadas para hoy.'
+		todaySummaryPlural: 'Tienes {count} tareas planificadas para hoy.',
+		editScopeSingle: 'Solo este día',
+		editScopeFuture: 'Esta y futuras',
+		editScopeAll: 'Toda la serie',
+		deleteRecurringTitle: 'Eliminar tarea recurrente',
+		deleteRecurringDesc: 'Elige qué ocurrencias de esta tarea recurrente quieres eliminar.',
+		deleteRecurringSingle: 'Solo este día',
+		deleteRecurringFuture: 'Esta y todas las futuras',
+		deleteRecurringAll: 'Toda la serie',
+		undo: 'Deshacer',
+		taskDeleted: 'Tarea eliminada',
+		listDeleted: 'Lista eliminada',
+		spaceDeleted: 'Espacio eliminado',
+		occurrenceDeleted: 'Ocurrencia eliminada',
+		seriesDeleted: 'Serie recurrente actualizada'
 	},
 	en: {
 		appName: 'WeekToDo',
@@ -244,7 +258,21 @@ const DICTIONARY = {
 		startupSummaryNotif: 'Daily summary on startup',
 		startupSummaryNotifDesc: 'Sends a notification with how many tasks you have planned for today.',
 		todaySummarySingle: 'You have 1 task planned for today.',
-		todaySummaryPlural: 'You have {count} tasks planned for today.'
+		todaySummaryPlural: 'You have {count} tasks planned for today.',
+		editScopeSingle: 'This day only',
+		editScopeFuture: 'This and future',
+		editScopeAll: 'Entire series',
+		deleteRecurringTitle: 'Delete recurring task',
+		deleteRecurringDesc: 'Choose which occurrences of this recurring task to delete.',
+		deleteRecurringSingle: 'This day only',
+		deleteRecurringFuture: 'This and all future',
+		deleteRecurringAll: 'Entire series',
+		undo: 'Undo',
+		taskDeleted: 'Task deleted',
+		listDeleted: 'List deleted',
+		spaceDeleted: 'Space deleted',
+		occurrenceDeleted: 'Occurrence deleted',
+		seriesDeleted: 'Recurring series updated'
 	}
 } as const;
 

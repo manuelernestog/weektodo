@@ -283,7 +283,13 @@
 				type="button"
 				title={t('delete')}
 				aria-label={t('delete')}
-				onclick={() => void plannerStore.deleteTask(task.id)}
+				onclick={() => {
+					if (isRoot && task.recurrenceId) {
+						uiStore.requestRecurringDelete(task.id);
+					} else {
+						void plannerStore.deleteTask(task.id);
+					}
+				}}
 				class="rounded p-1 text-muted-foreground hover:bg-destructive/15 hover:text-destructive cursor-pointer"
 			>
 				<Trash2 class="size-3" />

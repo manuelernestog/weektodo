@@ -58,6 +58,7 @@ class UiStore {
 	darkMode = $state<boolean>(loadBoolean(KEYS.darkMode, false));
 	selectedTaskId = $state<string | null>(null);
 	focusTaskId = $state<string | null>(null);
+	pendingRecurringDeleteTaskId = $state<string | null>(null);
 	draggingTaskId = $state<string | null>(null);
 	autoRollover = $state<boolean>(loadBoolean(KEYS.autoRollover, false));
 	startupSummaryNotification = $state<boolean>(
@@ -105,6 +106,14 @@ class UiStore {
 
 	closeFocusDrawer() {
 		this.focusTaskId = null;
+	}
+
+	requestRecurringDelete(taskId: string) {
+		this.pendingRecurringDeleteTaskId = taskId;
+	}
+
+	clearRecurringDelete() {
+		this.pendingRecurringDeleteTaskId = null;
 	}
 
 	setDraggingTask(taskId: string | null) {

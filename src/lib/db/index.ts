@@ -132,12 +132,14 @@ export interface DbRepository {
 	createSpace(input: CreateSpaceInput): Promise<Space>;
 	updateSpace(id: string, patch: UpdateSpaceInput): Promise<Space>;
 	deleteSpace(id: string): Promise<void>;
+	restoreSpace(id: string, listIds: string[]): Promise<void>;
 
 	listTaskLists(spaceId?: string | null): Promise<TaskList[]>;
 	listAllTaskLists(): Promise<TaskList[]>;
 	createTaskList(input: CreateListInput): Promise<TaskList>;
 	updateTaskList(id: string, patch: UpdateListInput): Promise<TaskList>;
 	deleteTaskList(id: string): Promise<void>;
+	restoreTaskList(id: string): Promise<void>;
 
 	getTaskById(id: string): Promise<Task | null>;
 	listTasksForWeek(startDate: string, endDate: string): Promise<Task[]>;
@@ -148,6 +150,7 @@ export interface DbRepository {
 	toggleTaskCompleted(taskId: string, completed: boolean): Promise<Task>;
 	moveTask(taskId: string, target: MoveTaskTarget): Promise<Task>;
 	deleteTask(taskId: string): Promise<void>;
+	restoreTask(taskId: string): Promise<void>;
 	countOverdueTasks(todayDate: string): Promise<number>;
 	rolloverOverdueTasks(todayDate: string): Promise<number>;
 	exportBackupData(): Promise<BackupPayload>;
@@ -157,6 +160,13 @@ export interface DbRepository {
 	createRecurrenceRule(input: CreateRecurrenceRuleInput): Promise<RecurrenceRule>;
 	updateRecurrenceRule(id: string, patch: UpdateRecurrenceRuleInput): Promise<RecurrenceRule>;
 	deleteRecurrenceRule(id: string): Promise<void>;
+	deleteTasksForRuleFromDate(ruleId: string, fromDate: string): Promise<string[]>;
+	updateTasksForRule(ruleId: string, patch: UpdateTaskInput): Promise<void>;
+	restoreRecurrenceRule(
+		ruleId: string,
+		previousEndDate: string | null,
+		taskIdsToRestore: string[]
+	): Promise<void>;
 	materializeRecurrenceOccurrence(
 		ruleId: string,
 		occurrenceDate: string,

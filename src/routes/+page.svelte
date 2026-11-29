@@ -12,8 +12,10 @@
 	import FocusDrawer from '$lib/components/lists/FocusDrawer.svelte';
 	import ListsPanel from '$lib/components/lists/ListsPanel.svelte';
 	import SettingsSheet from '$lib/components/settings/SettingsSheet.svelte';
+	import RecurringDeleteDialog from '$lib/components/tasks/RecurringDeleteDialog.svelte';
 	import TaskDetailSheet from '$lib/components/tasks/TaskDetailSheet.svelte';
 	import { Button } from '$lib/components/ui/button';
+	import ToastHost from '$lib/components/ui/toast/ToastHost.svelte';
 	import WeekDatePicker from '$lib/components/week/WeekDatePicker.svelte';
 	import WeekPanel from '$lib/components/week/WeekPanel.svelte';
 	import { todayDateKey } from '$lib/domain/dates';
@@ -310,6 +312,8 @@
 	</nav>
 
 	<TaskDetailSheet />
+	<RecurringDeleteDialog />
 	<FocusDrawer />
 	<SettingsSheet />
+	<ToastHost />
 </div>

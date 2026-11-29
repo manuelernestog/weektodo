@@ -177,6 +177,23 @@ export class LocalRepository implements DbRepository {
 		this.persist();
 	}
 
+	async restoreSpace(id: string, listIds: string[]): Promise<void> {
+		const now = nowUtcMs();
+		const space = this.state.spaces.find((s) => s.id === id);
+		if (!space) return;
+		space.deletedAt = null;
+		space.updatedAt = now;
+		const idSet = new Set(listIds);
+		for (const list of this.state.lists) {
+			if (list.deletedAt === null && idSet.has(list.id)) {
+				list.spaceId = id;
+				list.updatedAt = now;
+			}
+		}
+		this.recordOp('space', id, 'upsert', { ...space }, now);
+		this.persist();
+	}
+
 	async listTaskLists(spaceId: string | null = null): Promise<TaskList[]> {
 		return this.state.lists
 			.filter((l) => l.deletedAt === null && !l.isArchived && l.spaceId === spaceId)
@@ -259,6 +276,34 @@ export class LocalRepository implements DbRepository {
 			target.updatedAt = now;
 		}
 		this.recordOp('list', id, 'delete', { id, deletedAt: now }, now);
+		this.persist();
+	}
+
+	async restoreTaskList(id: string): Promise<void> {
+		const list = this.state.lists.find((l) => l.id === id);
+		if (!list) return;
+		const prevDeletedAt = list.deletedAt;
+		const now = nowUtcMs();
+		list.deletedAt = null;
+		list.updatedAt = now;
+
+		if (prevDeletedAt !== null) {
+			const restoredRootIds = new Set<string>();
+			for (const task of this.state.tasks) {
+				if (task.listId === id && task.deletedAt === prevDeletedAt) {
+					task.deletedAt = null;
+					task.updatedAt = now;
+					restoredRootIds.add(task.id);
+				}
+			}
+			for (const task of this.state.tasks) {
+				if (task.parentId && restoredRootIds.has(task.parentId) && task.deletedAt === prevDeletedAt) {
+					task.deletedAt = null;
+					task.updatedAt = now;
+				}
+			}
+		}
+		this.recordOp('list', id, 'upsert', { ...list }, now);
 		this.persist();
 	}
 
@@ -544,6 +589,27 @@ export class LocalRepository implements DbRepository {
 		this.persist();
 	}
 
+	async restoreTask(taskId: string): Promise<void> {
+		const target = this.state.tasks.find((t) => t.id === taskId);
+		if (!target) return;
+		const prevDeletedAt = target.deletedAt;
+		const now = nowUtcMs();
+		target.deletedAt = null;
+		target.isSkipped = false;
+		target.updatedAt = now;
+
+		if (prevDeletedAt !== null) {
+			for (const sub of this.state.tasks) {
+				if (sub.parentId === taskId && sub.deletedAt === prevDeletedAt) {
+					sub.deletedAt = null;
+					sub.updatedAt = now;
+				}
+			}
+		}
+		this.recordOp('task', taskId, 'upsert', { ...target }, now);
+		this.persist();
+	}
+
 	async countOverdueTasks(todayDate: string): Promise<number> {
 		return this.state.tasks.filter(
 			(t) =>
@@ -686,6 +752,69 @@ export class LocalRepository implements DbRepository {
 			target.updatedAt = now;
 		}
 		this.recordOp('recurrence_rule', id, 'delete', { id, deletedAt: now }, now);
+		this.persist();
+	}
+
+	async deleteTasksForRuleFromDate(ruleId: string, fromDate: string): Promise<string[]> {
+		const now = nowUtcMs();
+		const rootIds: string[] = [];
+		for (const t of this.state.tasks) {
+			if (
+				t.deletedAt === null &&
+				t.parentId === null &&
+				t.recurrenceId === ruleId &&
+				t.occurrenceDate !== null &&
+				t.occurrenceDate >= fromDate
+			) {
+				rootIds.push(t.id);
+				t.deletedAt = now;
+				t.updatedAt = now;
+				this.recordOp('task', t.id, 'delete', { id: t.id, deletedAt: now }, now);
+			}
+		}
+		if (rootIds.length > 0) {
+			const idSet = new Set(rootIds);
+			for (const sub of this.state.tasks) {
+				if (sub.deletedAt === null && sub.parentId && idSet.has(sub.parentId)) {
+					sub.deletedAt = now;
+					sub.updatedAt = now;
+				}
+			}
+			this.persist();
+		}
+		return rootIds;
+	}
+
+	async updateTasksForRule(ruleId: string, patch: UpdateTaskInput): Promise<void> {
+		const targetIds = this.state.tasks
+			.filter(
+				(t) =>
+					t.deletedAt === null &&
+					t.parentId === null &&
+					!t.isSkipped &&
+					t.recurrenceId === ruleId
+			)
+			.map((t) => t.id);
+		for (const id of targetIds) {
+			await this.updateTask(id, patch);
+		}
+	}
+
+	async restoreRecurrenceRule(
+		ruleId: string,
+		previousEndDate: string | null,
+		taskIdsToRestore: string[]
+	): Promise<void> {
+		const now = nowUtcMs();
+		const rule = this.state.recurrenceRules.find((r) => r.id === ruleId);
+		if (!rule) return;
+		rule.deletedAt = null;
+		rule.endDate = previousEndDate;
+		rule.updatedAt = now;
+		for (const taskId of taskIdsToRestore) {
+			await this.restoreTask(taskId);
+		}
+		this.recordOp('recurrence_rule', ruleId, 'upsert', { ...rule }, now);
 		this.persist();
 	}
 
