@@ -499,19 +499,6 @@
 		</div>
 	</header>
 
-	{#if plannerStore.error}
-		<div class="flex items-center justify-between border-b bg-destructive/10 px-4 py-1.5 text-xs text-destructive">
-			<span>{plannerStore.error}</span>
-			<button
-				type="button"
-				class="underline cursor-pointer"
-				onclick={() => (plannerStore.error = null)}
-			>
-				{t('close')}
-			</button>
-		</div>
-	{/if}
-
 	<!-- Desktop: 3 modos de layout -->
 	<main bind:this={splitContainer} class="hidden min-h-0 flex-1 flex-col sm:flex">
 		{#if uiStore.layoutMode === 'week'}

@@ -1,6 +1,7 @@
 export interface ToastItem {
 	id: string;
 	message: string;
+	variant?: 'default' | 'error';
 	undoLabel?: string;
 	onUndo?: () => Promise<void> | void;
 }
@@ -12,7 +13,12 @@ class ToastStore {
 
 	show(
 		message: string,
-		options?: { undoLabel?: string; onUndo?: () => Promise<void> | void; durationMs?: number }
+		options?: {
+			variant?: 'default' | 'error';
+			undoLabel?: string;
+			onUndo?: () => Promise<void> | void;
+			durationMs?: number;
+		}
 	) {
 		if (this.timer) {
 			clearTimeout(this.timer);
@@ -22,6 +28,7 @@ class ToastStore {
 		this.current = {
 			id,
 			message,
+			variant: options?.variant ?? 'default',
 			undoLabel: options?.undoLabel,
 			onUndo: options?.onUndo
 		};

@@ -4,15 +4,21 @@
 	import { Button } from '$lib/components/ui/button';
 	import { t } from '$lib/i18n';
 	import { toastStore } from '$lib/stores/toast.svelte';
+	import { cn } from '$lib/utils';
 </script>
 
 {#if toastStore.current}
 	<div
-		role="status"
+		role={toastStore.current.variant === 'error' ? 'alert' : 'status'}
 		aria-live="polite"
-		class="fixed inset-x-4 bottom-16 z-50 flex items-center justify-between gap-3 rounded-lg border bg-popover px-3.5 py-2.5 text-popover-foreground shadow-lg sm:inset-x-auto sm:right-5 sm:bottom-5 sm:min-w-72"
+		class={cn(
+			'fixed inset-x-4 bottom-16 z-[60] flex items-center justify-between gap-3 rounded-lg border bg-popover px-3.5 py-2.5 shadow-lg sm:inset-x-auto sm:right-5 sm:bottom-5 sm:min-w-72 sm:max-w-md',
+			toastStore.current.variant === 'error'
+				? 'border-destructive/40 text-destructive'
+				: 'text-popover-foreground'
+		)}
 	>
-		<span class="truncate text-xs font-medium">{toastStore.current.message}</span>
+		<span class="line-clamp-2 text-xs font-medium">{toastStore.current.message}</span>
 
 		<div class="flex shrink-0 items-center gap-1">
 			{#if toastStore.current.onUndo}

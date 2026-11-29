@@ -76,7 +76,13 @@ class PlannerStore {
 			}
 			return res;
 		} catch (err) {
-			this.error = err instanceof Error ? err.message : 'Ocurrió un error inesperado.';
+			this.error =
+				err instanceof Error
+					? err.message
+					: typeof err === 'string' && err.trim()
+						? err
+						: 'Ocurrió un error inesperado.';
+			toastStore.show(this.error, { variant: 'error' });
 			throw err;
 		}
 	}
@@ -98,7 +104,13 @@ class PlannerStore {
 			]);
 			this.initialized = true;
 		} catch (err) {
-			this.error = err instanceof Error ? err.message : 'No se pudo inicializar la base de datos.';
+			this.error =
+				err instanceof Error
+					? err.message
+					: typeof err === 'string' && err.trim()
+						? err
+						: 'No se pudo inicializar la base de datos.';
+			toastStore.show(this.error, { variant: 'error' });
 		} finally {
 			this.loading = false;
 		}

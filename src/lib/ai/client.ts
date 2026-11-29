@@ -261,6 +261,8 @@ function sanitizeAction(raw: unknown): AiProposedAction | null {
 			startMinute,
 			durationMinutes,
 			listId: typeof obj.listId === 'string' && obj.listId.trim() ? obj.listId.trim() : null,
+			listTitle:
+				typeof obj.listTitle === 'string' && obj.listTitle.trim() ? obj.listTitle.trim() : null,
 			notes: typeof obj.notes === 'string' && obj.notes.trim() ? obj.notes.trim() : null,
 			color: typeof obj.color === 'string' && obj.color.trim() ? obj.color.trim() : null,
 			subtasks: Array.isArray(obj.subtasks)
@@ -318,7 +320,9 @@ function sanitizeAction(raw: unknown): AiProposedAction | null {
 				? obj.scheduledDate
 				: null;
 		const listId = typeof obj.listId === 'string' && obj.listId.trim() ? obj.listId.trim() : null;
-		if (!scheduledDate && !listId) return null;
+		const listTitle =
+			typeof obj.listTitle === 'string' && obj.listTitle.trim() ? obj.listTitle.trim() : null;
+		if (!scheduledDate && !listId && !listTitle) return null;
 		return {
 			type: 'move_task',
 			taskId: obj.taskId.trim(),
@@ -333,7 +337,8 @@ function sanitizeAction(raw: unknown): AiProposedAction | null {
 				(typeof obj.durationMinutes === 'number' && obj.durationMinutes > 0)
 					? obj.durationMinutes
 					: undefined,
-			listId
+			listId,
+			listTitle
 		};
 	}
 
@@ -406,14 +411,14 @@ export async function requestAiAssistant(
 		'If the user only asks a question or summary, return "actions": [].',
 		'If the user asks to create, schedule, update, complete, move, or delete tasks/lists, include the exact operations in "actions".',
 		'Supported actions:',
-		'- {"type":"create_task","title":"...","scheduledDate":"YYYY-MM-DD" (OR "listId":"..." — NEVER both),"startMinute":0..1439 or null,"durationMinutes":number or null,"notes":string or null,"subtasks":["..."],"rrule":string or null,"recurrenceEndDate":"YYYY-MM-DD" or null}',
+		'- {"type":"create_task","title":"...","scheduledDate":"YYYY-MM-DD" (OR "listId":"..." OR "listTitle":"..." — NEVER scheduledDate with a list),"startMinute":0..1439 or null,"durationMinutes":number or null,"notes":string or null,"subtasks":["..."],"rrule":string or null,"recurrenceEndDate":"YYYY-MM-DD" or null}',
 		'- {"type":"update_task","taskId":"REAL_ID_FROM_CONTEXT","title":optional,"notes":optional,"startMinute":optional,"durationMinutes":optional,"rrule":optional (or null to stop repeating),"recurrenceEndDate":optional}',
 		'- {"type":"complete_task","taskId":"REAL_ID_FROM_CONTEXT","completed":true|false}',
-		'- {"type":"move_task","taskId":"REAL_ID_FROM_CONTEXT","scheduledDate":"YYYY-MM-DD" (OR "listId":"..."),"startMinute":optional,"durationMinutes":optional}',
+		'- {"type":"move_task","taskId":"REAL_ID_FROM_CONTEXT","scheduledDate":"YYYY-MM-DD" (OR "listId":"..." OR "listTitle":"..."),"startMinute":optional,"durationMinutes":optional}',
 		'- {"type":"delete_task","taskId":"REAL_ID_FROM_CONTEXT"}',
 		'- {"type":"create_list","title":"...","spaceId":string or null}',
 		'Rules:',
-		'1. NEVER invent a taskId, listId, or spaceId. Use only IDs present in the context below.',
+		'1. NEVER invent a taskId, listId, or spaceId. Use only IDs present in the context below. When creating a new list AND creating/moving tasks into it in the same response, put "create_list" FIRST and set "listTitle" to that exact list title on each task (do NOT put a fake id or title inside "listId").',
 		'2. NEVER mention raw IDs or UUIDs in "reply" — always refer to tasks, lists, and spaces by their human-readable "title". Only use IDs inside "actions".',
 		'3. In "weekDays", each day has "taskCount" and "tasks". Tasks with "startMinute": null / "hasSpecificTime": false ARE scheduled for that day (all-day / unscheduled-hour tasks) and MUST always be counted and listed when answering about a day\'s tasks.',
 		'4. Tasks may include a "subtasks" array ([{id, title, completed}]). Include subtasks when summarizing a task or answering about subtasks; you can also complete, update, or delete any subtask using its id.',
@@ -466,9 +471,11 @@ export function describeAiAction(
 			? action.startMinute !== null && action.startMinute !== undefined
 				? `${action.scheduledDate} ${formatMinutes(action.startMinute, lookup.timeFormat)}`
 				: action.scheduledDate
-			: action.listId
-				? resolveDisplayName(lookup.getListTitle(action.listId), action.listId, fallbackList)
-				: '';
+			: action.listTitle
+				? action.listTitle
+				: action.listId
+					? resolveDisplayName(lookup.getListTitle(action.listId), action.listId, fallbackList)
+					: '';
 		const prefix = es ? 'Crear' : 'Create';
 		const subs = action.subtasks?.length ? ` (+${action.subtasks.length})` : '';
 		const recur = action.rrule
@@ -515,9 +522,11 @@ export function describeAiAction(
 			? action.startMinute !== undefined && action.startMinute !== null
 				? `${action.scheduledDate} ${formatMinutes(action.startMinute, lookup.timeFormat)}`
 				: action.scheduledDate
-			: action.listId
-				? resolveDisplayName(lookup.getListTitle(action.listId), action.listId, fallbackList)
-				: '';
+			: action.listTitle
+				? action.listTitle
+				: action.listId
+					? resolveDisplayName(lookup.getListTitle(action.listId), action.listId, fallbackList)
+					: '';
 		return `${es ? 'Mover' : 'Move'}: "${name}" → ${dest}`;
 	}
 	if (action.type === 'delete_task') {

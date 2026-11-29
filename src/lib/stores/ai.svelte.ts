@@ -254,7 +254,33 @@ class AiStore {
 		this.error = null;
 
 		const undoCallbacks: (() => Promise<void>)[] = [];
+		const createdListsByTitle = new Map<string, string>();
+		let lastCreatedListId: string | null = null;
 		let executed = 0;
+
+		const resolveTargetListId = (
+			rawListId?: string | null,
+			rawListTitle?: string | null
+		): string | null => {
+			if (rawListId) {
+				const byId = plannerStore.allLists.find((l) => l.id === rawListId);
+				if (byId) return byId.id;
+			}
+			for (const candidate of [rawListTitle, rawListId]) {
+				const key = candidate?.trim().toLowerCase();
+				if (!key) continue;
+				const createdMatch = createdListsByTitle.get(key);
+				if (createdMatch) return createdMatch;
+				const existingMatch = plannerStore.allLists.find(
+					(l) => l.title.trim().toLowerCase() === key
+				);
+				if (existingMatch) return existingMatch.id;
+			}
+			if (lastCreatedListId && (rawListTitle || rawListId)) {
+				return lastCreatedListId;
+			}
+			return null;
+		};
 
 		try {
 			for (const idx of selected) {
@@ -266,6 +292,8 @@ class AiStore {
 						action.title,
 						action.spaceId ?? uiStore.activeSpaceId
 					);
+					createdListsByTitle.set(createdList.title.trim().toLowerCase(), createdList.id);
+					lastCreatedListId = createdList.id;
 					executed++;
 					undoCallbacks.push(async () => {
 						await commands.deleteList(createdList.id);
@@ -274,7 +302,17 @@ class AiStore {
 				}
 
 				if (action.type === 'create_task') {
-					if (action.rrule && !action.listId) {
+					const hasListTarget = Boolean(action.listId || action.listTitle);
+					const resolvedListId = hasListTarget
+						? resolveTargetListId(action.listId, action.listTitle)
+						: null;
+					if (hasListTarget && !resolvedListId) {
+						throw new Error(
+							`No se encontró la lista destino "${action.listTitle ?? action.listId}".`
+						);
+					}
+
+					if (action.rrule && !resolvedListId) {
 						const startDate = action.scheduledDate ?? todayDateKey();
 						const durationMinutes =
 							action.durationMinutes ??
@@ -302,8 +340,8 @@ class AiStore {
 					}
 
 					let createdId: string;
-					if (action.listId) {
-						const created = await plannerStore.createTaskInList(action.listId, action.title);
+					if (resolvedListId) {
+						const created = await plannerStore.createTaskInList(resolvedListId, action.title);
 						createdId = created.id;
 						if (action.notes || action.color || action.durationMinutes) {
 							await plannerStore.updateTask(createdId, {
@@ -395,8 +433,15 @@ class AiStore {
 
 				if (action.type === 'move_task') {
 					const prev = plannerStore.getTaskByIdFromCache(action.taskId);
-					if (action.listId) {
-						await plannerStore.moveTaskToList(action.taskId, action.listId);
+					const hasListTarget = Boolean(action.listId || action.listTitle);
+					if (hasListTarget) {
+						const resolvedListId = resolveTargetListId(action.listId, action.listTitle);
+						if (!resolvedListId) {
+							throw new Error(
+								`No se encontró la lista destino "${action.listTitle ?? action.listId}".`
+							);
+						}
+						await plannerStore.moveTaskToList(action.taskId, resolvedListId);
 					} else if (action.scheduledDate) {
 						await plannerStore.moveTaskToDay(
 							action.taskId,

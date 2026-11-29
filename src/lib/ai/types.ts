@@ -15,6 +15,7 @@ export type AiProposedAction =
 			startMinute?: number | null;
 			durationMinutes?: number | null;
 			listId?: string | null;
+			listTitle?: string | null;
 			notes?: string | null;
 			color?: string | null;
 			subtasks?: string[];
@@ -44,6 +45,7 @@ export type AiProposedAction =
 			startMinute?: number | null;
 			durationMinutes?: number | null;
 			listId?: string | null;
+			listTitle?: string | null;
 	  }
 	| {
 			type: 'delete_task';
