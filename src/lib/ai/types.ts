@@ -65,6 +65,7 @@ export interface AiChatMessage {
 	selectedIndices?: number[];
 	resolvedTitles?: Record<string, string>;
 	applied?: boolean;
+	cancelled?: boolean;
 	applying?: boolean;
 	applySummary?: string | null;
 }

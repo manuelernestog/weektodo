@@ -184,6 +184,11 @@
 													<Check class="size-3" />
 													{msg.applySummary}
 												</span>
+											{:else if msg.cancelled}
+												<span class="inline-flex items-center gap-1 text-[11px] font-medium text-muted-foreground">
+													<X class="size-3" />
+													{t('aiCancelled')}
+												</span>
 											{/if}
 										</div>
 
@@ -199,14 +204,15 @@
 													<div class="pt-0.5">
 														<Checkbox
 															{checked}
-															disabled={Boolean(msg.applied || msg.applying)}
+															disabled={Boolean(msg.applied || msg.applying || msg.cancelled)}
 															onCheckedChange={() => aiStore.toggleActionSelection(msg.id, idx)}
 														/>
 													</div>
 													<span
 														class={cn(
 															'min-w-0 flex-1 leading-snug',
-															action.type === 'delete_task' && 'text-destructive'
+															action.type === 'delete_task' && 'text-destructive',
+															msg.cancelled && 'opacity-55 line-through'
 														)}
 													>
 														{describeActionForMessage(action, msg)}
@@ -215,8 +221,17 @@
 											{/each}
 										</div>
 
-										{#if !msg.applied}
-											<div class="flex justify-end pt-1">
+										{#if !msg.applied && !msg.cancelled}
+											<div class="flex items-center justify-end gap-2 pt-1">
+												<Button
+													variant="ghost"
+													size="sm"
+													class="h-7 text-xs text-muted-foreground hover:text-foreground"
+													disabled={Boolean(msg.applying)}
+													onclick={() => aiStore.cancelMessageActions(msg.id)}
+												>
+													{t('cancel')}
+												</Button>
 												<Button
 													size="sm"
 													class="h-7 text-xs"

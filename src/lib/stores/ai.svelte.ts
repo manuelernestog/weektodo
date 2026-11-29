@@ -225,6 +225,7 @@ class AiStore {
 				selectedIndices: res.actions.map((_, idx) => idx),
 				resolvedTitles: knownTitles,
 				applied: false,
+				cancelled: false,
 				applying: false,
 				applySummary: null
 			});
@@ -237,16 +238,23 @@ class AiStore {
 
 	toggleActionSelection(messageId: string, index: number) {
 		const msg = this.messages.find((m) => m.id === messageId);
-		if (!msg || msg.applied || !msg.selectedIndices) return;
+		if (!msg || msg.applied || msg.cancelled || !msg.selectedIndices) return;
 		const exists = msg.selectedIndices.includes(index);
 		msg.selectedIndices = exists
 			? msg.selectedIndices.filter((i) => i !== index)
 			: [...msg.selectedIndices, index].sort((a, b) => a - b);
 	}
 
+	cancelMessageActions(messageId: string) {
+		const msg = this.messages.find((m) => m.id === messageId);
+		if (!msg || msg.applied || msg.applying || msg.cancelled) return;
+		msg.cancelled = true;
+		msg.selectedIndices = [];
+	}
+
 	async applyMessageActions(messageId: string): Promise<void> {
 		const msg = this.messages.find((m) => m.id === messageId);
-		if (!msg || !msg.actions || msg.applied || msg.applying) return;
+		if (!msg || !msg.actions || msg.applied || msg.cancelled || msg.applying) return;
 		const selected = msg.selectedIndices ?? [];
 		if (selected.length === 0) return;
 
