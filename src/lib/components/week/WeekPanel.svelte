@@ -50,13 +50,44 @@
 		return () => clearInterval(timer);
 	});
 
-	const START_HOUR = 6;
-	const END_HOUR = 22;
 	const HOUR_HEIGHT_PX = 48;
+	const DESKTOP_GRID_COLS: Record<number, string> = {
+		1: 'md:grid-cols-1',
+		2: 'md:grid-cols-2',
+		3: 'md:grid-cols-3',
+		4: 'md:grid-cols-4',
+		5: 'md:grid-cols-5',
+		6: 'md:grid-cols-6',
+		7: 'md:grid-cols-7'
+	};
 	const dayCount = $derived(Math.max(1, plannerStore.weekDays.length));
-	const hours = Array.from({ length: END_HOUR - START_HOUR + 1 }, (_, i) => START_HOUR + i);
-	const showNowLine = $derived(nowMinutes >= START_HOUR * 60 && nowMinutes <= (END_HOUR + 1) * 60);
-	const nowLineTopPx = $derived(((nowMinutes - START_HOUR * 60) / 60) * HOUR_HEIGHT_PX);
+	const effectiveStartHour = $derived.by(() => {
+		let minHour = uiStore.blockStartHour;
+		for (const t of plannerStore.weekTasks) {
+			if (t.parentId === null && t.startMinute !== null) {
+				minHour = Math.min(minHour, Math.floor(t.startMinute / 60));
+			}
+		}
+		return Math.max(0, minHour);
+	});
+	const effectiveEndHour = $derived.by(() => {
+		let maxHour = uiStore.blockEndHour;
+		for (const t of plannerStore.weekTasks) {
+			if (t.parentId === null && t.startMinute !== null) {
+				const dur = t.durationMinutes && t.durationMinutes > 0 ? t.durationMinutes : 60;
+				const endHour = Math.floor(Math.max(t.startMinute, t.startMinute + dur - 1) / 60);
+				maxHour = Math.max(maxHour, endHour);
+			}
+		}
+		return Math.min(23, Math.max(effectiveStartHour, maxHour));
+	});
+	const hours = $derived(
+		Array.from({ length: effectiveEndHour - effectiveStartHour + 1 }, (_, i) => effectiveStartHour + i)
+	);
+	const showNowLine = $derived(
+		nowMinutes >= effectiveStartHour * 60 && nowMinutes <= (effectiveEndHour + 1) * 60
+	);
+	const nowLineTopPx = $derived(((nowMinutes - effectiveStartHour * 60) / 60) * HOUR_HEIGHT_PX);
 
 	function extractTaskId(event: DragEvent): string | null {
 		return event.dataTransfer?.getData('text/plain') || uiStore.draggingTaskId;
@@ -139,7 +170,7 @@
 			);
 		} else {
 			const endMinute = resizeInitialStart + resizeInitialDuration;
-			const minStart = Math.min(resizeInitialStart, START_HOUR * 60);
+			const minStart = Math.min(resizeInitialStart, effectiveStartHour * 60);
 			const nextStart = Math.max(minStart, Math.min(endMinute - 15, resizeInitialStart + snappedDelta));
 			resizePreviewStart = nextStart;
 			resizePreviewDuration = endMinute - nextStart;
@@ -216,7 +247,7 @@
 				: durationMinutes && durationMinutes > 0
 					? durationMinutes
 					: 60;
-		const offsetMin = Math.max(0, activeStart - START_HOUR * 60);
+		const offsetMin = Math.max(0, activeStart - effectiveStartHour * 60);
 		const top = (offsetMin / 60) * HOUR_HEIGHT_PX;
 		const height = Math.max(24, (activeDur / 60) * HOUR_HEIGHT_PX);
 		const colorRule = color ? `border-left-color: ${color}; border-left-width: 3px;` : '';
@@ -231,7 +262,7 @@
 		<div
 			class={cn(
 				'grid flex-1 min-h-0 grid-cols-1 divide-y overflow-auto md:divide-x md:divide-y-0',
-				dayCount === 5 ? 'md:grid-cols-5' : 'md:grid-cols-7'
+				DESKTOP_GRID_COLS[dayCount] ?? 'md:grid-cols-7'
 			)}
 		>
 			{#each plannerStore.weekDays as day (day.dateKey)}

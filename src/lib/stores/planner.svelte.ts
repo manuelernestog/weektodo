@@ -62,7 +62,7 @@ class PlannerStore {
 	error = $state<string | null>(null);
 
 	weekDays = $derived(
-		getWeekDays(this.anchorDate, uiStore.weekStartsOn, i18n.locale, uiStore.hideWeekends)
+		getWeekDays(this.anchorDate, uiStore.weekStartsOn, i18n.locale, uiStore.visibleDays)
 	);
 	weekRangeLabel = $derived(formatWeekRange(this.weekDays, i18n.locale));
 

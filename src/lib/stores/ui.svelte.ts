@@ -11,6 +11,10 @@ const KEYS = {
 	darkMode: 'weektodo_dark_mode',
 	weekStartsOn: 'weektodo_week_starts_on',
 	hideWeekends: 'weektodo_hide_weekends',
+	visibleDays: 'weektodo_visible_days',
+	weekViewMode: 'weektodo_week_view_mode',
+	blockStartHour: 'weektodo_block_start_hour',
+	blockEndHour: 'weektodo_block_end_hour',
 	timeFormat: 'weektodo_time_format',
 	splitRatio: 'weektodo_split_ratio',
 	startupSummaryNotification: 'weektodo_startup_summary_notif'
@@ -42,6 +46,39 @@ function loadTimeFormat(): TimeFormat {
 	return readStorage(KEYS.timeFormat) === '12h' ? '12h' : '24h';
 }
 
+function loadWeekViewMode(): WeekViewMode {
+	return readStorage(KEYS.weekViewMode) === 'blocks' ? 'blocks' : 'list';
+}
+
+function loadVisibleDays(): number[] {
+	const raw = readStorage(KEYS.visibleDays);
+	if (raw) {
+		try {
+			const parsed = JSON.parse(raw);
+			if (Array.isArray(parsed)) {
+				const valid = Array.from(
+					new Set(parsed.filter((d): d is number => Number.isInteger(d) && d >= 0 && d <= 6))
+				);
+				if (valid.length > 0) return valid;
+			}
+		} catch {
+			// Ignorar valor corrupto y usar valor por defecto
+		}
+	}
+	if (readStorage(KEYS.hideWeekends) === 'true') {
+		return [1, 2, 3, 4, 5];
+	}
+	return [0, 1, 2, 3, 4, 5, 6];
+}
+
+function loadHour(key: string, fallback: number, min: number, max: number): number {
+	const raw = readStorage(key);
+	if (raw === null) return fallback;
+	const num = Number(raw);
+	if (!Number.isInteger(num) || num < min || num > max) return fallback;
+	return num;
+}
+
 function loadSplitRatio(): number {
 	const raw = readStorage(KEYS.splitRatio);
 	if (!raw) return 0.55;
@@ -51,7 +88,7 @@ function loadSplitRatio(): number {
 }
 
 class UiStore {
-	weekViewMode = $state<WeekViewMode>('list');
+	weekViewMode = $state<WeekViewMode>(loadWeekViewMode());
 	layoutMode = $state<LayoutMode>('split');
 	mobileTab = $state<MobileTab>('week');
 	activeSpaceId = $state<string | null>(null);
@@ -65,11 +102,23 @@ class UiStore {
 		loadBoolean(KEYS.startupSummaryNotification, true)
 	);
 	weekStartsOn = $state<0 | 1>(loadWeekStartsOn());
-	hideWeekends = $state<boolean>(loadBoolean(KEYS.hideWeekends, false));
+	visibleDays = $state<number[]>(loadVisibleDays());
+	blockStartHour = $state<number>(loadHour(KEYS.blockStartHour, 6, 0, 22));
+	blockEndHour = $state<number>(
+		Math.max(loadHour(KEYS.blockStartHour, 6, 0, 22) + 1, loadHour(KEYS.blockEndHour, 22, 1, 23))
+	);
 	timeFormat = $state<TimeFormat>(loadTimeFormat());
 	splitRatio = $state<number>(loadSplitRatio());
 	settingsOpen = $state<boolean>(false);
 	searchOpen = $state<boolean>(false);
+
+	get showPlanner(): boolean {
+		return this.layoutMode !== 'lists';
+	}
+
+	get showBoard(): boolean {
+		return this.layoutMode !== 'week';
+	}
 
 	constructor() {
 		if (typeof document !== 'undefined' && this.darkMode) {
@@ -79,10 +128,27 @@ class UiStore {
 
 	setWeekViewMode(mode: WeekViewMode) {
 		this.weekViewMode = mode;
+		writeStorage(KEYS.weekViewMode, mode);
 	}
 
 	setLayoutMode(mode: LayoutMode) {
 		this.layoutMode = mode;
+	}
+
+	togglePlanner() {
+		if (this.layoutMode === 'split') {
+			this.layoutMode = 'lists';
+		} else if (this.layoutMode === 'lists') {
+			this.layoutMode = 'split';
+		}
+	}
+
+	toggleBoard() {
+		if (this.layoutMode === 'split') {
+			this.layoutMode = 'week';
+		} else if (this.layoutMode === 'week') {
+			this.layoutMode = 'split';
+		}
 	}
 
 	setMobileTab(tab: MobileTab) {
@@ -172,9 +238,34 @@ class UiStore {
 		writeStorage(KEYS.weekStartsOn, String(day));
 	}
 
-	setHideWeekends(hidden: boolean) {
-		this.hideWeekends = hidden;
-		writeStorage(KEYS.hideWeekends, String(hidden));
+	toggleVisibleDay(day: number) {
+		if (day < 0 || day > 6) return;
+		const exists = this.visibleDays.includes(day);
+		if (exists && this.visibleDays.length <= 1) return;
+		this.visibleDays = exists
+			? this.visibleDays.filter((d) => d !== day)
+			: [...this.visibleDays, day];
+		writeStorage(KEYS.visibleDays, JSON.stringify(this.visibleDays));
+	}
+
+	setBlockStartHour(hour: number) {
+		const clamped = Math.max(0, Math.min(22, Math.trunc(hour)));
+		this.blockStartHour = clamped;
+		writeStorage(KEYS.blockStartHour, String(clamped));
+		if (this.blockEndHour <= clamped) {
+			this.blockEndHour = Math.min(23, clamped + 1);
+			writeStorage(KEYS.blockEndHour, String(this.blockEndHour));
+		}
+	}
+
+	setBlockEndHour(hour: number) {
+		const clamped = Math.max(1, Math.min(23, Math.trunc(hour)));
+		this.blockEndHour = clamped;
+		writeStorage(KEYS.blockEndHour, String(clamped));
+		if (this.blockStartHour >= clamped) {
+			this.blockStartHour = Math.max(0, clamped - 1);
+			writeStorage(KEYS.blockStartHour, String(this.blockStartHour));
+		}
 	}
 
 	setTimeFormat(format: TimeFormat) {

@@ -1,9 +1,10 @@
 <script lang="ts">
 	import CalendarDays from 'lucide-svelte/icons/calendar-days';
+	import Check from 'lucide-svelte/icons/check';
+	import ChevronDown from 'lucide-svelte/icons/chevron-down';
 	import ChevronLeft from 'lucide-svelte/icons/chevron-left';
 	import ChevronRight from 'lucide-svelte/icons/chevron-right';
 	import Columns3 from 'lucide-svelte/icons/columns-3';
-	import LayoutPanelTop from 'lucide-svelte/icons/layout-panel-top';
 	import ListChecks from 'lucide-svelte/icons/list-checks';
 	import ListTodo from 'lucide-svelte/icons/list-todo';
 	import RotateCcw from 'lucide-svelte/icons/rotate-ccw';
@@ -29,6 +30,8 @@
 
 	let splitContainer = $state<HTMLElement | null>(null);
 	let isResizing = $state(false);
+	let plannerMenuOpen = $state(false);
+	let plannerMenuContainer = $state<HTMLElement | null>(null);
 	const notifiedReminderKeys = new Set<string>();
 
 	onMount(() => {
@@ -118,10 +121,26 @@
 	function stopSplitResize() {
 		isResizing = false;
 	}
+
+	function handleWindowClick(event: MouseEvent) {
+		if (
+			plannerMenuOpen &&
+			plannerMenuContainer &&
+			!plannerMenuContainer.contains(event.target as Node | null)
+		) {
+			plannerMenuOpen = false;
+		}
+	}
 </script>
 
 <svelte:window
-	onkeydown={handleGlobalKeydown}
+	onkeydown={(e) => {
+		if (e.key === 'Escape' && plannerMenuOpen) {
+			plannerMenuOpen = false;
+		}
+		handleGlobalKeydown(e);
+	}}
+	onclick={handleWindowClick}
 	onpointermove={handlePointerMove}
 	onpointerup={stopSplitResize}
 />
@@ -162,37 +181,108 @@
 			<WeekDatePicker />
 		</div>
 
-		<!-- Centro (Desktop): Modos de layout -->
-		<div class="hidden justify-self-center rounded-md border bg-muted/40 p-0.5 sm:inline-flex">
+		<!-- Centro (Desktop): Planificador (con dropdown Lista/Bloques) + Tablero combinables -->
+		<div class="hidden justify-self-center items-center gap-1 rounded-md border bg-muted/40 p-0.5 sm:inline-flex">
+			<div bind:this={plannerMenuContainer} class="relative inline-flex items-center">
+				<Button
+					variant="ghost"
+					size="sm"
+					class={cn(
+						'h-7 rounded-r-none px-2.5 text-xs',
+						uiStore.showPlanner
+							? 'bg-primary text-primary-foreground shadow-xs hover:bg-primary/90 hover:text-primary-foreground'
+							: 'text-muted-foreground hover:bg-accent hover:text-foreground'
+					)}
+					onclick={() => uiStore.togglePlanner()}
+				>
+					<CalendarDays class="size-3.5" />
+					{t('layoutWeek')}
+				</Button>
+				<Button
+					variant="ghost"
+					size="sm"
+					aria-label={t('plannerView')}
+					aria-expanded={plannerMenuOpen}
+					class={cn(
+						'h-7 rounded-l-none border-l px-1.5 text-xs',
+						uiStore.showPlanner
+							? 'border-primary-foreground/20 bg-primary text-primary-foreground shadow-xs hover:bg-primary/90 hover:text-primary-foreground'
+							: 'border-border/60 text-muted-foreground hover:bg-accent hover:text-foreground'
+					)}
+					onclick={(e) => {
+						e.stopPropagation();
+						plannerMenuOpen = !plannerMenuOpen;
+					}}
+				>
+					<ChevronDown class="size-3" />
+				</Button>
+
+				{#if plannerMenuOpen}
+					<div
+						role="menu"
+						class="absolute left-0 top-full z-40 mt-1.5 w-36 rounded-lg border bg-popover p-1 text-popover-foreground shadow-lg"
+					>
+						<button
+							type="button"
+							role="menuitem"
+							onclick={() => {
+								uiStore.setWeekViewMode('list');
+								plannerMenuOpen = false;
+							}}
+							class={cn(
+								'flex w-full items-center justify-between gap-2 rounded-md px-2 py-1.5 text-xs transition-colors hover:bg-accent cursor-pointer',
+								uiStore.weekViewMode === 'list' && 'font-medium'
+							)}
+						>
+							<span class="flex items-center gap-2">
+								<ListTodo class="size-3.5 text-muted-foreground" />
+								{t('viewList')}
+							</span>
+							{#if uiStore.weekViewMode === 'list'}
+								<Check class="size-3.5 text-primary" />
+							{/if}
+						</button>
+						<button
+							type="button"
+							role="menuitem"
+							onclick={() => {
+								uiStore.setWeekViewMode('blocks');
+								plannerMenuOpen = false;
+							}}
+							class={cn(
+								'flex w-full items-center justify-between gap-2 rounded-md px-2 py-1.5 text-xs transition-colors hover:bg-accent cursor-pointer',
+								uiStore.weekViewMode === 'blocks' && 'font-medium'
+							)}
+						>
+							<span class="flex items-center gap-2">
+								<Columns3 class="size-3.5 text-muted-foreground" />
+								{t('viewBlocks')}
+							</span>
+							{#if uiStore.weekViewMode === 'blocks'}
+								<Check class="size-3.5 text-primary" />
+							{/if}
+						</button>
+					</div>
+				{/if}
+			</div>
+
 			<Button
-				variant={uiStore.layoutMode === 'week' ? 'secondary' : 'ghost'}
+				variant="ghost"
 				size="sm"
-				class="h-7 px-2.5 text-xs"
-				onclick={() => uiStore.setLayoutMode('week')}
+				class={cn(
+					'h-7 px-2.5 text-xs',
+					uiStore.showBoard
+						? 'bg-primary text-primary-foreground shadow-xs hover:bg-primary/90 hover:text-primary-foreground'
+						: 'text-muted-foreground hover:bg-accent hover:text-foreground'
+				)}
+				onclick={() => uiStore.toggleBoard()}
 			>
-				<CalendarDays class="size-3.5" />
-				{t('layoutWeek')}
-			</Button>
-			<Button
-				variant={uiStore.layoutMode === 'split' ? 'secondary' : 'ghost'}
-				size="sm"
-				class="h-7 px-2.5 text-xs"
-				onclick={() => uiStore.setLayoutMode('split')}
-			>
-				<LayoutPanelTop class="size-3.5" />
-				{t('layoutSplit')}
-			</Button>
-			<Button
-				variant={uiStore.layoutMode === 'lists' ? 'secondary' : 'ghost'}
-				size="sm"
-				class="h-7 px-2.5 text-xs"
-				onclick={() => uiStore.setLayoutMode('lists')}
-			>
+				<ListChecks class="size-3.5" />
 				{t('layoutLists')}
 			</Button>
 		</div>
 
-		<!-- Derecha: Rollover + Vista Lista/Bloques + espacio libre (futuro Buscador/IA) + Ajustes -->
+		<!-- Derecha: Rollover + Toggle vista Mobile + Buscador + Ajustes -->
 		<div class="flex items-center gap-1.5 justify-self-end">
 			{#if plannerStore.overdueCount > 0}
 				<Button
@@ -208,26 +298,24 @@
 				</Button>
 			{/if}
 
-			<div class="inline-flex rounded-md border bg-muted/40 p-0.5">
+			{#if uiStore.mobileTab === 'week'}
 				<Button
-					variant={uiStore.weekViewMode === 'list' ? 'secondary' : 'ghost'}
+					variant="outline"
 					size="sm"
-					class="h-7 px-2.5 text-xs"
-					onclick={() => uiStore.setWeekViewMode('list')}
+					class="h-7 px-2 text-xs sm:hidden"
+					aria-label={t('plannerView')}
+					onclick={() =>
+						uiStore.setWeekViewMode(uiStore.weekViewMode === 'list' ? 'blocks' : 'list')}
 				>
-					<ListTodo class="size-3.5" />
-					<span class="hidden md:inline">{t('viewList')}</span>
+					{#if uiStore.weekViewMode === 'list'}
+						<ListTodo class="size-3.5" />
+						<span>{t('viewList')}</span>
+					{:else}
+						<Columns3 class="size-3.5" />
+						<span>{t('viewBlocks')}</span>
+					{/if}
 				</Button>
-				<Button
-					variant={uiStore.weekViewMode === 'blocks' ? 'secondary' : 'ghost'}
-					size="sm"
-					class="h-7 px-2.5 text-xs"
-					onclick={() => uiStore.setWeekViewMode('blocks')}
-				>
-					<Columns3 class="size-3.5" />
-					<span class="hidden md:inline">{t('viewBlocks')}</span>
-				</Button>
-			</div>
+			{/if}
 
 			<Button
 				variant="ghost"

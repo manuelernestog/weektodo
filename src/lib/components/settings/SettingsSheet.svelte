@@ -13,7 +13,7 @@
 	import { Switch } from '$lib/components/ui/switch';
 	import { isTauriRuntime } from '$lib/db';
 	import { isAutostartEnabled, setAutostartEnabled } from '$lib/domain/autostart';
-	import { todayDateKey } from '$lib/domain/dates';
+	import { formatHourLabel, todayDateKey } from '$lib/domain/dates';
 	import { sendTaskReminder } from '$lib/domain/notifications';
 	import { i18n, t, type TranslationKey } from '$lib/i18n';
 	import { plannerStore } from '$lib/stores/planner.svelte';
@@ -260,6 +260,12 @@
 							</div>
 						</div>
 					{:else if activeSection === 'appearance'}
+						{@const orderedWeekdays =
+							uiStore.weekStartsOn === 0 ? [0, 1, 2, 3, 4, 5, 6] : [1, 2, 3, 4, 5, 6, 0]}
+						{@const dayChips =
+							i18n.locale === 'es'
+								? ['D', 'L', 'M', 'X', 'J', 'V', 'S']
+								: ['S', 'M', 'T', 'W', 'T', 'F', 'S']}
 						<div class="space-y-3">
 							<h3 class="text-xs font-semibold text-muted-foreground uppercase tracking-wider">
 								{t('sectionAppearance')}
@@ -290,11 +296,81 @@
 								</div>
 
 								<div class="flex items-center justify-between gap-3 p-3.5">
-									<span class="text-xs font-medium">{t('hideWeekends')}</span>
-									<Switch
-										checked={uiStore.hideWeekends}
-										onCheckedChange={(val) => uiStore.setHideWeekends(Boolean(val))}
-									/>
+									<span class="text-xs font-medium">{t('plannerView')}</span>
+									<div class="inline-flex rounded-md border bg-muted/40 p-0.5">
+										<Button
+											variant={uiStore.weekViewMode === 'list' ? 'secondary' : 'ghost'}
+											size="sm"
+											class="h-7 px-2.5 text-xs"
+											onclick={() => uiStore.setWeekViewMode('list')}
+										>
+											{t('viewList')}
+										</Button>
+										<Button
+											variant={uiStore.weekViewMode === 'blocks' ? 'secondary' : 'ghost'}
+											size="sm"
+											class="h-7 px-2.5 text-xs"
+											onclick={() => uiStore.setWeekViewMode('blocks')}
+										>
+											{t('viewBlocks')}
+										</Button>
+									</div>
+								</div>
+
+								<div class="flex flex-wrap items-center justify-between gap-3 p-3.5">
+									<span class="text-xs font-medium">{t('visibleWeekdays')}</span>
+									<div class="flex items-center gap-1">
+										{#each orderedWeekdays as dayNum (dayNum)}
+											{@const active = uiStore.visibleDays.includes(dayNum)}
+											{@const isLastActive = active && uiStore.visibleDays.length <= 1}
+											<button
+												type="button"
+												disabled={isLastActive}
+												onclick={() => uiStore.toggleVisibleDay(dayNum)}
+												class={cn(
+													'flex size-7 items-center justify-center rounded-md border text-xs font-medium transition-colors',
+													active
+														? 'border-primary/40 bg-primary text-primary-foreground'
+														: 'border-border bg-background text-muted-foreground hover:bg-accent hover:text-foreground',
+													isLastActive ? 'opacity-70 cursor-not-allowed' : 'cursor-pointer'
+												)}
+											>
+												{dayChips[dayNum]}
+											</button>
+										{/each}
+									</div>
+								</div>
+
+								<div class="flex flex-wrap items-center justify-between gap-3 p-3.5">
+									<span class="text-xs font-medium">{t('blocksTimeRange')}</span>
+									<div class="flex items-center gap-2 text-xs">
+										<label class="flex items-center gap-1.5 text-muted-foreground">
+											<span>{t('startHour')}</span>
+											<select
+												value={uiStore.blockStartHour}
+												onchange={(e) =>
+													uiStore.setBlockStartHour(Number((e.currentTarget as HTMLSelectElement).value))}
+												class="h-7 rounded-md border border-input bg-background px-2 text-xs text-foreground outline-none focus:ring-2 focus:ring-ring"
+											>
+												{#each Array.from({ length: 23 }, (_, i) => i) as hour (hour)}
+													<option value={hour}>{formatHourLabel(hour, uiStore.timeFormat)}</option>
+												{/each}
+											</select>
+										</label>
+										<label class="flex items-center gap-1.5 text-muted-foreground">
+											<span>{t('endHour')}</span>
+											<select
+												value={uiStore.blockEndHour}
+												onchange={(e) =>
+													uiStore.setBlockEndHour(Number((e.currentTarget as HTMLSelectElement).value))}
+												class="h-7 rounded-md border border-input bg-background px-2 text-xs text-foreground outline-none focus:ring-2 focus:ring-ring"
+											>
+												{#each Array.from({ length: 23 }, (_, i) => i + 1) as hour (hour)}
+													<option value={hour}>{formatHourLabel(hour, uiStore.timeFormat)}</option>
+												{/each}
+											</select>
+										</label>
+									</div>
 								</div>
 							</div>
 						</div>

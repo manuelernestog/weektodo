@@ -61,7 +61,7 @@ export function getWeekDays(
 	anchorDateKey: string,
 	weekStartsOn: 0 | 1 = 1,
 	locale: Locale = 'es',
-	hideWeekends = false
+	visibleDays?: number[]
 ): WeekDayInfo[] {
 	const startKey = getWeekStartKey(anchorDateKey, weekStartsOn);
 	const todayKey = todayDateKey();
@@ -71,7 +71,7 @@ export function getWeekDays(
 		const dateKey = addDays(startKey, i);
 		const d = parseDateKey(dateKey);
 		const dow = d.getDay();
-		if (hideWeekends && (dow === 0 || dow === 6)) {
+		if (visibleDays && visibleDays.length > 0 && !visibleDays.includes(dow)) {
 			continue;
 		}
 		days.push({
