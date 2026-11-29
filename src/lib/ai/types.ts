@@ -18,6 +18,8 @@ export type AiProposedAction =
 			notes?: string | null;
 			color?: string | null;
 			subtasks?: string[];
+			rrule?: string | null;
+			recurrenceEndDate?: string | null;
 	  }
 	| {
 			type: 'update_task';
@@ -27,6 +29,8 @@ export type AiProposedAction =
 			startMinute?: number | null;
 			durationMinutes?: number | null;
 			color?: string | null;
+			rrule?: string | null;
+			recurrenceEndDate?: string | null;
 	  }
 	| {
 			type: 'complete_task';

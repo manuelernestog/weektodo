@@ -274,6 +274,33 @@ class AiStore {
 				}
 
 				if (action.type === 'create_task') {
+					if (action.rrule && !action.listId) {
+						const startDate = action.scheduledDate ?? todayDateKey();
+						const durationMinutes =
+							action.durationMinutes ??
+							(action.startMinute !== null && action.startMinute !== undefined ? 60 : null);
+						const createdRule = await commands.createRecurrenceRule({
+							title: action.title,
+							notes: action.notes ?? null,
+							rrule: action.rrule,
+							startDate,
+							endDate: action.recurrenceEndDate ?? null,
+							startMinute: action.startMinute ?? null,
+							durationMinutes,
+							color: action.color ?? null,
+							reminderOffsetMinutes: null,
+							linkedListId: null,
+							linkedSpaceId: null,
+							subtaskTemplates: action.subtasks ?? []
+						});
+						await plannerStore.refreshAllTaskViews();
+						executed++;
+						undoCallbacks.push(async () => {
+							await commands.deleteRecurrenceRule(createdRule.id);
+						});
+						continue;
+					}
+
 					let createdId: string;
 					if (action.listId) {
 						const created = await plannerStore.createTaskInList(action.listId, action.title);
@@ -332,6 +359,13 @@ class AiStore {
 						durationMinutes: action.durationMinutes,
 						color: action.color
 					});
+					if (action.rrule !== undefined) {
+						await plannerStore.setTaskRecurrence(
+							updated.id,
+							action.rrule,
+							action.recurrenceEndDate ?? null
+						);
+					}
 					executed++;
 					if (prev) {
 						undoCallbacks.push(async () => {

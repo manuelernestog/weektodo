@@ -1,6 +1,7 @@
 import { invoke } from '@tauri-apps/api/core';
 import { isTauriRuntime } from '$lib/db';
 import { formatMinutes } from '$lib/domain/dates';
+import { buildRRule, formatRecurrenceSummary, parseRRule } from '$lib/domain/recurrence';
 import type { Locale } from '$lib/i18n';
 import type { AiConfig, AiProposedAction, AiProviderId } from './types';
 
@@ -219,6 +220,13 @@ export async function testAiConnection(config: AiConfig): Promise<string> {
 	return reply.trim().slice(0, 60) || 'OK';
 }
 
+function sanitizeRRule(raw: unknown): string | null {
+	if (typeof raw !== 'string') return null;
+	const cleaned = raw.trim().replace(/^RRULE:/i, '').trim();
+	if (!/\bFREQ=(DAILY|WEEKLY|MONTHLY|YEARLY)\b/i.test(cleaned)) return null;
+	return buildRRule(parseRRule(cleaned));
+}
+
 function sanitizeAction(raw: unknown): AiProposedAction | null {
 	if (!raw || typeof raw !== 'object') return null;
 	const obj = raw as Record<string, unknown>;
@@ -238,6 +246,11 @@ function sanitizeAction(raw: unknown): AiProposedAction | null {
 				: startMinute !== null
 					? 60
 					: null;
+		const rrule = sanitizeRRule(obj.rrule);
+		const recurrenceEndDate =
+			typeof obj.recurrenceEndDate === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(obj.recurrenceEndDate)
+				? obj.recurrenceEndDate
+				: null;
 		return {
 			type: 'create_task',
 			title: obj.title.trim(),
@@ -252,7 +265,9 @@ function sanitizeAction(raw: unknown): AiProposedAction | null {
 			color: typeof obj.color === 'string' && obj.color.trim() ? obj.color.trim() : null,
 			subtasks: Array.isArray(obj.subtasks)
 				? obj.subtasks.filter((s): s is string => typeof s === 'string' && s.trim().length > 0)
-				: undefined
+				: undefined,
+			rrule,
+			recurrenceEndDate
 		};
 	}
 
@@ -273,6 +288,18 @@ function sanitizeAction(raw: unknown): AiProposedAction | null {
 			out.durationMinutes = obj.durationMinutes;
 		}
 		if (obj.color === null || typeof obj.color === 'string') out.color = obj.color;
+		if (obj.rrule === null) {
+			out.rrule = null;
+		} else if (typeof obj.rrule === 'string') {
+			const parsedRRule = sanitizeRRule(obj.rrule);
+			if (parsedRRule) out.rrule = parsedRRule;
+		}
+		if (
+			obj.recurrenceEndDate === null ||
+			(typeof obj.recurrenceEndDate === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(obj.recurrenceEndDate))
+		) {
+			out.recurrenceEndDate = obj.recurrenceEndDate;
+		}
 		return out;
 	}
 
@@ -379,8 +406,8 @@ export async function requestAiAssistant(
 		'If the user only asks a question or summary, return "actions": [].',
 		'If the user asks to create, schedule, update, complete, move, or delete tasks/lists, include the exact operations in "actions".',
 		'Supported actions:',
-		'- {"type":"create_task","title":"...","scheduledDate":"YYYY-MM-DD" (OR "listId":"..." — NEVER both),"startMinute":0..1439 or null,"durationMinutes":number or null,"notes":string or null,"subtasks":["..."]}',
-		'- {"type":"update_task","taskId":"REAL_ID_FROM_CONTEXT","title":optional,"notes":optional,"startMinute":optional,"durationMinutes":optional}',
+		'- {"type":"create_task","title":"...","scheduledDate":"YYYY-MM-DD" (OR "listId":"..." — NEVER both),"startMinute":0..1439 or null,"durationMinutes":number or null,"notes":string or null,"subtasks":["..."],"rrule":string or null,"recurrenceEndDate":"YYYY-MM-DD" or null}',
+		'- {"type":"update_task","taskId":"REAL_ID_FROM_CONTEXT","title":optional,"notes":optional,"startMinute":optional,"durationMinutes":optional,"rrule":optional (or null to stop repeating),"recurrenceEndDate":optional}',
 		'- {"type":"complete_task","taskId":"REAL_ID_FROM_CONTEXT","completed":true|false}',
 		'- {"type":"move_task","taskId":"REAL_ID_FROM_CONTEXT","scheduledDate":"YYYY-MM-DD" (OR "listId":"..."),"startMinute":optional,"durationMinutes":optional}',
 		'- {"type":"delete_task","taskId":"REAL_ID_FROM_CONTEXT"}',
@@ -390,8 +417,9 @@ export async function requestAiAssistant(
 		'2. NEVER mention raw IDs or UUIDs in "reply" — always refer to tasks, lists, and spaces by their human-readable "title". Only use IDs inside "actions".',
 		'3. In "weekDays", each day has "taskCount" and "tasks". Tasks with "startMinute": null / "hasSpecificTime": false ARE scheduled for that day (all-day / unscheduled-hour tasks) and MUST always be counted and listed when answering about a day\'s tasks.',
 		'4. Tasks may include a "subtasks" array ([{id, title, completed}]). Include subtasks when summarizing a task or answering about subtasks; you can also complete, update, or delete any subtask using its id.',
-		'5. Every create_task must belong EITHER to scheduledDate OR to listId (not both). If no list or date is specified, default to today.',
-		'6. startMinute is minutes since midnight (e.g. 09:00 = 540, 14:30 = 870). If startMinute is set, durationMinutes must be > 0 (default 60).',
+		'5. For recurring / repeating tasks ("todos los días", "de lunes a viernes", "cada semana", etc.), set "rrule" instead of creating duplicate single tasks. RRULE examples: daily -> "FREQ=DAILY"; Mon–Fri -> "FREQ=WEEKLY;BYDAY=MO,TU,WE,TH,FR"; specific weekdays (SU,MO,TU,WE,TH,FR,SA) -> "FREQ=WEEKLY;BYDAY=MO,WE,FR"; monthly -> "FREQ=MONTHLY"; yearly -> "FREQ=YEARLY" (optional ;INTERVAL=N). Recurring tasks MUST use "scheduledDate" (start date, default today), NEVER "listId".',
+		'6. Every create_task must belong EITHER to scheduledDate OR to listId (not both). If no list or date is specified, default to today.',
+		'7. startMinute is minutes since midnight (e.g. 09:00 = 540, 14:30 = 870). If startMinute is set, durationMinutes must be > 0 (default 60).',
 		'',
 		`Current planner context (JSON):`,
 		contextJson
@@ -443,7 +471,10 @@ export function describeAiAction(
 				: '';
 		const prefix = es ? 'Crear' : 'Create';
 		const subs = action.subtasks?.length ? ` (+${action.subtasks.length})` : '';
-		return `${prefix}: "${action.title}"${subs}${where ? ` → ${where}` : ''}`;
+		const recur = action.rrule
+			? ` [${formatRecurrenceSummary(action.rrule, lookup.locale)}${action.recurrenceEndDate ? ` ${es ? 'hasta' : 'until'} ${action.recurrenceEndDate}` : ''}]`
+			: '';
+		return `${prefix}: "${action.title}"${subs}${where ? ` → ${where}` : ''}${recur}`;
 	}
 	if (action.type === 'update_task') {
 		const name = resolveDisplayName(
@@ -457,6 +488,11 @@ export function describeAiAction(
 			details.push(formatMinutes(action.startMinute, lookup.timeFormat));
 		}
 		if (action.durationMinutes) details.push(`${action.durationMinutes}m`);
+		if (typeof action.rrule === 'string') {
+			details.push(formatRecurrenceSummary(action.rrule, lookup.locale));
+		} else if (action.rrule === null) {
+			details.push(es ? 'sin repetición' : 'no repeat');
+		}
 		return `${es ? 'Editar' : 'Update'}: "${name}"${details.length ? ` (${details.join(', ')})` : ''}`;
 	}
 	if (action.type === 'complete_task') {
