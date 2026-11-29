@@ -135,7 +135,7 @@ const DICTIONARY = {
 		syncTestConnection: 'Probar conexión',
 		syncTestSuccess: 'Conexión WebDAV verificada correctamente.',
 		syncGoogleDesc:
-			'Guarda deltas cifrados en una carpeta privada oculta (appDataFolder) dentro de tu propio Google Drive a costo $0.',
+			'Guarda deltas cifrados en una carpeta dentro de tu propio Google Drive.',
 		syncGoogleClientId: 'OAuth Client ID de Google',
 		syncGoogleClientSecret: 'OAuth Client Secret (si tu credencial lo requiere)',
 		syncGoogleConnect: 'Conectar con Google Drive',
@@ -396,7 +396,7 @@ const DICTIONARY = {
 		syncTestConnection: 'Test connection',
 		syncTestSuccess: 'WebDAV connection verified.',
 		syncGoogleDesc:
-			'Stores encrypted deltas in a hidden private folder (appDataFolder) inside your own Google Drive at $0 cost.',
+			'Stores encrypted deltas in a folder inside your own Google Drive.',
 		syncGoogleClientId: 'Google OAuth Client ID',
 		syncGoogleClientSecret: 'OAuth Client Secret (if required by your credential)',
 		syncGoogleConnect: 'Connect Google Drive',
