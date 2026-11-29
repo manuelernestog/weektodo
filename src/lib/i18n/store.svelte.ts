@@ -147,6 +147,15 @@ const DICTIONARY = {
 		syncGoogleAdvanced: 'Credenciales personalizadas (avanzado)',
 		syncGoogleMissingEnv:
 			'Esta compilación no incluye credenciales OAuth de Google integradas. Configura VITE_GOOGLE_OAUTH_CLIENT_ID o abre las opciones avanzadas.',
+		syncTabCloud: 'WeekToDo Cloud',
+		syncCloudBadge: 'Próximamente',
+		syncCloudTitle: 'WeekToDo Cloud',
+		syncCloudDesc:
+			'Sincronización instantánea en 1 clic sin configurar carpetas ni cuentas externas, pensada para quienes prefieren máxima comodidad.',
+		syncCloudBenefit1: 'Configuración en segundos entre escritorio y móvil sin pasos técnicos.',
+		syncCloudBenefit2: 'Cifrado de extremo a extremo (E2EE) y respaldos automáticos.',
+		syncCloudBenefit3:
+			'Opcional y 100% compatible: ayuda a sostener el desarrollo open-source de WeekToDo.',
 		jumpToDate: 'Ir a fecha',
 		selectDate: 'Seleccionar fecha',
 		prevMonth: 'Mes anterior',
@@ -359,6 +368,14 @@ const DICTIONARY = {
 		syncGoogleAdvanced: 'Custom credentials (advanced)',
 		syncGoogleMissingEnv:
 			'This build has no embedded Google OAuth credentials. Set VITE_GOOGLE_OAUTH_CLIENT_ID or open advanced options.',
+		syncTabCloud: 'WeekToDo Cloud',
+		syncCloudBadge: 'Coming soon',
+		syncCloudTitle: 'WeekToDo Cloud',
+		syncCloudDesc:
+			'Instant 1-click sync without configuring folders or external accounts, built for effortless cross-device setup.',
+		syncCloudBenefit1: 'Set up desktop and mobile sync in seconds with zero technical steps.',
+		syncCloudBenefit2: 'End-to-end encryption (E2EE) with automatic cloud backups.',
+		syncCloudBenefit3: 'Optional and non-intrusive — helps fund WeekToDo open-source development.',
 		jumpToDate: 'Jump to date',
 		selectDate: 'Select date',
 		prevMonth: 'Previous month',
