@@ -1,0 +1,589 @@
+use serde::Serialize;
+use serde_json::{json, Value};
+use std::collections::HashMap;
+use std::sync::{Arc, Mutex};
+
+#[cfg(desktop)]
+use std::io::{Read, Write};
+#[cfg(desktop)]
+use std::net::{TcpListener, TcpStream};
+#[cfg(desktop)]
+use std::sync::atomic::{AtomicBool, Ordering};
+#[cfg(desktop)]
+use std::sync::mpsc;
+#[cfg(desktop)]
+use std::time::Duration;
+#[cfg(desktop)]
+use tauri::Emitter;
+
+pub const DEFAULT_MCP_PORT: u16 = 3847;
+
+#[cfg(desktop)]
+struct McpToolReply {
+    result: Value,
+    is_error: bool,
+}
+
+#[cfg(desktop)]
+type PendingMap = Arc<Mutex<HashMap<String, mpsc::Sender<McpToolReply>>>>;
+
+#[derive(Default)]
+pub struct McpServerState {
+    inner: Mutex<McpInner>,
+    #[cfg(desktop)]
+    pending: PendingMap,
+}
+
+#[derive(Default)]
+struct McpInner {
+    running: bool,
+    port: u16,
+    #[cfg(desktop)]
+    shutdown: Option<Arc<AtomicBool>>,
+}
+
+#[derive(Clone, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct McpStatus {
+    pub running: bool,
+    pub port: u16,
+    pub url: String,
+}
+
+#[cfg(desktop)]
+#[derive(Clone, Serialize)]
+#[serde(rename_all = "camelCase")]
+struct McpToolCallEvent {
+    request_id: String,
+    name: String,
+    arguments: Value,
+}
+
+fn build_status(running: bool, port: u16) -> McpStatus {
+    let effective_port = if port == 0 { DEFAULT_MCP_PORT } else { port };
+    McpStatus {
+        running,
+        port: effective_port,
+        url: format!("http://127.0.0.1:{}/mcp", effective_port),
+    }
+}
+
+#[tauri::command]
+pub fn mcp_status(state: tauri::State<'_, McpServerState>) -> McpStatus {
+    let inner = state.inner.lock().unwrap_or_else(|e| e.into_inner());
+    build_status(inner.running, inner.port)
+}
+
+#[tauri::command]
+pub fn mcp_start(
+    port: Option<u16>,
+    #[allow(unused_variables)] app: tauri::AppHandle,
+    state: tauri::State<'_, McpServerState>,
+) -> Result<McpStatus, String> {
+    #[cfg(not(desktop))]
+    {
+        let _ = (port, state);
+        return Err("El servidor MCP local solo está disponible en Desktop.".to_string());
+    }
+
+    #[cfg(desktop)]
+    {
+        let target_port = port.filter(|p| *p > 0).unwrap_or(DEFAULT_MCP_PORT);
+        let mut inner = state.inner.lock().unwrap_or_else(|e| e.into_inner());
+
+        if inner.running && inner.port == target_port {
+            return Ok(build_status(true, target_port));
+        }
+
+        if let Some(flag) = inner.shutdown.take() {
+            flag.store(true, Ordering::SeqCst);
+        }
+        inner.running = false;
+        drop(inner);
+
+        if target_port != 0 {
+            std::thread::sleep(Duration::from_millis(60));
+        }
+
+        let listener = TcpListener::bind(("127.0.0.1", target_port))
+            .map_err(|e| format!("No se pudo iniciar MCP en 127.0.0.1:{}: {}", target_port, e))?;
+        listener
+            .set_nonblocking(true)
+            .map_err(|e| format!("Error configurando socket MCP: {}", e))?;
+
+        let actual_port = listener.local_addr().map(|a| a.port()).unwrap_or(target_port);
+        let shutdown = Arc::new(AtomicBool::new(false));
+        let shutdown_thread = Arc::clone(&shutdown);
+        let pending_thread = Arc::clone(&state.pending);
+        let req_seq = Arc::new(std::sync::atomic::AtomicU64::new(1));
+
+        {
+            let mut inner = state.inner.lock().unwrap_or_else(|e| e.into_inner());
+            inner.running = true;
+            inner.port = actual_port;
+            inner.shutdown = Some(shutdown);
+        }
+
+        std::thread::spawn(move || {
+            while !shutdown_thread.load(Ordering::SeqCst) {
+                match listener.accept() {
+                    Ok((stream, _addr)) => {
+                        let app_clone = app.clone();
+                        let pending_clone = Arc::clone(&pending_thread);
+                        let id_num = req_seq.fetch_add(1, Ordering::Relaxed);
+                        std::thread::spawn(move || {
+                            handle_connection(stream, app_clone, pending_clone, id_num);
+                        });
+                    }
+                    Err(ref e) if e.kind() == std::io::ErrorKind::WouldBlock => {
+                        std::thread::sleep(Duration::from_millis(40));
+                    }
+                    Err(_) => {
+                        std::thread::sleep(Duration::from_millis(80));
+                    }
+                }
+            }
+        });
+
+        Ok(build_status(true, actual_port))
+    }
+}
+
+#[tauri::command]
+pub fn mcp_stop(state: tauri::State<'_, McpServerState>) -> Result<McpStatus, String> {
+    let mut inner = state.inner.lock().unwrap_or_else(|e| e.into_inner());
+    #[cfg(desktop)]
+    if let Some(flag) = inner.shutdown.take() {
+        flag.store(true, Ordering::SeqCst);
+    }
+    inner.running = false;
+    Ok(build_status(false, inner.port))
+}
+
+#[tauri::command]
+pub fn mcp_tool_response(
+    request_id: String,
+    result: Value,
+    is_error: bool,
+    state: tauri::State<'_, McpServerState>,
+) -> Result<(), String> {
+    #[cfg(not(desktop))]
+    {
+        let _ = (request_id, result, is_error, state);
+        return Ok(());
+    }
+
+    #[cfg(desktop)]
+    {
+        let tx = {
+            let mut pending = state.pending.lock().unwrap_or_else(|e| e.into_inner());
+            pending.remove(&request_id)
+        };
+        if let Some(sender) = tx {
+            let _ = sender.send(McpToolReply { result, is_error });
+        }
+        Ok(())
+    }
+}
+
+#[cfg(desktop)]
+fn write_http_response(
+    stream: &mut TcpStream,
+    status: &str,
+    extra_headers: &[(&str, &str)],
+    body: Option<&str>,
+) {
+    let payload = body.unwrap_or("");
+    let mut resp = format!(
+        "HTTP/1.1 {}\r\nContent-Length: {}\r\nConnection: close\r\nAccess-Control-Allow-Origin: *\r\nAccess-Control-Allow-Methods: POST, OPTIONS\r\nAccess-Control-Allow-Headers: Content-Type, Accept, Mcp-Session-Id\r\n",
+        status,
+        payload.len()
+    );
+    for (k, v) in extra_headers {
+        resp.push_str(&format!("{}: {}\r\n", k, v));
+    }
+    resp.push_str("\r\n");
+    let _ = stream.write_all(resp.as_bytes());
+    if !payload.is_empty() {
+        let _ = stream.write_all(payload.as_bytes());
+    }
+    let _ = stream.flush();
+}
+
+#[cfg(desktop)]
+fn read_http_request(stream: &mut TcpStream) -> Option<(String, String, Vec<u8>)> {
+    let _ = stream.set_read_timeout(Some(Duration::from_secs(5)));
+    let mut buf = Vec::with_capacity(4096);
+    let mut tmp = [0u8; 2048];
+    let header_end;
+
+    loop {
+        match stream.read(&mut tmp) {
+            Ok(0) => return None,
+            Ok(n) => {
+                buf.extend_from_slice(&tmp[..n]);
+                if let Some(pos) = buf.windows(4).position(|w| w == b"\r\n\r\n") {
+                    header_end = pos;
+                    break;
+                }
+                if buf.len() > 64 * 1024 {
+                    return None;
+                }
+            }
+            Err(_) => return None,
+        }
+    }
+
+    let header_str = String::from_utf8_lossy(&buf[..header_end]);
+    let mut lines = header_str.lines();
+    let request_line = lines.next()?.trim();
+    let mut parts = request_line.split_whitespace();
+    let method = parts.next()?.to_uppercase();
+    let path = parts.next()?.split('?').next().unwrap_or("/").to_string();
+
+    let mut content_length: usize = 0;
+    for line in lines {
+        if let Some((k, v)) = line.split_once(':') {
+            if k.trim().eq_ignore_ascii_case("content-length") {
+                content_length = v.trim().parse::<usize>().unwrap_or(0);
+            }
+        }
+    }
+
+    let body_start = header_end + 4;
+    let mut body = buf[body_start..].to_vec();
+    while body.len() < content_length {
+        match stream.read(&mut tmp) {
+            Ok(0) => break,
+            Ok(n) => body.extend_from_slice(&tmp[..n]),
+            Err(_) => break,
+        }
+        if body.len() > 4 * 1024 * 1024 {
+            return None;
+        }
+    }
+    body.truncate(content_length);
+
+    Some((method, path, body))
+}
+
+#[cfg(desktop)]
+fn mcp_tools_schema() -> Value {
+    json!([
+        {
+            "name": "get_planner_overview",
+            "description": "Get today's date, spaces, task lists (with their tasks), current week days, scheduled day/time-block tasks, and subtasks from WeekToDo.",
+            "inputSchema": {
+                "type": "object",
+                "properties": {
+                    "anchorDate": { "type": "string", "description": "Optional YYYY-MM-DD date to inspect a different week." }
+                }
+            }
+        },
+        {
+            "name": "search_tasks",
+            "description": "Search tasks and lists in WeekToDo by text query.",
+            "inputSchema": {
+                "type": "object",
+                "properties": {
+                    "query": { "type": "string", "description": "Search query text." },
+                    "limit": { "type": "number", "description": "Optional max results (default 30)." }
+                },
+                "required": ["query"]
+            }
+        },
+        {
+            "name": "create_task",
+            "description": "Create a new task in a specific day (with optional time block or recurrence) OR in a custom list (by listId or listTitle).",
+            "inputSchema": {
+                "type": "object",
+                "properties": {
+                    "title": { "type": "string", "description": "Task title." },
+                    "scheduledDate": { "type": "string", "description": "YYYY-MM-DD day container (mutually exclusive with listId/listTitle)." },
+                    "startMinute": { "type": "number", "description": "Start minute 0..1439 (e.g. 540 for 09:00) to schedule a time block." },
+                    "durationMinutes": { "type": "number", "description": "Duration in minutes (> 0, default 60 when startMinute is provided)." },
+                    "listId": { "type": "string", "description": "Target list UUID (mutually exclusive with scheduledDate)." },
+                    "listTitle": { "type": "string", "description": "Target list title (resolved automatically if listId is omitted)." },
+                    "notes": { "type": "string" },
+                    "color": { "type": "string" },
+                    "subtasks": { "type": "array", "items": { "type": "string" } },
+                    "rrule": { "type": "string", "description": "Optional RRULE (e.g. FREQ=DAILY, FREQ=WEEKLY;BYDAY=MO,TU,WE,TH,FR)." },
+                    "recurrenceEndDate": { "type": "string", "description": "Optional YYYY-MM-DD recurrence end date." }
+                },
+                "required": ["title"]
+            }
+        },
+        {
+            "name": "update_task",
+            "description": "Update an existing task's title, notes, time block, color, or recurrence rule.",
+            "inputSchema": {
+                "type": "object",
+                "properties": {
+                    "taskId": { "type": "string" },
+                    "title": { "type": "string" },
+                    "notes": { "type": ["string", "null"] },
+                    "startMinute": { "type": ["number", "null"] },
+                    "durationMinutes": { "type": ["number", "null"] },
+                    "color": { "type": ["string", "null"] },
+                    "rrule": { "type": ["string", "null"] },
+                    "recurrenceEndDate": { "type": ["string", "null"] }
+                },
+                "required": ["taskId"]
+            }
+        },
+        {
+            "name": "complete_task",
+            "description": "Mark a task or subtask as completed or pending.",
+            "inputSchema": {
+                "type": "object",
+                "properties": {
+                    "taskId": { "type": "string" },
+                    "completed": { "type": "boolean" }
+                },
+                "required": ["taskId", "completed"]
+            }
+        },
+        {
+            "name": "move_task",
+            "description": "Move a root task to another day (scheduledDate + optional startMinute/durationMinutes) OR to a list (listId/listTitle).",
+            "inputSchema": {
+                "type": "object",
+                "properties": {
+                    "taskId": { "type": "string" },
+                    "scheduledDate": { "type": "string" },
+                    "startMinute": { "type": ["number", "null"] },
+                    "durationMinutes": { "type": ["number", "null"] },
+                    "listId": { "type": "string" },
+                    "listTitle": { "type": "string" }
+                },
+                "required": ["taskId"]
+            }
+        },
+        {
+            "name": "delete_task",
+            "description": "Soft-delete a task or subtask by its id.",
+            "inputSchema": {
+                "type": "object",
+                "properties": {
+                    "taskId": { "type": "string" }
+                },
+                "required": ["taskId"]
+            }
+        },
+        {
+            "name": "create_list",
+            "description": "Create a new board list in WeekToDo.",
+            "inputSchema": {
+                "type": "object",
+                "properties": {
+                    "title": { "type": "string" },
+                    "spaceId": { "type": ["string", "null"] }
+                },
+                "required": ["title"]
+            }
+        },
+        {
+            "name": "create_subtask",
+            "description": "Create a subtask inside a root task (max depth 1).",
+            "inputSchema": {
+                "type": "object",
+                "properties": {
+                    "parentTaskId": { "type": "string" },
+                    "title": { "type": "string" }
+                },
+                "required": ["parentTaskId", "title"]
+            }
+        },
+        {
+            "name": "rollover_overdue",
+            "description": "Move all overdue pending tasks from past dates to today.",
+            "inputSchema": {
+                "type": "object",
+                "properties": {}
+            }
+        }
+    ])
+}
+
+#[cfg(desktop)]
+fn handle_connection(
+    mut stream: TcpStream,
+    app: tauri::AppHandle,
+    pending: PendingMap,
+    seq: u64,
+) {
+    let Some((method, path, body)) = read_http_request(&mut stream) else {
+        return;
+    };
+
+    if method == "OPTIONS" {
+        write_http_response(&mut stream, "204 No Content", &[("Allow", "POST, OPTIONS")], None);
+        return;
+    }
+
+    if path != "/mcp" && path != "/" {
+        write_http_response(
+            &mut stream,
+            "404 Not Found",
+            &[("Content-Type", "application/json")],
+            Some(r#"{"error":"Use /mcp endpoint"}"#),
+        );
+        return;
+    }
+
+    if method == "GET" {
+        write_http_response(
+            &mut stream,
+            "405 Method Not Allowed",
+            &[("Allow", "POST, OPTIONS")],
+            None,
+        );
+        return;
+    }
+
+    if method != "POST" {
+        write_http_response(&mut stream, "405 Method Not Allowed", &[("Allow", "POST, OPTIONS")], None);
+        return;
+    }
+
+    let req: Value = match serde_json::from_slice(&body) {
+        Ok(v) => v,
+        Err(e) => {
+            let err = json!({
+                "jsonrpc": "2.0",
+                "id": null,
+                "error": { "code": -32700, "message": format!("Parse error: {}", e) }
+            });
+            write_http_response(
+                &mut stream,
+                "400 Bad Request",
+                &[("Content-Type", "application/json")],
+                Some(&err.to_string()),
+            );
+            return;
+        }
+    };
+
+    let id = req.get("id").cloned();
+    let rpc_method = req.get("method").and_then(|v| v.as_str()).unwrap_or("");
+
+    // Notifications (no id) -> 202 Accepted
+    if id.is_none() || id == Some(Value::Null) {
+        write_http_response(&mut stream, "202 Accepted", &[], None);
+        return;
+    }
+    let id = id.unwrap();
+
+    let response = match rpc_method {
+        "initialize" => json!({
+            "jsonrpc": "2.0",
+            "id": id,
+            "result": {
+                "protocolVersion": "2025-03-26",
+                "capabilities": {
+                    "tools": { "listChanged": false }
+                },
+                "serverInfo": {
+                    "name": "weektodo",
+                    "version": "3.0.0"
+                }
+            }
+        }),
+        "ping" => json!({
+            "jsonrpc": "2.0",
+            "id": id,
+            "result": {}
+        }),
+        "tools/list" => json!({
+            "jsonrpc": "2.0",
+            "id": id,
+            "result": {
+                "tools": mcp_tools_schema()
+            }
+        }),
+        "tools/call" => {
+            let params = req.get("params").cloned().unwrap_or_else(|| json!({}));
+            let tool_name = params
+                .get("name")
+                .and_then(|v| v.as_str())
+                .unwrap_or("")
+                .to_string();
+            let arguments = params.get("arguments").cloned().unwrap_or_else(|| json!({}));
+            let request_id = format!("mcp-{}", seq);
+
+            let (tx, rx) = mpsc::channel::<McpToolReply>();
+            {
+                let mut map = pending.lock().unwrap_or_else(|e| e.into_inner());
+                map.insert(request_id.clone(), tx);
+            }
+
+            let emit_res = app.emit(
+                "mcp-tool-call",
+                McpToolCallEvent {
+                    request_id: request_id.clone(),
+                    name: tool_name.clone(),
+                    arguments,
+                },
+            );
+
+            if let Err(e) = emit_res {
+                let mut map = pending.lock().unwrap_or_else(|e| e.into_inner());
+                map.remove(&request_id);
+                json!({
+                    "jsonrpc": "2.0",
+                    "id": id,
+                    "result": {
+                        "content": [{ "type": "text", "text": format!("Failed to dispatch tool '{}': {}", tool_name, e) }],
+                        "isError": true
+                    }
+                })
+            } else {
+                match rx.recv_timeout(Duration::from_secs(30)) {
+                    Ok(reply) => {
+                        let text = if let Some(s) = reply.result.as_str() {
+                            s.to_string()
+                        } else {
+                            serde_json::to_string_pretty(&reply.result)
+                                .unwrap_or_else(|_| reply.result.to_string())
+                        };
+                        json!({
+                            "jsonrpc": "2.0",
+                            "id": id,
+                            "result": {
+                                "content": [{ "type": "text", "text": text }],
+                                "isError": reply.is_error
+                            }
+                        })
+                    }
+                    Err(_) => {
+                        let mut map = pending.lock().unwrap_or_else(|e| e.into_inner());
+                        map.remove(&request_id);
+                        json!({
+                            "jsonrpc": "2.0",
+                            "id": id,
+                            "result": {
+                                "content": [{ "type": "text", "text": format!("Timeout waiting for WeekToDo frontend to execute tool '{}'", tool_name) }],
+                                "isError": true
+                            }
+                        })
+                    }
+                }
+            }
+        }
+        _ => json!({
+            "jsonrpc": "2.0",
+            "id": id,
+            "error": {
+                "code": -32601,
+                "message": format!("Method not found: {}", rpc_method)
+            }
+        }),
+    };
+
+    write_http_response(
+        &mut stream,
+        "200 OK",
+        &[("Content-Type", "application/json")],
+        Some(&response.to_string()),
+    );
+}

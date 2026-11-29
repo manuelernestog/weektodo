@@ -1,3 +1,4 @@
+mod mcp_server;
 mod sync_fs;
 mod sync_http;
 
@@ -96,7 +97,12 @@ pub fn run() {
         });
 
     let app = builder
+        .manage(mcp_server::McpServerState::default())
         .invoke_handler(tauri::generate_handler![
+            mcp_server::mcp_start,
+            mcp_server::mcp_stop,
+            mcp_server::mcp_status,
+            mcp_server::mcp_tool_response,
             sync_fs::sync_fs_list,
             sync_fs::sync_fs_read,
             sync_fs::sync_fs_write,

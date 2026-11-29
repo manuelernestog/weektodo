@@ -1,0 +1,554 @@
+import { invoke } from '@tauri-apps/api/core';
+import { listen, type UnlistenFn } from '@tauri-apps/api/event';
+import { commands } from '$lib/commands';
+import { isTauriRuntime } from '$lib/db';
+import { formatMinutes, getWeekDays, getWeekQueryBounds, todayDateKey } from '$lib/domain/dates';
+import { buildRRule, expandRecurrenceInRange, parseRRule } from '$lib/domain/recurrence';
+import type { Task } from '$lib/domain/types';
+import { i18n } from '$lib/i18n';
+import { plannerStore } from '$lib/stores/planner.svelte';
+import { uiStore } from '$lib/stores/ui.svelte';
+
+const STORAGE_KEY = 'weektodo_mcp_config';
+const DEFAULT_PORT = 3847;
+
+interface McpConfig {
+	enabled: boolean;
+	port: number;
+}
+
+interface McpStatus {
+	running: boolean;
+	port: number;
+	url: string;
+}
+
+interface McpToolCallEvent {
+	requestId: string;
+	name: string;
+	arguments: Record<string, unknown>;
+}
+
+function readStoredConfig(): McpConfig {
+	if (typeof localStorage === 'undefined') {
+		return { enabled: false, port: DEFAULT_PORT };
+	}
+	try {
+		const raw = localStorage.getItem(STORAGE_KEY);
+		if (!raw) return { enabled: false, port: DEFAULT_PORT };
+		const parsed = JSON.parse(raw) as Partial<McpConfig>;
+		const port =
+			typeof parsed.port === 'number' &&
+			Number.isInteger(parsed.port) &&
+			parsed.port >= 1024 &&
+			parsed.port <= 65535
+				? parsed.port
+				: DEFAULT_PORT;
+		return {
+			enabled: Boolean(parsed.enabled),
+			port
+		};
+	} catch {
+		return { enabled: false, port: DEFAULT_PORT };
+	}
+}
+
+function sanitizeMcpRRule(raw: unknown): string | null {
+	if (typeof raw !== 'string') return null;
+	const cleaned = raw.trim().replace(/^RRULE:/i, '').trim();
+	if (!/\bFREQ=(DAILY|WEEKLY|MONTHLY|YEARLY)\b/i.test(cleaned)) return null;
+	return buildRRule(parseRRule(cleaned));
+}
+
+class McpStore {
+	private initial = readStoredConfig();
+	enabled = $state<boolean>(this.initial.enabled);
+	port = $state<number>(this.initial.port);
+	running = $state<boolean>(false);
+	url = $state<string>(`http://127.0.0.1:${this.initial.port}/mcp`);
+	busy = $state<boolean>(false);
+	error = $state<string | null>(null);
+	lastToolCall = $state<string | null>(null);
+	private unlisten: UnlistenFn | null = null;
+	private initialized = false;
+
+	private persist() {
+		if (typeof localStorage !== 'undefined') {
+			localStorage.setItem(
+				STORAGE_KEY,
+				JSON.stringify({ enabled: this.enabled, port: this.port })
+			);
+		}
+	}
+
+	async init(): Promise<void> {
+		if (this.initialized || !isTauriRuntime()) return;
+		this.initialized = true;
+
+		this.unlisten = await listen<McpToolCallEvent>('mcp-tool-call', (event) => {
+			void this.handleToolCall(event.payload);
+		});
+
+		try {
+			const status = await invoke<McpStatus>('mcp_status');
+			this.running = status.running;
+			this.url = status.url;
+			if (this.enabled && !status.running) {
+				await this.start();
+			}
+		} catch (err) {
+			this.error = err instanceof Error ? err.message : String(err);
+		}
+	}
+
+	destroy() {
+		this.unlisten?.();
+		this.unlisten = null;
+	}
+
+	async start(): Promise<void> {
+		if (!isTauriRuntime() || this.busy) return;
+		this.busy = true;
+		this.error = null;
+		try {
+			const status = await invoke<McpStatus>('mcp_start', { port: this.port });
+			this.running = status.running;
+			this.port = status.port;
+			this.url = status.url;
+			this.enabled = true;
+			this.persist();
+		} catch (err) {
+			this.error = err instanceof Error ? err.message : String(err);
+			this.enabled = false;
+			this.running = false;
+			this.persist();
+		} finally {
+			this.busy = false;
+		}
+	}
+
+	async stop(): Promise<void> {
+		if (!isTauriRuntime() || this.busy) return;
+		this.busy = true;
+		this.error = null;
+		try {
+			const status = await invoke<McpStatus>('mcp_stop');
+			this.running = status.running;
+			this.url = status.url;
+			this.enabled = false;
+			this.persist();
+		} catch (err) {
+			this.error = err instanceof Error ? err.message : String(err);
+		} finally {
+			this.busy = false;
+		}
+	}
+
+	async setEnabled(next: boolean): Promise<void> {
+		if (next) {
+			await this.start();
+		} else {
+			await this.stop();
+		}
+	}
+
+	async setPort(nextPort: number): Promise<void> {
+		if (!Number.isInteger(nextPort) || nextPort < 1024 || nextPort > 65535) {
+			this.error = 'El puerto debe estar entre 1024 y 65535.';
+			return;
+		}
+		this.port = nextPort;
+		this.url = `http://127.0.0.1:${nextPort}/mcp`;
+		this.persist();
+		if (this.running || this.enabled) {
+			await this.start();
+		}
+	}
+
+	getClientConfigJson(): string {
+		return JSON.stringify(
+			{
+				mcpServers: {
+					weektodo: {
+						url: this.url
+					}
+				}
+			},
+			null,
+			2
+		);
+	}
+
+	getStdioBridgeCommand(): string {
+		return `npx -y mcp-remote ${this.url}`;
+	}
+
+	private async resolveTargetListId(
+		rawListId?: string | null,
+		rawListTitle?: string | null
+	): Promise<string | null> {
+		if (plannerStore.allLists.length === 0) {
+			await plannerStore.refreshSpaces();
+		}
+		if (rawListId) {
+			const byId = plannerStore.allLists.find((l) => l.id === rawListId);
+			if (byId) return byId.id;
+		}
+		for (const candidate of [rawListTitle, rawListId]) {
+			const key = candidate?.trim().toLowerCase();
+			if (!key) continue;
+			const byTitle = plannerStore.allLists.find((l) => l.title.trim().toLowerCase() === key);
+			if (byTitle) return byTitle.id;
+		}
+		return null;
+	}
+
+	private async handleToolCall(payload: McpToolCallEvent): Promise<void> {
+		this.lastToolCall = payload.name;
+		try {
+			const result = await this.executeTool(payload.name, payload.arguments ?? {});
+			await invoke('mcp_tool_response', {
+				requestId: payload.requestId,
+				result,
+				isError: false
+			});
+		} catch (err) {
+			const msg = err instanceof Error ? err.message : String(err);
+			await invoke('mcp_tool_response', {
+				requestId: payload.requestId,
+				result: { error: msg },
+				isError: true
+			});
+		}
+	}
+
+	private async executeTool(name: string, args: Record<string, unknown>): Promise<unknown> {
+		if (name === 'get_planner_overview') {
+			const anchor =
+				typeof args.anchorDate === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(args.anchorDate)
+					? args.anchorDate
+					: plannerStore.anchorDate;
+
+			const [spaces, allLists, rules] = await Promise.all([
+				commands.listSpaces(),
+				commands.listAllLists(),
+				commands.listRecurrenceRules()
+			]);
+			const { startDate, endDate } = getWeekQueryBounds(anchor, uiStore.weekStartsOn);
+			const [weekRealTasks, allListTasks] = await Promise.all([
+				commands.listWeekTasks(startDate, endDate),
+				commands.listTasksForLists(allLists.map((l) => l.id))
+			]);
+
+			const materializedKeys = new Set<string>();
+			const rootRealWeek = weekRealTasks.filter((t) => {
+				if (t.parentId === null && t.recurrenceId && t.occurrenceDate) {
+					materializedKeys.add(`${t.recurrenceId}:${t.occurrenceDate}`);
+				}
+				return t.parentId === null && !t.isSkipped;
+			});
+
+			const days = getWeekDays(anchor, uiStore.weekStartsOn, i18n.locale, uiStore.visibleDays);
+			const visibleDates = new Set(days.map((d) => d.dateKey));
+
+			const virtualForWeek: Task[] = [];
+			for (const rule of rules) {
+				if (rule.deletedAt !== null) continue;
+				const dates = expandRecurrenceInRange(rule, startDate, endDate);
+				for (const d of dates) {
+					if (!visibleDates.has(d)) continue;
+					if (materializedKeys.has(`${rule.id}:${d}`)) continue;
+					virtualForWeek.push({
+						id: `virtual:${rule.id}:${d}`,
+						parentId: null,
+						title: rule.title,
+						notes: rule.notes,
+						completed: false,
+						completedAt: null,
+						scheduledDate: d,
+						startMinute: rule.startMinute,
+						durationMinutes: rule.durationMinutes,
+						color: rule.color,
+						reminderAt: null,
+						listId: null,
+						linkedListId: rule.linkedListId,
+						linkedSpaceId: rule.linkedSpaceId,
+						recurrenceId: rule.id,
+						occurrenceDate: d,
+						isSkipped: false,
+						sortOrder: 900_000,
+						updatedAt: rule.updatedAt,
+						deletedAt: null
+					});
+				}
+			}
+
+			const allWeekTasks = [...rootRealWeek, ...virtualForWeek];
+			const weekDays = days.map((d) => {
+				const dayTasks = allWeekTasks
+					.filter((t) => t.scheduledDate === d.dateKey)
+					.map((t) => ({
+						id: t.id,
+						title: t.title,
+						completed: t.completed,
+						hasSpecificTime: t.startMinute !== null,
+						time:
+							t.startMinute !== null
+								? formatMinutes(t.startMinute, uiStore.timeFormat)
+								: null,
+						startMinute: t.startMinute,
+						durationMinutes: t.durationMinutes,
+						notes: t.notes,
+						isRecurring: Boolean(t.recurrenceId),
+						subtasks: weekRealTasks
+							.filter((s) => s.parentId === t.id)
+							.map((s) => ({ id: s.id, title: s.title, completed: s.completed }))
+					}));
+				return {
+					date: d.dateKey,
+					label: `${d.weekdayLabel} ${d.dayNumber}`,
+					isToday: d.isToday,
+					taskCount: dayTasks.length,
+					tasks: dayTasks
+				};
+			});
+
+			const lists = allLists.map((l) => {
+				const items = allListTasks
+					.filter((t) => t.parentId === null && t.listId === l.id)
+					.map((t) => ({
+						id: t.id,
+						title: t.title,
+						completed: t.completed,
+						durationMinutes: t.durationMinutes,
+						notes: t.notes,
+						subtasks: allListTasks
+							.filter((s) => s.parentId === t.id)
+							.map((s) => ({ id: s.id, title: s.title, completed: s.completed }))
+					}));
+				return {
+					id: l.id,
+					title: l.title,
+					spaceId: l.spaceId,
+					taskCount: items.length,
+					tasks: items
+				};
+			});
+
+			return {
+				today: todayDateKey(),
+				activeSpaceId: uiStore.activeSpaceId,
+				spaces: spaces.map((s) => ({ id: s.id, title: s.title })),
+				lists,
+				weekDays
+			};
+		}
+
+		if (name === 'search_tasks') {
+			const query = typeof args.query === 'string' ? args.query.trim() : '';
+			if (!query) throw new Error('query es requerido.');
+			const limit = typeof args.limit === 'number' && args.limit > 0 ? Math.round(args.limit) : 30;
+			return commands.search(query, limit);
+		}
+
+		if (name === 'create_list') {
+			const title = typeof args.title === 'string' ? args.title.trim() : '';
+			if (!title) throw new Error('title es requerido.');
+			const spaceId =
+				typeof args.spaceId === 'string' && args.spaceId.trim()
+					? args.spaceId.trim()
+					: uiStore.activeSpaceId;
+			return plannerStore.createList(title, spaceId);
+		}
+
+		if (name === 'create_subtask') {
+			const parentTaskId = typeof args.parentTaskId === 'string' ? args.parentTaskId.trim() : '';
+			const title = typeof args.title === 'string' ? args.title.trim() : '';
+			if (!parentTaskId || !title) throw new Error('parentTaskId y title son requeridos.');
+			return plannerStore.createSubtask(parentTaskId, title);
+		}
+
+		if (name === 'create_task') {
+			const title = typeof args.title === 'string' ? args.title.trim() : '';
+			if (!title) throw new Error('title es requerido.');
+
+			const rawListId = typeof args.listId === 'string' ? args.listId.trim() : null;
+			const rawListTitle = typeof args.listTitle === 'string' ? args.listTitle.trim() : null;
+			const hasListTarget = Boolean(rawListId || rawListTitle);
+			const resolvedListId = hasListTarget
+				? await this.resolveTargetListId(rawListId, rawListTitle)
+				: null;
+			if (hasListTarget && !resolvedListId) {
+				throw new Error(`No se encontró la lista "${rawListTitle ?? rawListId}".`);
+			}
+
+			const scheduledDate =
+				typeof args.scheduledDate === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(args.scheduledDate)
+					? args.scheduledDate
+					: todayDateKey();
+			const startMinute =
+				typeof args.startMinute === 'number' &&
+				Number.isInteger(args.startMinute) &&
+				args.startMinute >= 0 &&
+				args.startMinute <= 1439
+					? args.startMinute
+					: null;
+			const durationMinutes =
+				typeof args.durationMinutes === 'number' && args.durationMinutes > 0
+					? Math.round(args.durationMinutes)
+					: startMinute !== null
+						? 60
+						: null;
+			const notes = typeof args.notes === 'string' && args.notes.trim() ? args.notes.trim() : null;
+			const color = typeof args.color === 'string' && args.color.trim() ? args.color.trim() : null;
+			const subtasks = Array.isArray(args.subtasks)
+				? args.subtasks.filter((s): s is string => typeof s === 'string' && s.trim().length > 0)
+				: [];
+			const rrule = sanitizeMcpRRule(args.rrule);
+			const endDate =
+				typeof args.recurrenceEndDate === 'string' &&
+				/^\d{4}-\d{2}-\d{2}$/.test(args.recurrenceEndDate)
+					? args.recurrenceEndDate
+					: null;
+
+			if (rrule && !resolvedListId) {
+				const rule = await commands.createRecurrenceRule({
+					title,
+					notes,
+					rrule,
+					startDate: scheduledDate,
+					endDate,
+					startMinute,
+					durationMinutes,
+					color,
+					reminderOffsetMinutes: null,
+					linkedListId: null,
+					linkedSpaceId: null,
+					subtaskTemplates: subtasks
+				});
+				await plannerStore.refreshAllTaskViews();
+				return { recurrenceRule: rule };
+			}
+
+			let created: Task;
+			if (resolvedListId) {
+				created = await plannerStore.createTaskInList(resolvedListId, title);
+				if (notes || color || durationMinutes) {
+					created = await plannerStore.updateTask(created.id, { notes, color, durationMinutes });
+				}
+			} else if (startMinute !== null) {
+				created = await plannerStore.createTimedBlock(
+					scheduledDate,
+					startMinute,
+					title,
+					durationMinutes ?? 60
+				);
+				if (notes || color) {
+					created = await plannerStore.updateTask(created.id, { notes, color });
+				}
+			} else {
+				created = await plannerStore.createTaskInDay(scheduledDate, title);
+				if (notes || color || durationMinutes) {
+					created = await plannerStore.updateTask(created.id, { notes, color, durationMinutes });
+				}
+			}
+
+			for (const subTitle of subtasks) {
+				await plannerStore.createSubtask(created.id, subTitle);
+			}
+			return created;
+		}
+
+		if (name === 'update_task') {
+			const taskId = typeof args.taskId === 'string' ? args.taskId.trim() : '';
+			if (!taskId) throw new Error('taskId es requerido.');
+			const patch: Parameters<typeof plannerStore.updateTask>[1] = {};
+			if (typeof args.title === 'string' && args.title.trim()) patch.title = args.title.trim();
+			if (args.notes === null || typeof args.notes === 'string') patch.notes = args.notes;
+			if (
+				args.startMinute === null ||
+				(typeof args.startMinute === 'number' && args.startMinute >= 0 && args.startMinute <= 1439)
+			) {
+				patch.startMinute = args.startMinute;
+			}
+			if (
+				args.durationMinutes === null ||
+				(typeof args.durationMinutes === 'number' && args.durationMinutes > 0)
+			) {
+				patch.durationMinutes = args.durationMinutes;
+			}
+			if (args.color === null || typeof args.color === 'string') patch.color = args.color;
+
+			const updated = await plannerStore.updateTask(taskId, patch);
+			if (args.rrule === null) {
+				await plannerStore.setTaskRecurrence(updated.id, null, null);
+			} else if (typeof args.rrule === 'string') {
+				const parsed = sanitizeMcpRRule(args.rrule);
+				if (parsed) {
+					const endDate =
+						typeof args.recurrenceEndDate === 'string' &&
+						/^\d{4}-\d{2}-\d{2}$/.test(args.recurrenceEndDate)
+							? args.recurrenceEndDate
+							: null;
+					await plannerStore.setTaskRecurrence(updated.id, parsed, endDate);
+				}
+			}
+			return updated;
+		}
+
+		if (name === 'complete_task') {
+			const taskId = typeof args.taskId === 'string' ? args.taskId.trim() : '';
+			if (!taskId || typeof args.completed !== 'boolean') {
+				throw new Error('taskId y completed son requeridos.');
+			}
+			await plannerStore.toggleTask(taskId, args.completed);
+			return { taskId, completed: args.completed };
+		}
+
+		if (name === 'move_task') {
+			const taskId = typeof args.taskId === 'string' ? args.taskId.trim() : '';
+			if (!taskId) throw new Error('taskId es requerido.');
+			const rawListId = typeof args.listId === 'string' ? args.listId.trim() : null;
+			const rawListTitle = typeof args.listTitle === 'string' ? args.listTitle.trim() : null;
+			if (rawListId || rawListTitle) {
+				const resolvedListId = await this.resolveTargetListId(rawListId, rawListTitle);
+				if (!resolvedListId) {
+					throw new Error(`No se encontró la lista destino "${rawListTitle ?? rawListId}".`);
+				}
+				await plannerStore.moveTaskToList(taskId, resolvedListId);
+				return { taskId, listId: resolvedListId };
+			}
+			if (typeof args.scheduledDate === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(args.scheduledDate)) {
+				const startMinute =
+					args.startMinute === null ||
+					(typeof args.startMinute === 'number' && args.startMinute >= 0 && args.startMinute <= 1439)
+						? args.startMinute
+						: undefined;
+				const durationMinutes =
+					args.durationMinutes === null ||
+					(typeof args.durationMinutes === 'number' && args.durationMinutes > 0)
+						? args.durationMinutes
+						: undefined;
+				await plannerStore.moveTaskToDay(taskId, args.scheduledDate, startMinute, durationMinutes);
+				return { taskId, scheduledDate: args.scheduledDate, startMinute, durationMinutes };
+			}
+			throw new Error('Debes indicar scheduledDate o listId/listTitle.');
+		}
+
+		if (name === 'delete_task') {
+			const taskId = typeof args.taskId === 'string' ? args.taskId.trim() : '';
+			if (!taskId) throw new Error('taskId es requerido.');
+			await plannerStore.deleteTask(taskId);
+			return { deleted: true, taskId };
+		}
+
+		if (name === 'rollover_overdue') {
+			await plannerStore.rolloverOverdue();
+			return { ok: true, overdueCount: plannerStore.overdueCount };
+		}
+
+		throw new Error(`Herramienta MCP desconocida: ${name}`);
+	}
+}
+
+export const mcpStore = new McpStore();

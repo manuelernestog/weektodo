@@ -14,6 +14,7 @@
 	import Settings from 'lucide-svelte/icons/settings';
 	import Sparkles from 'lucide-svelte/icons/sparkles';
 	import { onMount } from 'svelte';
+	import { mcpStore } from '$lib/ai/mcp.svelte';
 	import AiAssistantDrawer from '$lib/components/ai/AiAssistantDrawer.svelte';
 	import FocusDrawer from '$lib/components/lists/FocusDrawer.svelte';
 	import ListsPanel from '$lib/components/lists/ListsPanel.svelte';
@@ -65,6 +66,7 @@
 			await syncStore.init(async () => {
 				await Promise.all([plannerStore.refreshSpaces(), plannerStore.refreshAllTaskViews()]);
 			});
+			await mcpStore.init();
 		});
 		const timer = setInterval(() => {
 			void checkDueReminders(plannerStore.weekTasks, notifiedReminderKeys);
@@ -77,6 +79,7 @@
 		return () => {
 			clearInterval(timer);
 			clearInterval(syncTimer);
+			mcpStore.destroy();
 		};
 	});
 
