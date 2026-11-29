@@ -1,9 +1,12 @@
 <script lang="ts">
+	import { onDestroy } from 'svelte';
+	import ArrowUp from 'lucide-svelte/icons/arrow-up';
 	import Check from 'lucide-svelte/icons/check';
 	import Eraser from 'lucide-svelte/icons/eraser';
-	import Send from 'lucide-svelte/icons/send';
+	import Mic from 'lucide-svelte/icons/mic';
 	import Settings from 'lucide-svelte/icons/settings';
 	import Sparkles from 'lucide-svelte/icons/sparkles';
+	import Square from 'lucide-svelte/icons/square';
 	import X from 'lucide-svelte/icons/x';
 	import { describeAiAction, PROVIDER_DEFAULTS } from '$lib/ai/client';
 	import type { AiChatMessage, AiProposedAction } from '$lib/ai/types';
@@ -15,9 +18,150 @@
 	import { uiStore } from '$lib/stores/ui.svelte';
 	import { cn } from '$lib/utils';
 
+	type SpeechRecognitionResultLike = {
+		isFinal: boolean;
+		0: { transcript: string };
+	};
+
+	type SpeechRecognitionEventLike = Event & {
+		results: ArrayLike<SpeechRecognitionResultLike>;
+	};
+
+	type SpeechRecognitionErrorEventLike = Event & {
+		error: string;
+	};
+
+	type SpeechRecognitionInstance = {
+		lang: string;
+		continuous: boolean;
+		interimResults: boolean;
+		onresult: ((event: SpeechRecognitionEventLike) => void) | null;
+		onerror: ((event: SpeechRecognitionErrorEventLike) => void) | null;
+		onend: (() => void) | null;
+		start: () => void;
+		stop: () => void;
+		abort: () => void;
+	};
+
 	let promptInput = $state('');
 	let inputEl = $state<HTMLTextAreaElement | null>(null);
 	let messagesContainer = $state<HTMLElement | null>(null);
+	let isListening = $state(false);
+	let voiceHint = $state<string | null>(null);
+
+	let recognition: SpeechRecognitionInstance | null = null;
+	let voiceBaseText = '';
+
+	const supportsFieldSizing =
+		typeof CSS !== 'undefined' &&
+		typeof CSS.supports === 'function' &&
+		CSS.supports('field-sizing', 'content');
+
+	function getSpeechRecognitionCtor(): (new () => SpeechRecognitionInstance) | null {
+		if (typeof window === 'undefined') return null;
+		const win = window as unknown as {
+			SpeechRecognition?: new () => SpeechRecognitionInstance;
+			webkitSpeechRecognition?: new () => SpeechRecognitionInstance;
+		};
+		return win.SpeechRecognition ?? win.webkitSpeechRecognition ?? null;
+	}
+
+	function resolveSpeechLang(): string {
+		const nav = typeof navigator !== 'undefined' ? navigator.language : '';
+		if (nav && nav.toLowerCase().startsWith(i18n.locale)) return nav;
+		return i18n.locale === 'es' ? 'es-ES' : 'en-US';
+	}
+
+	function stopVoiceInput(abort = false) {
+		if (recognition) {
+			recognition.onresult = null;
+			recognition.onerror = null;
+			recognition.onend = null;
+			try {
+				if (abort) {
+					recognition.abort();
+				} else {
+					recognition.stop();
+				}
+			} catch {
+				// Ignorar si ya estaba detenido
+			}
+			recognition = null;
+		}
+		isListening = false;
+	}
+
+	function toggleVoiceInput() {
+		voiceHint = null;
+		if (isListening) {
+			stopVoiceInput();
+			inputEl?.focus();
+			return;
+		}
+
+		const RecognitionCtor = getSpeechRecognitionCtor();
+		if (!RecognitionCtor) {
+			inputEl?.focus();
+			voiceHint = t('aiVoiceUnavailable');
+			return;
+		}
+
+		const rec = new RecognitionCtor();
+		rec.lang = resolveSpeechLang();
+		rec.continuous = true;
+		rec.interimResults = true;
+		voiceBaseText = promptInput;
+
+		rec.onresult = (event) => {
+			let transcript = '';
+			for (let i = 0; i < event.results.length; i++) {
+				const segment = event.results[i]?.[0]?.transcript ?? '';
+				if (segment) {
+					transcript += segment;
+				}
+			}
+			const cleanTranscript = transcript.trimStart();
+			if (!cleanTranscript) {
+				promptInput = voiceBaseText;
+				return;
+			}
+			const needsSpace =
+				voiceBaseText.length > 0 && !/\s$/.test(voiceBaseText);
+			promptInput = `${voiceBaseText}${needsSpace ? ' ' : ''}${cleanTranscript}`;
+			queueMicrotask(() => {
+				if (inputEl) {
+					inputEl.scrollTop = inputEl.scrollHeight;
+				}
+			});
+		};
+
+		rec.onerror = (event) => {
+			const code = event.error;
+			stopVoiceInput();
+			if (code === 'aborted') return;
+			if (code === 'no-speech') {
+				voiceHint = t('aiVoiceNoSpeech');
+			} else {
+				inputEl?.focus();
+				voiceHint = t('aiVoiceDenied');
+			}
+		};
+
+		rec.onend = () => {
+			isListening = false;
+			recognition = null;
+		};
+
+		try {
+			rec.start();
+			recognition = rec;
+			isListening = true;
+		} catch {
+			stopVoiceInput();
+			inputEl?.focus();
+			voiceHint = t('aiVoiceDenied');
+		}
+	}
 
 	function describeActionForMessage(action: AiProposedAction, msg: AiChatMessage): string {
 		return describeAiAction(action, {
@@ -35,7 +179,19 @@
 			queueMicrotask(() => {
 				inputEl?.focus();
 			});
+		} else {
+			stopVoiceInput(true);
+			voiceHint = null;
 		}
+	});
+
+	$effect(() => {
+		// Fallback de auto-ajuste vertical para WebViews sin field-sizing: content
+		const _text = promptInput;
+		const _open = uiStore.aiOpen;
+		if (!_open || !inputEl || supportsFieldSizing) return;
+		inputEl.style.height = 'auto';
+		inputEl.style.height = `${Math.min(inputEl.scrollHeight, 112)}px`;
 	});
 
 	$effect(() => {
@@ -50,6 +206,10 @@
 		}
 	});
 
+	onDestroy(() => {
+		stopVoiceInput(true);
+	});
+
 	function handleWindowKeydown(event: KeyboardEvent) {
 		if (event.key === 'Escape' && uiStore.aiOpen) {
 			uiStore.closeAi();
@@ -57,6 +217,8 @@
 	}
 
 	async function submitPrompt(raw?: string) {
+		if (isListening) stopVoiceInput();
+		voiceHint = null;
 		const text = (raw ?? promptInput).trim();
 		if (!text || aiStore.isLoading) return;
 		if (!raw) promptInput = '';
@@ -66,6 +228,7 @@
 	function handleTextareaKeydown(event: KeyboardEvent) {
 		if (event.key === 'Enter' && !event.shiftKey) {
 			event.preventDefault();
+			if (event.isComposing || event.keyCode === 229) return;
 			void submitPrompt();
 		}
 	}
@@ -270,26 +433,95 @@
 					e.preventDefault();
 					void submitPrompt();
 				}}
-				class="shrink-0 border-t bg-background p-3"
+				class="shrink-0 border-t border-border/60 bg-background/95 px-3 pt-2.5 pb-[max(0.75rem,env(safe-area-inset-bottom,0px))]"
 			>
-				<div class="flex items-end gap-2 rounded-lg border bg-card p-2">
+				{#if isListening || voiceHint}
+					<div
+						role="status"
+						aria-live="polite"
+						class="mb-2 flex items-center justify-between gap-2 px-2 text-[11px] text-muted-foreground"
+					>
+						<div class="flex min-w-0 items-center gap-1.5">
+							{#if isListening}
+								<span
+									class="size-2 shrink-0 animate-pulse rounded-full bg-destructive"
+									aria-hidden="true"
+								></span>
+								<span class="truncate font-medium text-foreground">{t('aiVoiceListening')}</span>
+							{:else if voiceHint}
+								<span class="leading-snug">{voiceHint}</span>
+							{/if}
+						</div>
+						{#if !isListening && voiceHint}
+							<button
+								type="button"
+								aria-label={t('close')}
+								onclick={() => (voiceHint = null)}
+								class="shrink-0 cursor-pointer rounded-full p-0.5 text-muted-foreground/80 transition-colors hover:bg-muted hover:text-foreground"
+							>
+								<X class="size-3" aria-hidden="true" />
+							</button>
+						{/if}
+					</div>
+				{/if}
+
+				<div
+					class={cn(
+						'flex items-end gap-1.5 rounded-[24px] border border-border/80 bg-muted/40 py-1.5 pr-1.5 pl-4 shadow-xs transition-all focus-within:bg-card has-[textarea:focus-visible]:border-ring has-[textarea:focus-visible]:ring-2 has-[textarea:focus-visible]:ring-ring/45',
+						isListening && 'border-destructive/50 bg-card ring-2 ring-destructive/20'
+					)}
+				>
+					<label for="ai-prompt-input" class="sr-only">{t('aiInputPlaceholder')}</label>
 					<textarea
+						id="ai-prompt-input"
+						name="prompt"
 						bind:this={inputEl}
 						bind:value={promptInput}
-						rows={2}
+						rows={1}
+						enterkeyhint="send"
 						placeholder={t('aiInputPlaceholder')}
 						onkeydown={handleTextareaKeydown}
-						class="min-h-[38px] max-h-28 min-w-0 flex-1 resize-none bg-transparent text-xs outline-none placeholder:text-muted-foreground/70"
+						oninput={() => {
+							if (voiceHint) voiceHint = null;
+						}}
+						class="min-h-[34px] max-h-28 w-full min-w-0 flex-1 resize-none bg-transparent py-1.5 text-base leading-[1.35] outline-none [field-sizing:content] placeholder:text-muted-foreground/70 sm:text-[13px]"
 					></textarea>
-					<Button
-						type="submit"
-						size="icon"
-						class="size-8 shrink-0"
-						aria-label={t('aiSend')}
-						disabled={aiStore.isLoading || !promptInput.trim()}
-					>
-						<Send class="size-3.5" />
-					</Button>
+
+					<div class="flex shrink-0 items-center gap-1.5">
+						<Button
+							type="button"
+							variant={isListening ? 'destructive' : 'ghost'}
+							size="icon"
+							class={cn(
+								'size-9 shrink-0 rounded-full transition-all sm:size-8',
+								!isListening &&
+									'text-muted-foreground hover:bg-background hover:text-foreground',
+								isListening && 'animate-pulse shadow-sm'
+							)}
+							title={isListening ? t('aiVoiceStop') : t('aiVoiceStart')}
+							aria-label={isListening ? t('aiVoiceStop') : t('aiVoiceStart')}
+							aria-pressed={isListening}
+							disabled={aiStore.isLoading}
+							onclick={toggleVoiceInput}
+						>
+							{#if isListening}
+								<Square class="size-3 fill-current" aria-hidden="true" />
+							{:else}
+								<Mic class="size-4" aria-hidden="true" />
+							{/if}
+						</Button>
+
+						<Button
+							type="submit"
+							size="icon"
+							class="size-9 shrink-0 rounded-full shadow-xs transition-transform active:scale-95 disabled:opacity-35 sm:size-8"
+							title={t('aiSend')}
+							aria-label={t('aiSend')}
+							disabled={aiStore.isLoading || !promptInput.trim()}
+						>
+							<ArrowUp class="size-4" aria-hidden="true" />
+						</Button>
+					</div>
 				</div>
 			</form>
 		</div>

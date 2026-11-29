@@ -185,6 +185,14 @@ const DICTIONARY = {
 		aiApplied: '{count} cambio(s) aplicados',
 		aiCancelled: 'Cancelado',
 		aiNoActionsSelected: 'Selecciona al menos un cambio para aplicar.',
+		aiVoiceStart: 'Dictar por voz',
+		aiVoiceStop: 'Detener dictado',
+		aiVoiceListening: 'Escuchando… habla para dictar',
+		aiVoiceUnavailable:
+			'Dictado directo no disponible aquí. Usa el dictado del teclado del dispositivo (Fn×2 en Mac, Win+H en Windows o el micrófono del teclado en móvil).',
+		aiVoiceDenied:
+			'No se pudo acceder al micrófono o dictado. Revisa los permisos del sistema o usa el dictado del teclado (Fn×2 / Win+H).',
+		aiVoiceNoSpeech: 'No se detectó voz.',
 		mcpTitle: 'Servidor MCP local',
 		mcpDesc: 'Permite que herramientas externas (Antigravity, Cursor, Claude Desktop, Codex) lean y creen tareas en tu WeekToDo abierto.',
 		mcpEnabled: 'Activar servidor MCP local',
@@ -445,6 +453,14 @@ const DICTIONARY = {
 		aiApplied: '{count} change(s) applied',
 		aiCancelled: 'Cancelled',
 		aiNoActionsSelected: 'Select at least one change to apply.',
+		aiVoiceStart: 'Voice dictation',
+		aiVoiceStop: 'Stop dictation',
+		aiVoiceListening: 'Listening… speak to dictate',
+		aiVoiceUnavailable:
+			'Direct dictation is not available here. Use your device keyboard dictation (Fn×2 on Mac, Win+H on Windows, or your mobile keyboard mic).',
+		aiVoiceDenied:
+			'Could not access microphone or dictation. Check system permissions or use keyboard dictation (Fn×2 / Win+H).',
+		aiVoiceNoSpeech: 'No speech detected.',
 		mcpTitle: 'Local MCP server',
 		mcpDesc: 'Lets external tools (Antigravity, Cursor, Claude Desktop, Codex) read and manage tasks inside your open WeekToDo.',
 		mcpEnabled: 'Enable local MCP server',
