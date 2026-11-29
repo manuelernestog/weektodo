@@ -808,6 +808,8 @@ export class SqliteRepository implements DbRepository {
 				startMinute: null,
 				linkedListId: null,
 				linkedSpaceId: null,
+				recurrenceId: null,
+				occurrenceDate: null,
 				sortOrder,
 				updatedAt: now
 			};
@@ -827,6 +829,8 @@ export class SqliteRepository implements DbRepository {
 				startMinute: null,
 				linkedListId: null,
 				linkedSpaceId: null,
+				recurrenceId: null,
+				occurrenceDate: null,
 				sortOrder,
 				updatedAt: now
 			};
@@ -864,8 +868,8 @@ export class SqliteRepository implements DbRepository {
 			`UPDATE tasks
 			 SET parent_id = $1, list_id = $2, scheduled_date = $3, start_minute = $4,
 			     duration_minutes = $5, linked_list_id = $6, linked_space_id = $7,
-			     sort_order = $8, updated_at = $9
-			 WHERE id = $10`,
+			     recurrence_id = $8, occurrence_date = $9, sort_order = $10, updated_at = $11
+			 WHERE id = $12`,
 			[
 				next.parentId,
 				next.listId,
@@ -874,6 +878,8 @@ export class SqliteRepository implements DbRepository {
 				next.durationMinutes,
 				next.linkedListId,
 				next.linkedSpaceId,
+				next.recurrenceId,
+				next.occurrenceDate,
 				next.sortOrder,
 				now,
 				taskId

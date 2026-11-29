@@ -606,9 +606,18 @@ class PlannerStore {
 
 	async moveTaskToList(taskId: string, listId: string): Promise<Task> {
 		return this.runAction(async () => {
+			const cached = this.getTaskByIdFromCache(taskId);
+			const virtualParsed = parseVirtualTaskId(taskId);
+			const ruleId = virtualParsed?.ruleId ?? cached?.recurrenceId ?? null;
+			const occurrenceDate =
+				virtualParsed?.occurrenceDate ?? cached?.occurrenceDate ?? cached?.scheduledDate ?? null;
+
 			const materialized = await this.ensureMaterialized(taskId);
 			const realId = materialized ? materialized.id : taskId;
 			const moved = await commands.moveTask(realId, { type: 'list', listId });
+			if (ruleId && occurrenceDate) {
+				await commands.materializeRecurrenceOccurrence(ruleId, occurrenceDate, { isSkipped: true });
+			}
 			await this.refreshAllTaskViews();
 			return moved;
 		});
@@ -616,11 +625,20 @@ class PlannerStore {
 
 	async moveTaskToSubtask(taskId: string, parentId: string): Promise<Task> {
 		return this.runAction(async () => {
+			const cached = this.getTaskByIdFromCache(taskId);
+			const virtualParsed = parseVirtualTaskId(taskId);
+			const ruleId = virtualParsed?.ruleId ?? cached?.recurrenceId ?? null;
+			const occurrenceDate =
+				virtualParsed?.occurrenceDate ?? cached?.occurrenceDate ?? cached?.scheduledDate ?? null;
+
 			const materializedTask = await this.ensureMaterialized(taskId);
 			const materializedParent = await this.ensureMaterialized(parentId);
 			const realId = materializedTask ? materializedTask.id : taskId;
 			const realParentId = materializedParent ? materializedParent.id : parentId;
 			const moved = await commands.moveTask(realId, { type: 'subtask', parentId: realParentId });
+			if (ruleId && occurrenceDate) {
+				await commands.materializeRecurrenceOccurrence(ruleId, occurrenceDate, { isSkipped: true });
+			}
 			await this.refreshAllTaskViews();
 			return moved;
 		});

@@ -515,6 +515,8 @@ export class LocalRepository implements DbRepository {
 				startMinute: null,
 				linkedListId: null,
 				linkedSpaceId: null,
+				recurrenceId: null,
+				occurrenceDate: null,
 				sortOrder:
 					target.sortOrder ??
 					this.nextOrder(
@@ -531,6 +533,8 @@ export class LocalRepository implements DbRepository {
 				startMinute: null,
 				linkedListId: null,
 				linkedSpaceId: null,
+				recurrenceId: null,
+				occurrenceDate: null,
 				sortOrder:
 					target.sortOrder ??
 					this.nextOrder(
