@@ -236,9 +236,10 @@
 	async function handleSaveSpaceEdit(event: SubmitEvent, spaceId: string) {
 		event.preventDefault();
 		const title = editingSpaceTitle.trim();
-		if (!title) return;
+		const current = plannerStore.spaces.find((s) => s.id === spaceId);
 		editingSpaceId = null;
 		editingSpaceTitle = '';
+		if (!title || title === current?.title) return;
 		await plannerStore.updateSpace(spaceId, title);
 	}
 
@@ -630,7 +631,7 @@
 						{:else}
 							<div
 								class={cn(
-									'group/space flex items-center gap-1 rounded-lg px-1 transition-colors hover:bg-accent',
+									'group/space flex items-center gap-1 rounded-lg px-1.5 transition-colors hover:bg-accent',
 									uiStore.activeSpaceId === space.id && 'bg-accent/60 font-medium'
 								)}
 							>
@@ -641,14 +642,14 @@
 										void plannerStore.setActiveSpace(space.id);
 										closeTopMenus();
 									}}
-									class="flex min-w-0 flex-1 items-center justify-between gap-2 py-1.5 pl-1.5 text-left text-xs cursor-pointer"
+									class="flex min-w-0 flex-1 items-center justify-between gap-2 py-1.5 pl-1 text-left text-xs cursor-pointer"
 								>
 									<span class="truncate">{space.title}</span>
 									{#if uiStore.activeSpaceId === space.id}
 										<Check class="size-3.5 shrink-0 text-primary" />
 									{/if}
 								</button>
-								<div class="flex shrink-0 items-center gap-0.5 opacity-60 transition-opacity group-hover/space:opacity-100 focus-within:opacity-100">
+								<div class="hidden shrink-0 items-center gap-0.5 group-hover/space:flex group-focus-within/space:flex">
 									<button
 										type="button"
 										title={t('renameSpace')}
