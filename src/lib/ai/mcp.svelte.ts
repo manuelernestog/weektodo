@@ -1,11 +1,19 @@
 import { invoke } from '@tauri-apps/api/core';
 import { listen, type UnlistenFn } from '@tauri-apps/api/event';
+import {
+	buildListsIndex,
+	findListIdByRef,
+	findSpaceIdByRef,
+	isValidDateKey,
+	queryListTasks,
+	queryOverdueTasks,
+	queryScheduleRange
+} from '$lib/ai/context';
 import { commands } from '$lib/commands';
 import { isTauriRuntime } from '$lib/db';
-import { formatMinutes, getWeekDays, getWeekQueryBounds, todayDateKey } from '$lib/domain/dates';
-import { buildRRule, expandRecurrenceInRange, parseRRule } from '$lib/domain/recurrence';
+import { getWeekQueryBounds, todayDateKey } from '$lib/domain/dates';
+import { buildRRule, parseRRule } from '$lib/domain/recurrence';
 import type { Task } from '$lib/domain/types';
-import { i18n } from '$lib/i18n';
 import { plannerStore } from '$lib/stores/planner.svelte';
 import { uiStore } from '$lib/stores/ui.svelte';
 
@@ -190,17 +198,17 @@ class McpStore {
 		if (plannerStore.allLists.length === 0) {
 			await plannerStore.refreshSpaces();
 		}
-		if (rawListId) {
-			const byId = plannerStore.allLists.find((l) => l.id === rawListId);
-			if (byId) return byId.id;
+		return findListIdByRef(plannerStore.allLists, rawListId, rawListTitle);
+	}
+
+	private async resolveTargetSpaceId(
+		rawSpaceId?: string | null,
+		rawSpaceTitle?: string | null
+	): Promise<string | null> {
+		if (plannerStore.spaces.length === 0) {
+			await plannerStore.refreshSpaces();
 		}
-		for (const candidate of [rawListTitle, rawListId]) {
-			const key = candidate?.trim().toLowerCase();
-			if (!key) continue;
-			const byTitle = plannerStore.allLists.find((l) => l.title.trim().toLowerCase() === key);
-			if (byTitle) return byTitle.id;
-		}
-		return null;
+		return findSpaceIdByRef(plannerStore.spaces, rawSpaceId, rawSpaceTitle);
 	}
 
 	private async handleToolCall(payload: McpToolCallEvent): Promise<void> {
@@ -224,123 +232,84 @@ class McpStore {
 
 	private async executeTool(name: string, args: Record<string, unknown>): Promise<unknown> {
 		if (name === 'get_planner_overview') {
-			const anchor =
-				typeof args.anchorDate === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(args.anchorDate)
-					? args.anchorDate
-					: plannerStore.anchorDate;
+			const today = todayDateKey();
+			const hasRange = isValidDateKey(args.startDate);
+			const anchor = isValidDateKey(args.anchorDate) ? args.anchorDate : today;
+			const bounds = hasRange
+				? {
+						startDate: args.startDate as string,
+						endDate: isValidDateKey(args.endDate)
+							? (args.endDate as string)
+							: (args.startDate as string)
+					}
+				: getWeekQueryBounds(anchor, uiStore.weekStartsOn);
 
 			const [spaces, allLists, rules] = await Promise.all([
 				commands.listSpaces(),
 				commands.listAllLists(),
 				commands.listRecurrenceRules()
 			]);
-			const { startDate, endDate } = getWeekQueryBounds(anchor, uiStore.weekStartsOn);
-			const [weekRealTasks, allListTasks] = await Promise.all([
-				commands.listWeekTasks(startDate, endDate),
-				commands.listTasksForLists(allLists.map((l) => l.id))
+			const [schedule, allListTasks, overdueCount] = await Promise.all([
+				queryScheduleRange(bounds.startDate, bounds.endDate, {
+					preloadedRules: rules,
+					preloadedLists: allLists,
+					preloadedSpaces: spaces
+				}),
+				commands.listTasksForLists(allLists.map((l) => l.id)),
+				commands.countOverdueTasks(today)
 			]);
-
-			const materializedKeys = new Set<string>();
-			const rootRealWeek = weekRealTasks.filter((t) => {
-				if (t.parentId === null && t.recurrenceId && t.occurrenceDate) {
-					materializedKeys.add(`${t.recurrenceId}:${t.occurrenceDate}`);
-				}
-				return t.parentId === null && !t.isSkipped;
-			});
-
-			const days = getWeekDays(anchor, uiStore.weekStartsOn, i18n.locale, uiStore.visibleDays);
-			const visibleDates = new Set(days.map((d) => d.dateKey));
-
-			const virtualForWeek: Task[] = [];
-			for (const rule of rules) {
-				if (rule.deletedAt !== null) continue;
-				const dates = expandRecurrenceInRange(rule, startDate, endDate);
-				for (const d of dates) {
-					if (!visibleDates.has(d)) continue;
-					if (materializedKeys.has(`${rule.id}:${d}`)) continue;
-					virtualForWeek.push({
-						id: `virtual:${rule.id}:${d}`,
-						parentId: null,
-						title: rule.title,
-						notes: rule.notes,
-						completed: false,
-						completedAt: null,
-						scheduledDate: d,
-						startMinute: rule.startMinute,
-						durationMinutes: rule.durationMinutes,
-						color: rule.color,
-						reminderAt: null,
-						listId: null,
-						linkedListId: rule.linkedListId,
-						linkedSpaceId: rule.linkedSpaceId,
-						recurrenceId: rule.id,
-						occurrenceDate: d,
-						isSkipped: false,
-						sortOrder: 900_000,
-						updatedAt: rule.updatedAt,
-						deletedAt: null
-					});
-				}
-			}
-
-			const allWeekTasks = [...rootRealWeek, ...virtualForWeek];
-			const weekDays = days.map((d) => {
-				const dayTasks = allWeekTasks
-					.filter((t) => t.scheduledDate === d.dateKey)
-					.map((t) => ({
-						id: t.id,
-						title: t.title,
-						completed: t.completed,
-						hasSpecificTime: t.startMinute !== null,
-						time:
-							t.startMinute !== null
-								? formatMinutes(t.startMinute, uiStore.timeFormat)
-								: null,
-						startMinute: t.startMinute,
-						durationMinutes: t.durationMinutes,
-						notes: t.notes,
-						isRecurring: Boolean(t.recurrenceId),
-						subtasks: weekRealTasks
-							.filter((s) => s.parentId === t.id)
-							.map((s) => ({ id: s.id, title: s.title, completed: s.completed }))
-					}));
-				return {
-					date: d.dateKey,
-					label: `${d.weekdayLabel} ${d.dayNumber}`,
-					isToday: d.isToday,
-					taskCount: dayTasks.length,
-					tasks: dayTasks
-				};
-			});
-
-			const lists = allLists.map((l) => {
-				const items = allListTasks
-					.filter((t) => t.parentId === null && t.listId === l.id)
-					.map((t) => ({
-						id: t.id,
-						title: t.title,
-						completed: t.completed,
-						durationMinutes: t.durationMinutes,
-						notes: t.notes,
-						subtasks: allListTasks
-							.filter((s) => s.parentId === t.id)
-							.map((s) => ({ id: s.id, title: s.title, completed: s.completed }))
-					}));
-				return {
-					id: l.id,
-					title: l.title,
-					spaceId: l.spaceId,
-					taskCount: items.length,
-					tasks: items
-				};
-			});
+			const { lists } = buildListsIndex(allLists, allListTasks);
 
 			return {
-				today: todayDateKey(),
+				today,
+				weekStartsOn: uiStore.weekStartsOn,
+				activeViewAnchorDate: plannerStore.anchorDate,
 				activeSpaceId: uiStore.activeSpaceId,
+				range: { startDate: schedule.startDate, endDate: schedule.endDate },
+				overdueCount,
 				spaces: spaces.map((s) => ({ id: s.id, title: s.title })),
 				lists,
-				weekDays
+				weekDays: schedule.days
+			};
+		}
+
+		if (name === 'get_list_tasks') {
+			const res = await queryListTasks({
+				listId: typeof args.listId === 'string' ? args.listId.trim() : null,
+				listTitle: typeof args.listTitle === 'string' ? args.listTitle.trim() : null,
+				spaceId: typeof args.spaceId === 'string' ? args.spaceId.trim() : null,
+				spaceTitle: typeof args.spaceTitle === 'string' ? args.spaceTitle.trim() : null,
+				includeCompleted: Boolean(args.includeCompleted)
+			});
+			return {
+				includeCompleted: Boolean(args.includeCompleted),
+				lists: res.lists
+			};
+		}
+
+		if (name === 'get_overdue_tasks') {
+			const res = await queryOverdueTasks(todayDateKey());
+			return {
+				today: todayDateKey(),
+				count: res.count,
+				tasks: res.tasks
+			};
+		}
+
+		if (name === 'get_tasks_in_range') {
+			if (!isValidDateKey(args.startDate)) {
+				throw new Error('startDate (YYYY-MM-DD) es requerido.');
+			}
+			const endDate = isValidDateKey(args.endDate) ? args.endDate : args.startDate;
+			const schedule = await queryScheduleRange(args.startDate, endDate);
+			const includeOverdue = Boolean(args.includeOverdue);
+			const overdue = includeOverdue ? await queryOverdueTasks(todayDateKey()) : null;
+			return {
+				today: todayDateKey(),
+				startDate: schedule.startDate,
+				endDate: schedule.endDate,
+				days: schedule.days,
+				...(overdue ? { overdueTasks: overdue.tasks } : {})
 			};
 		}
 
@@ -411,6 +380,42 @@ class McpStore {
 					? args.recurrenceEndDate
 					: null;
 
+			const rawLinkedListId =
+				typeof args.linkedListId === 'string' && args.linkedListId.trim()
+					? args.linkedListId.trim()
+					: null;
+			const rawLinkedListTitle =
+				typeof args.linkedListTitle === 'string' && args.linkedListTitle.trim()
+					? args.linkedListTitle.trim()
+					: null;
+			const rawLinkedSpaceId =
+				typeof args.linkedSpaceId === 'string' && args.linkedSpaceId.trim()
+					? args.linkedSpaceId.trim()
+					: null;
+			const rawLinkedSpaceTitle =
+				typeof args.linkedSpaceTitle === 'string' && args.linkedSpaceTitle.trim()
+					? args.linkedSpaceTitle.trim()
+					: null;
+			let linkedListId: string | null = null;
+			let linkedSpaceId: string | null = null;
+			if (!resolvedListId) {
+				if (rawLinkedListId || rawLinkedListTitle) {
+					linkedListId = await this.resolveTargetListId(rawLinkedListId, rawLinkedListTitle);
+					if (!linkedListId) {
+						throw new Error(
+							`No se encontró la lista vinculada "${rawLinkedListTitle ?? rawLinkedListId}".`
+						);
+					}
+				} else if (rawLinkedSpaceId || rawLinkedSpaceTitle) {
+					linkedSpaceId = await this.resolveTargetSpaceId(rawLinkedSpaceId, rawLinkedSpaceTitle);
+					if (!linkedSpaceId) {
+						throw new Error(
+							`No se encontró el espacio vinculado "${rawLinkedSpaceTitle ?? rawLinkedSpaceId}".`
+						);
+					}
+				}
+			}
+
 			if (rrule && !resolvedListId) {
 				const rule = await commands.createRecurrenceRule({
 					title,
@@ -422,8 +427,8 @@ class McpStore {
 					durationMinutes,
 					color,
 					reminderOffsetMinutes: null,
-					linkedListId: null,
-					linkedSpaceId: null,
+					linkedListId,
+					linkedSpaceId,
 					subtaskTemplates: subtasks
 				});
 				await plannerStore.refreshAllTaskViews();
@@ -443,13 +448,24 @@ class McpStore {
 					title,
 					durationMinutes ?? 60
 				);
-				if (notes || color) {
-					created = await plannerStore.updateTask(created.id, { notes, color });
+				if (notes || color || linkedListId || linkedSpaceId) {
+					created = await plannerStore.updateTask(created.id, {
+						...(notes ? { notes } : {}),
+						...(color ? { color } : {}),
+						...(linkedListId ? { linkedListId, linkedSpaceId: null } : {}),
+						...(linkedSpaceId ? { linkedSpaceId, linkedListId: null } : {})
+					});
 				}
 			} else {
 				created = await plannerStore.createTaskInDay(scheduledDate, title);
-				if (notes || color || durationMinutes) {
-					created = await plannerStore.updateTask(created.id, { notes, color, durationMinutes });
+				if (notes || color || durationMinutes || linkedListId || linkedSpaceId) {
+					created = await plannerStore.updateTask(created.id, {
+						...(notes ? { notes } : {}),
+						...(color ? { color } : {}),
+						...(durationMinutes ? { durationMinutes } : {}),
+						...(linkedListId ? { linkedListId, linkedSpaceId: null } : {}),
+						...(linkedSpaceId ? { linkedSpaceId, linkedListId: null } : {})
+					});
 				}
 			}
 
@@ -467,7 +483,10 @@ class McpStore {
 			if (args.notes === null || typeof args.notes === 'string') patch.notes = args.notes;
 			if (
 				args.startMinute === null ||
-				(typeof args.startMinute === 'number' && args.startMinute >= 0 && args.startMinute <= 1439)
+				(typeof args.startMinute === 'number' &&
+					Number.isInteger(args.startMinute) &&
+					args.startMinute >= 0 &&
+					args.startMinute <= 1439)
 			) {
 				patch.startMinute = args.startMinute;
 			}
@@ -475,11 +494,61 @@ class McpStore {
 				args.durationMinutes === null ||
 				(typeof args.durationMinutes === 'number' && args.durationMinutes > 0)
 			) {
-				patch.durationMinutes = args.durationMinutes;
+				patch.durationMinutes =
+					typeof args.durationMinutes === 'number'
+						? Math.round(args.durationMinutes)
+						: args.durationMinutes;
 			}
 			if (args.color === null || typeof args.color === 'string') patch.color = args.color;
 
-			const updated = await plannerStore.updateTask(taskId, patch);
+			const rawLinkedListId =
+				typeof args.linkedListId === 'string' && args.linkedListId.trim()
+					? args.linkedListId.trim()
+					: null;
+			const rawLinkedListTitle =
+				typeof args.linkedListTitle === 'string' && args.linkedListTitle.trim()
+					? args.linkedListTitle.trim()
+					: null;
+			const rawLinkedSpaceId =
+				typeof args.linkedSpaceId === 'string' && args.linkedSpaceId.trim()
+					? args.linkedSpaceId.trim()
+					: null;
+			const rawLinkedSpaceTitle =
+				typeof args.linkedSpaceTitle === 'string' && args.linkedSpaceTitle.trim()
+					? args.linkedSpaceTitle.trim()
+					: null;
+			if (rawLinkedListId || rawLinkedListTitle) {
+				const id = await this.resolveTargetListId(rawLinkedListId, rawLinkedListTitle);
+				if (!id) {
+					throw new Error(
+						`No se encontró la lista vinculada "${rawLinkedListTitle ?? rawLinkedListId}".`
+					);
+				}
+				patch.linkedListId = id;
+				patch.linkedSpaceId = null;
+			} else if (rawLinkedSpaceId || rawLinkedSpaceTitle) {
+				const id = await this.resolveTargetSpaceId(rawLinkedSpaceId, rawLinkedSpaceTitle);
+				if (!id) {
+					throw new Error(
+						`No se encontró el espacio vinculado "${rawLinkedSpaceTitle ?? rawLinkedSpaceId}".`
+					);
+				}
+				patch.linkedSpaceId = id;
+				patch.linkedListId = null;
+			} else {
+				if (args.linkedListId === null || args.linkedListTitle === null) {
+					patch.linkedListId = null;
+				}
+				if (args.linkedSpaceId === null || args.linkedSpaceTitle === null) {
+					patch.linkedSpaceId = null;
+				}
+			}
+
+			const scope =
+				args.scope === 'single' || args.scope === 'future' || args.scope === 'all'
+					? args.scope
+					: 'single';
+			const updated = await plannerStore.updateTask(taskId, patch, scope);
 			if (args.rrule === null) {
 				await plannerStore.setTaskRecurrence(updated.id, null, null);
 			} else if (typeof args.rrule === 'string') {
@@ -521,13 +590,18 @@ class McpStore {
 			if (typeof args.scheduledDate === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(args.scheduledDate)) {
 				const startMinute =
 					args.startMinute === null ||
-					(typeof args.startMinute === 'number' && args.startMinute >= 0 && args.startMinute <= 1439)
+					(typeof args.startMinute === 'number' &&
+						Number.isInteger(args.startMinute) &&
+						args.startMinute >= 0 &&
+						args.startMinute <= 1439)
 						? args.startMinute
 						: undefined;
 				const durationMinutes =
 					args.durationMinutes === null ||
 					(typeof args.durationMinutes === 'number' && args.durationMinutes > 0)
-						? args.durationMinutes
+						? typeof args.durationMinutes === 'number'
+							? Math.round(args.durationMinutes)
+							: args.durationMinutes
 						: undefined;
 				await plannerStore.moveTaskToDay(taskId, args.scheduledDate, startMinute, durationMinutes);
 				return { taskId, scheduledDate: args.scheduledDate, startMinute, durationMinutes };
@@ -538,7 +612,11 @@ class McpStore {
 		if (name === 'delete_task') {
 			const taskId = typeof args.taskId === 'string' ? args.taskId.trim() : '';
 			if (!taskId) throw new Error('taskId es requerido.');
-			await plannerStore.deleteTask(taskId);
+			if (args.scope === 'future' || args.scope === 'all') {
+				await plannerStore.deleteRecurringOccurrence(taskId, args.scope);
+			} else {
+				await plannerStore.deleteTask(taskId);
+			}
 			return { deleted: true, taskId };
 		}
 

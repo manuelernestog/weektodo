@@ -279,6 +279,30 @@ class PlannerStore {
 		return materialized;
 	}
 
+	private async resolveTask(id: string): Promise<Task | null> {
+		const cached = this.getTaskByIdFromCache(id);
+		if (cached) return cached;
+		if (isVirtualTaskId(id) || id.startsWith(VIRTUAL_SUB_PREFIX)) {
+			return null;
+		}
+		return commands.getTaskById(id);
+	}
+
+	private async resolveVirtualSubtask(
+		virtualSub: { ruleId: string; occurrenceDate: string; index: number }
+	): Promise<Task | null> {
+		const materializedParent = await commands.materializeRecurrenceOccurrence(
+			virtualSub.ruleId,
+			virtualSub.occurrenceDate
+		);
+		const dayTasks = await commands.listWeekTasks(
+			virtualSub.occurrenceDate,
+			virtualSub.occurrenceDate
+		);
+		const subs = this.getSubtasksFor(materializedParent.id, dayTasks);
+		return subs[virtualSub.index] ?? null;
+	}
+
 	async prevWeek(): Promise<void> {
 		this.anchorDate = addDays(this.anchorDate, -7);
 		await this.runAction(() => this.refreshWeek(), false);
@@ -454,13 +478,7 @@ class PlannerStore {
 		await this.runAction(async () => {
 			const virtualSub = parseVirtualSubtaskId(id);
 			if (virtualSub) {
-				const materializedParent = await commands.materializeRecurrenceOccurrence(
-					virtualSub.ruleId,
-					virtualSub.occurrenceDate
-				);
-				await this.refreshWeek();
-				const subs = this.getSubtasksFor(materializedParent.id, this.weekTasks);
-				const targetSub = subs[virtualSub.index];
+				const targetSub = await this.resolveVirtualSubtask(virtualSub);
 				if (targetSub) {
 					await commands.toggleTask(targetSub.id, completed);
 				}
@@ -486,111 +504,166 @@ class PlannerStore {
 		scope: 'single' | 'future' | 'all' = 'single'
 	): Promise<Task> {
 		return this.runAction(async () => {
-			const cached = this.getTaskByIdFromCache(id);
+			const virtualSub = parseVirtualSubtaskId(id);
+			if (virtualSub) {
+				const targetSub = await this.resolveVirtualSubtask(virtualSub);
+				if (!targetSub) throw new Error('Subtarea virtual inválida.');
+				const updatedSub = await commands.updateTask(targetSub.id, patch);
+				await this.refreshAllTaskViews();
+				return updatedSub;
+			}
+
+			const cached = await this.resolveTask(id);
 			const virtualParsed = parseVirtualTaskId(id);
 			const ruleId = virtualParsed?.ruleId ?? cached?.recurrenceId ?? null;
 			const occurrenceDate =
 				virtualParsed?.occurrenceDate ?? cached?.occurrenceDate ?? cached?.scheduledDate ?? null;
+			const rule = ruleId
+				? (this.recurrenceRules.find((r) => r.id === ruleId) ??
+					(await commands.listRecurrenceRules()).find((r) => r.id === ruleId) ??
+					null)
+				: null;
 
-			if (
-				(scope === 'future' || scope === 'all') &&
-				ruleId &&
-				occurrenceDate &&
-				cached &&
-				cached.parentId === null
-			) {
-				const rule = this.recurrenceRules.find((r) => r.id === ruleId);
-				if (rule) {
-					const nextTitle = patch.title !== undefined ? patch.title : cached.title;
-					const nextNotes = patch.notes !== undefined ? patch.notes : cached.notes;
-					const nextColor = patch.color !== undefined ? patch.color : cached.color;
-					const nextStartMinute =
-						patch.startMinute !== undefined ? patch.startMinute : cached.startMinute;
-					const nextDuration =
-						patch.durationMinutes !== undefined
-							? patch.durationMinutes
-							: nextStartMinute !== null
-								? (cached.durationMinutes ?? 60)
-								: cached.durationMinutes;
-					const nextLinkedListId =
-						patch.linkedListId !== undefined ? patch.linkedListId : cached.linkedListId;
-					const nextLinkedSpaceId =
-						patch.linkedSpaceId !== undefined ? patch.linkedSpaceId : cached.linkedSpaceId;
+			const buildVirtualFallback = (targetId: string, sourceRule: RecurrenceRule): Task => ({
+				id: targetId,
+				parentId: null,
+				title: sourceRule.title,
+				notes: sourceRule.notes,
+				completed: false,
+				completedAt: null,
+				scheduledDate: occurrenceDate,
+				startMinute: sourceRule.startMinute,
+				durationMinutes: sourceRule.durationMinutes,
+				color: sourceRule.color,
+				reminderAt: null,
+				listId: null,
+				linkedListId: sourceRule.linkedListId,
+				linkedSpaceId: sourceRule.linkedSpaceId,
+				recurrenceId: sourceRule.id,
+				occurrenceDate,
+				isSkipped: false,
+				sortOrder: 900_000,
+				updatedAt: sourceRule.updatedAt,
+				deletedAt: null
+			});
 
-					if (scope === 'all') {
-						await commands.updateRecurrenceRule(rule.id, {
-							title: nextTitle,
-							notes: nextNotes,
-							color: nextColor,
-							startMinute: nextStartMinute,
-							durationMinutes: nextDuration,
-							linkedListId: nextLinkedListId,
-							linkedSpaceId: nextLinkedSpaceId
-						});
-						await commands.updateTasksForRule(rule.id, patch);
-						await this.refreshAllTaskViews();
-						return this.getTaskByIdFromCache(id) ?? cached;
-					}
+			if ((scope === 'future' || scope === 'all') && ruleId && occurrenceDate && rule && (!cached || cached.parentId === null)) {
+				const base = cached ?? {
+					title: rule.title,
+					notes: rule.notes,
+					color: rule.color,
+					startMinute: rule.startMinute,
+					durationMinutes: rule.durationMinutes,
+					linkedListId: rule.linkedListId,
+					linkedSpaceId: rule.linkedSpaceId
+				};
+				const nextTitle = patch.title !== undefined ? patch.title : base.title;
+				const nextNotes = patch.notes !== undefined ? patch.notes : base.notes;
+				const nextColor = patch.color !== undefined ? patch.color : base.color;
+				const nextStartMinute =
+					patch.startMinute !== undefined ? patch.startMinute : base.startMinute;
+				const nextDuration =
+					patch.durationMinutes !== undefined
+						? patch.durationMinutes
+						: nextStartMinute !== null
+							? (base.durationMinutes ?? 60)
+							: base.durationMinutes;
+				const nextLinkedListId =
+					patch.linkedListId !== undefined ? patch.linkedListId : base.linkedListId;
+				const nextLinkedSpaceId =
+					patch.linkedSpaceId !== undefined ? patch.linkedSpaceId : base.linkedSpaceId;
 
-					const today = todayDateKey();
-					const cutoffDate = occurrenceDate > today ? occurrenceDate : today;
+				const effectiveRulePatch: UpdateTaskInput =
+					patch.startMinute !== undefined &&
+					patch.startMinute !== null &&
+					patch.durationMinutes === undefined &&
+					base.durationMinutes === null
+						? { ...patch, durationMinutes: 60 }
+						: patch;
 
-					if (rule.startDate >= cutoffDate) {
-						await commands.updateRecurrenceRule(rule.id, {
-							title: nextTitle,
-							notes: nextNotes,
-							color: nextColor,
-							startMinute: nextStartMinute,
-							durationMinutes: nextDuration,
-							linkedListId: nextLinkedListId,
-							linkedSpaceId: nextLinkedSpaceId
-						});
-						await commands.updateTasksForRule(rule.id, patch);
-						await this.refreshAllTaskViews();
-						return this.getTaskByIdFromCache(id) ?? cached;
-					}
-
-					// Dividir serie desde cutoffDate preservando siempre los días pasados (< today)
-					await commands.updateRecurrenceRule(rule.id, {
-						endDate: addDays(cutoffDate, -1)
-					});
-					await commands.deleteTasksForRuleFromDate(rule.id, cutoffDate);
-					const newRule = await commands.createRecurrenceRule({
+				if (scope === 'all') {
+					const updatedRule = await commands.updateRecurrenceRule(rule.id, {
 						title: nextTitle,
 						notes: nextNotes,
-						rrule: rule.rrule,
-						startDate: cutoffDate,
-						endDate: rule.endDate,
+						color: nextColor,
 						startMinute: nextStartMinute,
 						durationMinutes: nextDuration,
-						color: nextColor,
-						reminderOffsetMinutes: rule.reminderOffsetMinutes,
 						linkedListId: nextLinkedListId,
-						linkedSpaceId: nextLinkedSpaceId,
-						subtaskTemplates: rule.subtaskTemplates
+						linkedSpaceId: nextLinkedSpaceId
 					});
-					const nextVirtualId = makeVirtualTaskId(newRule.id, occurrenceDate);
-					if (occurrenceDate >= cutoffDate) {
-						if (uiStore.selectedTaskId === id) {
-							uiStore.openTaskDetail(nextVirtualId);
-						}
-						if (uiStore.focusTaskId === id) {
-							uiStore.openFocusDrawer(nextVirtualId);
-						}
-					}
+					await commands.updateTasksForRule(rule.id, effectiveRulePatch);
 					await this.refreshAllTaskViews();
-					return (occurrenceDate >= cutoffDate ? this.getTaskByIdFromCache(nextVirtualId) : null) ?? cached;
+					return (await this.resolveTask(id)) ?? cached ?? buildVirtualFallback(id, updatedRule);
 				}
+
+				const today = todayDateKey();
+				const cutoffDate = occurrenceDate > today ? occurrenceDate : today;
+
+				if (rule.startDate >= cutoffDate) {
+					const updatedRule = await commands.updateRecurrenceRule(rule.id, {
+						title: nextTitle,
+						notes: nextNotes,
+						color: nextColor,
+						startMinute: nextStartMinute,
+						durationMinutes: nextDuration,
+						linkedListId: nextLinkedListId,
+						linkedSpaceId: nextLinkedSpaceId
+					});
+					await commands.updateTasksForRule(rule.id, effectiveRulePatch);
+					await this.refreshAllTaskViews();
+					return (await this.resolveTask(id)) ?? cached ?? buildVirtualFallback(id, updatedRule);
+				}
+
+				// Dividir serie desde cutoffDate preservando siempre los días pasados (< today)
+				await commands.updateRecurrenceRule(rule.id, {
+					endDate: addDays(cutoffDate, -1)
+				});
+				await commands.deleteTasksForRuleFromDate(rule.id, cutoffDate);
+				const newRule = await commands.createRecurrenceRule({
+					title: nextTitle,
+					notes: nextNotes,
+					rrule: rule.rrule,
+					startDate: cutoffDate,
+					endDate: rule.endDate,
+					startMinute: nextStartMinute,
+					durationMinutes: nextDuration,
+					color: nextColor,
+					reminderOffsetMinutes: rule.reminderOffsetMinutes,
+					linkedListId: nextLinkedListId,
+					linkedSpaceId: nextLinkedSpaceId,
+					subtaskTemplates: rule.subtaskTemplates
+				});
+				const nextVirtualId = makeVirtualTaskId(newRule.id, occurrenceDate);
+				if (occurrenceDate >= cutoffDate) {
+					if (uiStore.selectedTaskId === id) {
+						uiStore.openTaskDetail(nextVirtualId);
+					}
+					if (uiStore.focusTaskId === id) {
+						uiStore.openFocusDrawer(nextVirtualId);
+					}
+				}
+				await this.refreshAllTaskViews();
+				return (
+					(occurrenceDate >= cutoffDate ? this.getTaskByIdFromCache(nextVirtualId) : null) ??
+					cached ??
+					(await this.resolveTask(id)) ??
+					buildVirtualFallback(nextVirtualId, newRule)
+				);
 			}
 
 			let updated: Task;
 			if (isVirtualTaskId(id)) {
+				const needsDefaultDuration =
+					patch.startMinute !== undefined &&
+					patch.startMinute !== null &&
+					patch.durationMinutes === undefined &&
+					(rule?.durationMinutes ?? null) === null;
 				const materialized = await this.ensureMaterialized(id, {
 					title: patch.title,
 					notes: patch.notes,
 					color: patch.color,
 					startMinute: patch.startMinute,
-					durationMinutes: patch.durationMinutes,
+					durationMinutes: needsDefaultDuration ? 60 : patch.durationMinutes,
 					reminderAt: patch.reminderAt,
 					linkedListId: patch.linkedListId,
 					linkedSpaceId: patch.linkedSpaceId,
@@ -599,7 +672,13 @@ class PlannerStore {
 				if (!materialized) throw new Error('Ocurrencia virtual inválida.');
 				updated = materialized;
 			} else {
-				updated = await commands.updateTask(id, patch);
+				const needsDefaultDuration =
+					patch.startMinute !== undefined &&
+					patch.startMinute !== null &&
+					patch.durationMinutes === undefined &&
+					(cached?.durationMinutes ?? null) === null;
+				const effectivePatch = needsDefaultDuration ? { ...patch, durationMinutes: 60 } : patch;
+				updated = await commands.updateTask(id, effectivePatch);
 			}
 			await this.refreshAllTaskViews();
 			return updated;
@@ -628,7 +707,7 @@ class PlannerStore {
 
 	async moveTaskToList(taskId: string, listId: string): Promise<Task> {
 		return this.runAction(async () => {
-			const cached = this.getTaskByIdFromCache(taskId);
+			const cached = await this.resolveTask(taskId);
 			const virtualParsed = parseVirtualTaskId(taskId);
 			const ruleId = virtualParsed?.ruleId ?? cached?.recurrenceId ?? null;
 			const occurrenceDate =
@@ -647,7 +726,7 @@ class PlannerStore {
 
 	async moveTaskToSubtask(taskId: string, parentId: string): Promise<Task> {
 		return this.runAction(async () => {
-			const cached = this.getTaskByIdFromCache(taskId);
+			const cached = await this.resolveTask(taskId);
 			const virtualParsed = parseVirtualTaskId(taskId);
 			const ruleId = virtualParsed?.ruleId ?? cached?.recurrenceId ?? null;
 			const occurrenceDate =
@@ -670,13 +749,7 @@ class PlannerStore {
 		await this.runAction(async () => {
 			const virtualSub = parseVirtualSubtaskId(id);
 			if (virtualSub) {
-				const materializedParent = await commands.materializeRecurrenceOccurrence(
-					virtualSub.ruleId,
-					virtualSub.occurrenceDate
-				);
-				await this.refreshWeek();
-				const subs = this.getSubtasksFor(materializedParent.id, this.weekTasks);
-				const targetSub = subs[virtualSub.index];
+				const targetSub = await this.resolveVirtualSubtask(virtualSub);
 				if (targetSub) {
 					await commands.deleteTask(targetSub.id);
 					await this.refreshAllTaskViews();
@@ -691,7 +764,7 @@ class PlannerStore {
 				return;
 			}
 
-			const existing = this.getTaskByIdFromCache(id);
+			const existing = await this.resolveTask(id);
 			if (isVirtualTaskId(id) || (existing && existing.parentId === null && existing.recurrenceId)) {
 				await this.deleteRecurringOccurrence(id, 'single');
 				return;
@@ -720,7 +793,7 @@ class PlannerStore {
 		scope: 'single' | 'future' | 'all'
 	): Promise<void> {
 		await this.runAction(async () => {
-			const existing = this.getTaskByIdFromCache(taskId);
+			const existing = await this.resolveTask(taskId);
 			const virtualParsed = parseVirtualTaskId(taskId);
 			const ruleId = virtualParsed?.ruleId ?? existing?.recurrenceId ?? null;
 			const occurrenceDate =
@@ -819,7 +892,7 @@ class PlannerStore {
 				return;
 			}
 
-			const task = this.getTaskByIdFromCache(taskId);
+			const task = await this.resolveTask(taskId);
 			if (!task || task.parentId !== null) return;
 
 			if (rrule === null) {
@@ -844,7 +917,14 @@ class PlannerStore {
 				});
 			} else {
 				const startDate = task.scheduledDate ?? todayDateKey();
-				const subs = this.getSubtasksFromCache(task.id).map((s) => s.title);
+				let subs = this.getSubtasksFromCache(task.id).map((s) => s.title);
+				if (subs.length === 0 && task.scheduledDate) {
+					const dayTasks = await commands.listWeekTasks(task.scheduledDate, task.scheduledDate);
+					subs = this.getSubtasksFor(task.id, dayTasks).map((s) => s.title);
+				} else if (subs.length === 0 && task.listId) {
+					const listTasks = await commands.listTasksForLists([task.listId]);
+					subs = this.getSubtasksFor(task.id, listTasks).map((s) => s.title);
+				}
 				let reminderOffsetMinutes: number | null = null;
 				if (task.startMinute !== null && task.reminderAt !== null) {
 					const d = new Date(task.reminderAt);

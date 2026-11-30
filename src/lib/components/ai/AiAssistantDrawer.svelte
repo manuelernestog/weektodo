@@ -169,6 +169,8 @@
 				plannerStore.getTaskByIdFromCache(id)?.title ?? msg.resolvedTitles?.[id] ?? null,
 			getListTitle: (id: string) =>
 				plannerStore.getListTitleById(id) ?? msg.resolvedTitles?.[id] ?? null,
+			getSpaceTitle: (id: string) =>
+				plannerStore.getSpaceTitleById(id) ?? msg.resolvedTitles?.[id] ?? null,
 			locale: i18n.locale,
 			timeFormat: uiStore.timeFormat
 		});
@@ -329,7 +331,7 @@
 							</div>
 						{:else}
 							<div class="space-y-2">
-								{#if !msg.actions || msg.actions.length === 0}
+								{#if msg.content && msg.content !== '...'}
 									<div class="rounded-xl border bg-card px-3 py-2.5 text-xs leading-relaxed">
 										<p class="whitespace-pre-wrap">{msg.content}</p>
 									</div>

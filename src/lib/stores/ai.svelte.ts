@@ -4,9 +4,16 @@ import {
 	requestAiAssistant,
 	testAiConnection
 } from '$lib/ai/client';
+import {
+	buildFullPlannerContext,
+	executeAiContextQuery,
+	findListIdByRef,
+	findSpaceIdByRef,
+	queryOverdueTasks
+} from '$lib/ai/context';
 import type { AiChatMessage, AiConfig, AiProviderId } from '$lib/ai/types';
 import { commands } from '$lib/commands';
-import { formatMinutes, todayDateKey } from '$lib/domain/dates';
+import { todayDateKey } from '$lib/domain/dates';
 import { uuidv7 } from '$lib/domain/id';
 import { i18n, t } from '$lib/i18n';
 import { plannerStore } from './planner.svelte';
@@ -117,85 +124,6 @@ class AiStore {
 		return sanitized;
 	}
 
-	buildPlannerContext(): string {
-		const today = todayDateKey();
-		const es = i18n.locale === 'es';
-		const noHourLabel = es ? 'sin hora (tarea del día)' : 'no specific time (day task)';
-
-		const rootWeekTasks = plannerStore.weekTasks.filter(
-			(task) => task.parentId === null && !task.isSkipped
-		);
-
-		const weekDays = plannerStore.weekDays.map((d) => {
-			const dayTasks = rootWeekTasks
-				.filter((task) => task.scheduledDate === d.dateKey)
-				.map((task) => ({
-					id: task.id,
-					title: task.title,
-					completed: task.completed,
-					hasSpecificTime: task.startMinute !== null,
-					time:
-						task.startMinute !== null
-							? formatMinutes(task.startMinute, uiStore.timeFormat)
-							: noHourLabel,
-					startMinute: task.startMinute,
-					durationMinutes: task.durationMinutes,
-					notes: task.notes,
-					isRecurring: Boolean(task.recurrenceId),
-					subtasks: plannerStore
-						.getSubtasksFor(task.id, plannerStore.weekTasks)
-						.map((sub) => ({
-							id: sub.id,
-							title: sub.title,
-							completed: sub.completed
-						}))
-				}));
-			return {
-				date: d.dateKey,
-				label: `${d.weekdayLabel} ${d.dayNumber}`,
-				isToday: d.isToday,
-				taskCount: dayTasks.length,
-				tasks: dayTasks
-			};
-		});
-
-		const spaces = plannerStore.spaces.map((s) => ({ id: s.id, title: s.title }));
-		const rootListTasks = plannerStore.listTasks.filter((task) => task.parentId === null);
-		const lists = plannerStore.allLists.map((l) => {
-			const tasks = rootListTasks
-				.filter((task) => task.listId === l.id)
-				.map((task) => ({
-					id: task.id,
-					title: task.title,
-					completed: task.completed,
-					durationMinutes: task.durationMinutes,
-					notes: task.notes,
-					subtasks: plannerStore
-						.getSubtasksFor(task.id, plannerStore.listTasks)
-						.map((sub) => ({
-							id: sub.id,
-							title: sub.title,
-							completed: sub.completed
-						}))
-				}));
-			return {
-				id: l.id,
-				title: l.title,
-				spaceId: l.spaceId,
-				taskCount: tasks.length,
-				tasks
-			};
-		});
-
-		return JSON.stringify({
-			today,
-			activeSpaceId: uiStore.activeSpaceId,
-			weekDays,
-			spaces,
-			lists
-		});
-	}
-
 	async sendMessage(rawPrompt: string): Promise<void> {
 		const prompt = rawPrompt.trim();
 		if (!prompt || this.isLoading) return;
@@ -214,9 +142,21 @@ class AiStore {
 
 		this.isLoading = true;
 		try {
-			const knownTitles = this.collectKnownTitles();
-			const contextJson = this.buildPlannerContext();
-			const res = await requestAiAssistant(this.config, prompt, history, contextJson, i18n.locale);
+			const cacheTitles = this.collectKnownTitles();
+			const { contextJson, titles: dbTitles } = await buildFullPlannerContext();
+			const res = await requestAiAssistant(
+				this.config,
+				prompt,
+				history,
+				contextJson,
+				i18n.locale,
+				executeAiContextQuery
+			);
+			const knownTitles = {
+				...cacheTitles,
+				...dbTitles,
+				...res.resolvedTitles
+			};
 			this.messages.push({
 				id: uuidv7(),
 				role: 'assistant',
@@ -269,25 +209,50 @@ class AiStore {
 		const resolveTargetListId = (
 			rawListId?: string | null,
 			rawListTitle?: string | null
-		): string | null => {
-			if (rawListId) {
-				const byId = plannerStore.allLists.find((l) => l.id === rawListId);
-				if (byId) return byId.id;
+		): string | null =>
+			findListIdByRef(
+				plannerStore.allLists,
+				rawListId,
+				rawListTitle,
+				createdListsByTitle,
+				lastCreatedListId
+			);
+
+		const resolveTaskBeforeMutation = async (taskId: string) => {
+			const cached = plannerStore.getTaskByIdFromCache(taskId);
+			if (cached) return cached;
+			if (taskId.startsWith('virtual:') || taskId.startsWith('virtualsub:')) return null;
+			return commands.getTaskById(taskId);
+		};
+
+		const resolveLinkedBlockIds = (a: {
+			linkedListId?: string | null;
+			linkedListTitle?: string | null;
+			linkedSpaceId?: string | null;
+			linkedSpaceTitle?: string | null;
+		}): { linkedListId?: string | null; linkedSpaceId?: string | null } => {
+			if (a.linkedListId || a.linkedListTitle) {
+				const id = resolveTargetListId(a.linkedListId, a.linkedListTitle);
+				if (!id) {
+					throw new Error(
+						`No se encontró la lista vinculada "${a.linkedListTitle ?? a.linkedListId}".`
+					);
+				}
+				return { linkedListId: id, linkedSpaceId: null };
 			}
-			for (const candidate of [rawListTitle, rawListId]) {
-				const key = candidate?.trim().toLowerCase();
-				if (!key) continue;
-				const createdMatch = createdListsByTitle.get(key);
-				if (createdMatch) return createdMatch;
-				const existingMatch = plannerStore.allLists.find(
-					(l) => l.title.trim().toLowerCase() === key
-				);
-				if (existingMatch) return existingMatch.id;
+			if (a.linkedSpaceId || a.linkedSpaceTitle) {
+				const id = findSpaceIdByRef(plannerStore.spaces, a.linkedSpaceId, a.linkedSpaceTitle);
+				if (!id) {
+					throw new Error(
+						`No se encontró el espacio vinculado "${a.linkedSpaceTitle ?? a.linkedSpaceId}".`
+					);
+				}
+				return { linkedListId: null, linkedSpaceId: id };
 			}
-			if (lastCreatedListId && (rawListTitle || rawListId)) {
-				return lastCreatedListId;
-			}
-			return null;
+			const patch: { linkedListId?: string | null; linkedSpaceId?: string | null } = {};
+			if (a.linkedListId === null || a.linkedListTitle === null) patch.linkedListId = null;
+			if (a.linkedSpaceId === null || a.linkedSpaceTitle === null) patch.linkedSpaceId = null;
+			return patch;
 		};
 
 		try {
@@ -319,6 +284,7 @@ class AiStore {
 							`No se encontró la lista destino "${action.listTitle ?? action.listId}".`
 						);
 					}
+					const linkedPatch = !resolvedListId ? resolveLinkedBlockIds(action) : {};
 
 					if (action.rrule && !resolvedListId) {
 						const startDate = action.scheduledDate ?? todayDateKey();
@@ -335,8 +301,8 @@ class AiStore {
 							durationMinutes,
 							color: action.color ?? null,
 							reminderOffsetMinutes: null,
-							linkedListId: null,
-							linkedSpaceId: null,
+							linkedListId: linkedPatch.linkedListId ?? null,
+							linkedSpaceId: linkedPatch.linkedSpaceId ?? null,
 							subtaskTemplates: action.subtasks ?? []
 						});
 						await plannerStore.refreshAllTaskViews();
@@ -377,10 +343,21 @@ class AiStore {
 								});
 							}
 						}
-						if (action.notes || action.color) {
+						if (
+							action.notes ||
+							action.color ||
+							linkedPatch.linkedListId ||
+							linkedPatch.linkedSpaceId
+						) {
 							await plannerStore.updateTask(createdId, {
-								notes: action.notes ?? null,
-								color: action.color ?? null
+								...(action.notes ? { notes: action.notes } : {}),
+								...(action.color ? { color: action.color } : {}),
+								...(linkedPatch.linkedListId !== undefined
+									? { linkedListId: linkedPatch.linkedListId }
+									: {}),
+								...(linkedPatch.linkedSpaceId !== undefined
+									? { linkedSpaceId: linkedPatch.linkedSpaceId }
+									: {})
 							});
 						}
 					}
@@ -397,14 +374,20 @@ class AiStore {
 				}
 
 				if (action.type === 'update_task') {
-					const prev = plannerStore.getTaskByIdFromCache(action.taskId);
-					const updated = await plannerStore.updateTask(action.taskId, {
-						title: action.title,
-						notes: action.notes,
-						startMinute: action.startMinute,
-						durationMinutes: action.durationMinutes,
-						color: action.color
-					});
+					const prev = await resolveTaskBeforeMutation(action.taskId);
+					const linkedPatch = resolveLinkedBlockIds(action);
+					const updated = await plannerStore.updateTask(
+						action.taskId,
+						{
+							title: action.title,
+							notes: action.notes,
+							startMinute: action.startMinute,
+							durationMinutes: action.durationMinutes,
+							color: action.color,
+							...linkedPatch
+						},
+						action.scope ?? 'single'
+					);
 					if (action.rrule !== undefined) {
 						await plannerStore.setTaskRecurrence(
 							updated.id,
@@ -420,7 +403,9 @@ class AiStore {
 								notes: prev.notes,
 								startMinute: prev.startMinute,
 								durationMinutes: prev.durationMinutes,
-								color: prev.color
+								color: prev.color,
+								linkedListId: prev.linkedListId,
+								linkedSpaceId: prev.linkedSpaceId
 							});
 						});
 					}
@@ -428,10 +413,10 @@ class AiStore {
 				}
 
 				if (action.type === 'complete_task') {
-					const prev = plannerStore.getTaskByIdFromCache(action.taskId);
+					const prev = await resolveTaskBeforeMutation(action.taskId);
 					await plannerStore.toggleTask(action.taskId, action.completed);
 					executed++;
-					if (prev && !prev.id.startsWith('virtual:')) {
+					if (prev) {
 						undoCallbacks.push(async () => {
 							await commands.toggleTask(prev.id, prev.completed);
 						});
@@ -440,7 +425,7 @@ class AiStore {
 				}
 
 				if (action.type === 'move_task') {
-					const prev = plannerStore.getTaskByIdFromCache(action.taskId);
+					const prev = await resolveTaskBeforeMutation(action.taskId);
 					const hasListTarget = Boolean(action.listId || action.listTitle);
 					if (hasListTarget) {
 						const resolvedListId = resolveTargetListId(action.listId, action.listTitle);
@@ -459,7 +444,7 @@ class AiStore {
 						);
 					}
 					executed++;
-					if (prev && !prev.id.startsWith('virtual:')) {
+					if (prev) {
 						undoCallbacks.push(async () => {
 							if (prev.scheduledDate) {
 								await commands.moveTask(prev.id, {
@@ -481,11 +466,43 @@ class AiStore {
 
 				if (action.type === 'delete_task') {
 					const targetId = action.taskId;
-					await plannerStore.deleteTask(targetId);
+					if (action.scope === 'future' || action.scope === 'all') {
+						await plannerStore.deleteRecurringOccurrence(targetId, action.scope);
+					} else {
+						await plannerStore.deleteTask(targetId);
+						if (!targetId.startsWith('virtual:') && !targetId.startsWith('virtualsub:')) {
+							undoCallbacks.push(async () => {
+								await commands.restoreTask(targetId);
+							});
+						}
+					}
 					executed++;
-					if (!targetId.startsWith('virtual:')) {
+					continue;
+				}
+
+				if (action.type === 'create_subtask') {
+					const created = await plannerStore.createSubtask(action.parentTaskId, action.title);
+					executed++;
+					undoCallbacks.push(async () => {
+						await commands.deleteTask(created.id);
+					});
+					continue;
+				}
+
+				if (action.type === 'rollover_overdue') {
+					const overdueBefore = await queryOverdueTasks(todayDateKey());
+					await plannerStore.rolloverOverdue();
+					executed++;
+					if (overdueBefore.tasks.length > 0) {
 						undoCallbacks.push(async () => {
-							await commands.restoreTask(targetId);
+							for (const prevTask of overdueBefore.tasks) {
+								await commands.moveTask(prevTask.id, {
+									type: 'day',
+									scheduledDate: prevTask.scheduledDate,
+									startMinute: prevTask.startMinute,
+									durationMinutes: prevTask.durationMinutes
+								});
+							}
 						});
 					}
 				}

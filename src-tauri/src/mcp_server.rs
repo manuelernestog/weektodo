@@ -272,12 +272,49 @@ fn mcp_tools_schema() -> Value {
     json!([
         {
             "name": "get_planner_overview",
-            "description": "Get today's date, spaces, task lists (with their tasks), current week days, scheduled day/time-block tasks, and subtasks from WeekToDo.",
+            "description": "Get today's date, overdue count, spaces, an index of all task lists (with pending/completed counts), and scheduled tasks for the current week (defaults to today's week, independent of the active UI view; use get_list_tasks or get_overdue_tasks to inspect list items or overdue tasks).",
             "inputSchema": {
                 "type": "object",
                 "properties": {
-                    "anchorDate": { "type": "string", "description": "Optional YYYY-MM-DD date to inspect a different week." }
+                    "anchorDate": { "type": "string", "description": "Optional YYYY-MM-DD date to inspect that week (defaults to today)." },
+                    "startDate": { "type": "string", "description": "Optional YYYY-MM-DD start date to inspect a custom range instead of a week." },
+                    "endDate": { "type": "string", "description": "Optional YYYY-MM-DD end date (defaults to startDate when startDate is given)." }
                 }
+            }
+        },
+        {
+            "name": "get_list_tasks",
+            "description": "Get tasks and subtasks inside custom lists (filtered by listId, listTitle, spaceId, spaceTitle, or all lists if omitted).",
+            "inputSchema": {
+                "type": "object",
+                "properties": {
+                    "listId": { "type": "string", "description": "Optional list UUID." },
+                    "listTitle": { "type": "string", "description": "Optional list title." },
+                    "spaceId": { "type": "string", "description": "Optional space UUID." },
+                    "spaceTitle": { "type": "string", "description": "Optional space title." },
+                    "includeCompleted": { "type": "boolean", "description": "Include already completed tasks (default false)." }
+                }
+            }
+        },
+        {
+            "name": "get_overdue_tasks",
+            "description": "Get all pending overdue tasks scheduled before today.",
+            "inputSchema": {
+                "type": "object",
+                "properties": {}
+            }
+        },
+        {
+            "name": "get_tasks_in_range",
+            "description": "Get scheduled tasks (including recurring occurrences and subtasks) for any specific day or date range YYYY-MM-DD, independent of the active UI view.",
+            "inputSchema": {
+                "type": "object",
+                "properties": {
+                    "startDate": { "type": "string", "description": "Start date YYYY-MM-DD (inclusive)." },
+                    "endDate": { "type": "string", "description": "Optional end date YYYY-MM-DD (inclusive; defaults to startDate for a single day)." },
+                    "includeOverdue": { "type": "boolean", "description": "Optional: include pending overdue tasks scheduled before today." }
+                },
+                "required": ["startDate"]
             }
         },
         {
@@ -294,7 +331,7 @@ fn mcp_tools_schema() -> Value {
         },
         {
             "name": "create_task",
-            "description": "Create a new task in a specific day (with optional time block or recurrence) OR in a custom list (by listId or listTitle).",
+            "description": "Create a new task or focus block in a specific day (with optional time block, linked list/space, or recurrence) OR in a custom list (by listId or listTitle).",
             "inputSchema": {
                 "type": "object",
                 "properties": {
@@ -304,6 +341,10 @@ fn mcp_tools_schema() -> Value {
                     "durationMinutes": { "type": "number", "description": "Duration in minutes (> 0, default 60 when startMinute is provided)." },
                     "listId": { "type": "string", "description": "Target list UUID (mutually exclusive with scheduledDate)." },
                     "listTitle": { "type": "string", "description": "Target list title (resolved automatically if listId is omitted)." },
+                    "linkedListId": { "type": "string", "description": "Optional linked list UUID for a scheduled focus block (mutually exclusive with linkedSpace* and listId)." },
+                    "linkedListTitle": { "type": "string", "description": "Optional linked list title for a scheduled focus block." },
+                    "linkedSpaceId": { "type": "string", "description": "Optional linked space UUID for a scheduled focus block (mutually exclusive with linkedList* and listId)." },
+                    "linkedSpaceTitle": { "type": "string", "description": "Optional linked space title for a scheduled focus block." },
                     "notes": { "type": "string" },
                     "color": { "type": "string" },
                     "subtasks": { "type": "array", "items": { "type": "string" } },
@@ -315,7 +356,7 @@ fn mcp_tools_schema() -> Value {
         },
         {
             "name": "update_task",
-            "description": "Update an existing task's title, notes, time block, color, or recurrence rule.",
+            "description": "Update an existing task's title, notes, time block, linked list/space, color, or recurrence rule.",
             "inputSchema": {
                 "type": "object",
                 "properties": {
@@ -325,8 +366,13 @@ fn mcp_tools_schema() -> Value {
                     "startMinute": { "type": ["number", "null"] },
                     "durationMinutes": { "type": ["number", "null"] },
                     "color": { "type": ["string", "null"] },
+                    "linkedListId": { "type": ["string", "null"] },
+                    "linkedListTitle": { "type": ["string", "null"] },
+                    "linkedSpaceId": { "type": ["string", "null"] },
+                    "linkedSpaceTitle": { "type": ["string", "null"] },
                     "rrule": { "type": ["string", "null"] },
-                    "recurrenceEndDate": { "type": ["string", "null"] }
+                    "recurrenceEndDate": { "type": ["string", "null"] },
+                    "scope": { "type": "string", "enum": ["single", "future", "all"], "description": "Optional scope when updating a recurring task." }
                 },
                 "required": ["taskId"]
             }
@@ -361,11 +407,12 @@ fn mcp_tools_schema() -> Value {
         },
         {
             "name": "delete_task",
-            "description": "Soft-delete a task or subtask by its id.",
+            "description": "Soft-delete a task or subtask by its id (with optional recurrence scope).",
             "inputSchema": {
                 "type": "object",
                 "properties": {
-                    "taskId": { "type": "string" }
+                    "taskId": { "type": "string" },
+                    "scope": { "type": "string", "enum": ["single", "future", "all"], "description": "Optional scope when deleting a recurring occurrence." }
                 },
                 "required": ["taskId"]
             }

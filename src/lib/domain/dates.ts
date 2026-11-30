@@ -57,6 +57,19 @@ export function getWeekStartKey(anchorDateKey: string, weekStartsOn: 0 | 1 = 1):
 	return toDateKey(d);
 }
 
+function buildWeekDayInfo(dateKey: string, todayKey: string, locale: Locale): WeekDayInfo {
+	const d = parseDateKey(dateKey);
+	const dow = d.getDay();
+	return {
+		dateKey,
+		dayOfWeek: dow,
+		weekdayLabel: WEEKDAY_SHORT[locale][dow],
+		dayNumber: d.getDate(),
+		monthShort: MONTH_SHORT[locale][d.getMonth()],
+		isToday: dateKey === todayKey
+	};
+}
+
 export function getWeekDays(
 	anchorDateKey: string,
 	weekStartsOn: 0 | 1 = 1,
@@ -69,21 +82,29 @@ export function getWeekDays(
 
 	for (let i = 0; i < 7; i++) {
 		const dateKey = addDays(startKey, i);
-		const d = parseDateKey(dateKey);
-		const dow = d.getDay();
-		if (visibleDays && visibleDays.length > 0 && !visibleDays.includes(dow)) {
+		const info = buildWeekDayInfo(dateKey, todayKey, locale);
+		if (visibleDays && visibleDays.length > 0 && !visibleDays.includes(info.dayOfWeek)) {
 			continue;
 		}
-		days.push({
-			dateKey,
-			dayOfWeek: dow,
-			weekdayLabel: WEEKDAY_SHORT[locale][dow],
-			dayNumber: d.getDate(),
-			monthShort: MONTH_SHORT[locale][d.getMonth()],
-			isToday: dateKey === todayKey
-		});
+		days.push(info);
 	}
 
+	return days;
+}
+
+export function getDaysInRange(
+	startDate: string,
+	endDate: string,
+	locale: Locale = 'es'
+): WeekDayInfo[] {
+	if (startDate > endDate) return [];
+	const todayKey = todayDateKey();
+	const days: WeekDayInfo[] = [];
+	let cursor = startDate;
+	while (cursor <= endDate) {
+		days.push(buildWeekDayInfo(cursor, todayKey, locale));
+		cursor = addDays(cursor, 1);
+	}
 	return days;
 }
 

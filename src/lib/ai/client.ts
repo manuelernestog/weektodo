@@ -3,7 +3,7 @@ import { isTauriRuntime } from '$lib/db';
 import { formatMinutes } from '$lib/domain/dates';
 import { buildRRule, formatRecurrenceSummary, parseRRule } from '$lib/domain/recurrence';
 import type { Locale } from '$lib/i18n';
-import type { AiConfig, AiProposedAction, AiProviderId } from './types';
+import type { AiConfig, AiContextQuery, AiProposedAction, AiProviderId } from './types';
 
 export const PROVIDER_DEFAULTS: Record<
 	AiProviderId,
@@ -125,11 +125,146 @@ export async function fetchAvailableModels(config: AiConfig): Promise<string[]> 
 		.filter((n): n is string => typeof n === 'string' && n.trim().length > 0);
 }
 
+interface OpenAiToolCall {
+	id: string;
+	type?: string;
+	function: {
+		name: string;
+		arguments: string;
+	};
+}
+
+interface ProviderTurnResponse {
+	text: string;
+	toolCalls?: { id: string; name: string; args: Record<string, unknown> }[];
+	rawAssistantPayload?: unknown;
+}
+
+const AI_READ_TOOLS = [
+	{
+		name: 'get_tasks_in_range',
+		description:
+			'Fetch scheduled tasks (including recurring occurrences and subtasks) from the WeekToDo database for any date range YYYY-MM-DD, independent of the current UI view. Use this whenever the user asks about dates, weeks, or months outside the initial 2-week window.',
+		parameters: {
+			type: 'object',
+			properties: {
+				startDate: {
+					type: 'string',
+					description: 'Start date YYYY-MM-DD (inclusive).'
+				},
+				endDate: {
+					type: 'string',
+					description: 'End date YYYY-MM-DD (inclusive; defaults to startDate for a single day, max 62 days).'
+				}
+			},
+			required: ['startDate', 'endDate']
+		}
+	},
+	{
+		name: 'get_list_tasks',
+		description:
+			'Fetch tasks and subtasks inside custom lists (by listId, listTitle, spaceId, spaceTitle, or all lists if omitted). Pending tasks are returned by default; pass includeCompleted: true if the user asks for completed items.',
+		parameters: {
+			type: 'object',
+			properties: {
+				listId: { type: 'string', description: 'Optional list UUID.' },
+				listTitle: { type: 'string', description: 'Optional list title.' },
+				spaceId: { type: 'string', description: 'Optional space UUID to fetch all lists in that space.' },
+				spaceTitle: { type: 'string', description: 'Optional space title.' },
+				includeCompleted: {
+					type: 'boolean',
+					description: 'Whether to include already completed tasks (default false).'
+				}
+			}
+		}
+	},
+	{
+		name: 'search_tasks',
+		description:
+			'Search across ALL tasks, recurrence rules, and lists in the WeekToDo database by keyword (e.g. "cumpleaños", "dentista", "proyecto").',
+		parameters: {
+			type: 'object',
+			properties: {
+				query: {
+					type: 'string',
+					description: 'Search keyword.'
+				}
+			},
+			required: ['query']
+		}
+	},
+	{
+		name: 'get_overdue_tasks',
+		description: 'Fetch all pending overdue tasks scheduled before today.',
+		parameters: {
+			type: 'object',
+			properties: {}
+		}
+	}
+] as const;
+
+function safeParseToolArgs(raw: unknown): Record<string, unknown> {
+	if (raw && typeof raw === 'object' && !Array.isArray(raw)) {
+		return raw as Record<string, unknown>;
+	}
+	if (typeof raw === 'string') {
+		try {
+			const parsed = JSON.parse(raw);
+			if (parsed && typeof parsed === 'object' && !Array.isArray(parsed)) {
+				return parsed as Record<string, unknown>;
+			}
+		} catch {
+			// Ignorar argumentos inválidos
+		}
+	}
+	return {};
+}
+
+function toolCallToContextQuery(name: string, args: Record<string, unknown>): AiContextQuery | null {
+	if (name === 'get_tasks_in_range') {
+		return sanitizeContextQuery({
+			type: 'schedule_range',
+			startDate: args.startDate,
+			endDate: args.endDate
+		});
+	}
+	if (name === 'get_list_tasks') {
+		return sanitizeContextQuery({
+			type: 'list_tasks',
+			listId: args.listId,
+			listTitle: args.listTitle,
+			spaceId: args.spaceId,
+			spaceTitle: args.spaceTitle,
+			includeCompleted: args.includeCompleted
+		});
+	}
+	if (name === 'search_tasks') {
+		return sanitizeContextQuery({
+			type: 'search_tasks',
+			query: args.query
+		});
+	}
+	if (name === 'get_overdue_tasks') {
+		return { type: 'overdue_tasks' };
+	}
+	return null;
+}
+
 async function callProvider(
 	config: AiConfig,
 	systemPrompt: string,
 	messages: { role: 'user' | 'assistant'; content: string }[]
 ): Promise<string> {
+	const res = await callProviderRaw(config, systemPrompt, messages, false);
+	return res.text;
+}
+
+async function callProviderRaw(
+	config: AiConfig,
+	systemPrompt: string,
+	rawMessages: unknown[],
+	enableTools: boolean
+): Promise<ProviderTurnResponse> {
 	const model = config.model.trim() || PROVIDER_DEFAULTS[config.provider].model;
 	const apiKey = config.apiKey.trim();
 
@@ -140,26 +275,79 @@ async function callProvider(
 	if (config.provider === 'gemini') {
 		const baseUrl = normalizeBaseUrl(config.baseUrl, PROVIDER_DEFAULTS.gemini.baseUrl);
 		const url = `${baseUrl}/models/${encodeURIComponent(model)}:generateContent?key=${encodeURIComponent(apiKey)}`;
-		const contents = messages.map((m) => ({
-			role: m.role === 'assistant' ? 'model' : 'user',
-			parts: [{ text: m.content }]
-		}));
-		const resp = await aiHttpRequest('POST', url, [['Content-Type', 'application/json']], {
+		const contents = rawMessages.map((m) => {
+			const msg = m as { role: string; content?: string; parts?: unknown[] };
+			if (Array.isArray(msg.parts)) {
+				return { role: msg.role === 'assistant' ? 'model' : msg.role, parts: msg.parts };
+			}
+			return {
+				role: msg.role === 'assistant' ? 'model' : 'user',
+				parts: [{ text: msg.content ?? '' }]
+			};
+		});
+		const body: Record<string, unknown> = {
 			systemInstruction: { parts: [{ text: systemPrompt }] },
 			contents,
 			generationConfig: { temperature: 0.2 }
-		});
+		};
+		if (enableTools) {
+			body.tools = [
+				{
+					functionDeclarations: AI_READ_TOOLS.map((tool) =>
+						tool.name === 'get_overdue_tasks'
+							? { name: tool.name, description: tool.description }
+							: { name: tool.name, description: tool.description, parameters: tool.parameters }
+					)
+				}
+			];
+		}
+		const resp = await aiHttpRequest('POST', url, [['Content-Type', 'application/json']], body);
 		if (resp.status < 200 || resp.status >= 300) {
+			if (enableTools && (resp.status === 400 || resp.status === 422)) {
+				return callProviderRaw(config, systemPrompt, rawMessages, false);
+			}
 			throw new Error(extractApiError(resp.status, resp.text));
 		}
 		const data = JSON.parse(resp.text) as {
-			candidates?: { content?: { parts?: { text?: string }[] } }[];
+			candidates?: {
+				content?: {
+					parts?: {
+						text?: string;
+						functionCall?: { name?: string; args?: Record<string, unknown> };
+					}[];
+				};
+			}[];
 		};
-		return data.candidates?.[0]?.content?.parts?.map((p) => p.text ?? '').join('') ?? '';
+		const parts = data.candidates?.[0]?.content?.parts ?? [];
+		const toolCalls = parts
+			.filter((p) => p.functionCall && typeof p.functionCall.name === 'string')
+			.map((p, idx) => ({
+				id: `gemini-${idx}`,
+				name: p.functionCall!.name!,
+				args: safeParseToolArgs(p.functionCall!.args)
+			}));
+		return {
+			text: parts.map((p) => p.text ?? '').join(''),
+			toolCalls: toolCalls.length > 0 ? toolCalls : undefined,
+			rawAssistantPayload: parts
+		};
 	}
 
 	if (config.provider === 'anthropic') {
 		const baseUrl = normalizeBaseUrl(config.baseUrl, PROVIDER_DEFAULTS.anthropic.baseUrl);
+		const body: Record<string, unknown> = {
+			model,
+			max_tokens: 1500,
+			system: systemPrompt,
+			messages: rawMessages
+		};
+		if (enableTools) {
+			body.tools = AI_READ_TOOLS.map((tool) => ({
+				name: tool.name,
+				description: tool.description,
+				input_schema: tool.parameters
+			}));
+		}
 		const resp = await aiHttpRequest(
 			'POST',
 			`${baseUrl}/messages`,
@@ -168,23 +356,39 @@ async function callProvider(
 				['x-api-key', apiKey],
 				['anthropic-version', '2023-06-01']
 			],
-			{
-				model,
-				max_tokens: 1500,
-				system: systemPrompt,
-				messages: messages.map((m) => ({ role: m.role, content: m.content }))
-			}
+			body
 		);
 		if (resp.status < 200 || resp.status >= 300) {
+			if (enableTools && (resp.status === 400 || resp.status === 422)) {
+				return callProviderRaw(config, systemPrompt, rawMessages, false);
+			}
 			throw new Error(extractApiError(resp.status, resp.text));
 		}
-		const data = JSON.parse(resp.text) as { content?: { type?: string; text?: string }[] };
-		return (
-			data.content
-				?.filter((c) => c.type === 'text')
+		const data = JSON.parse(resp.text) as {
+			content?: {
+				type?: string;
+				text?: string;
+				id?: string;
+				name?: string;
+				input?: Record<string, unknown>;
+			}[];
+		};
+		const content = data.content ?? [];
+		const toolCalls = content
+			.filter((c) => c.type === 'tool_use' && typeof c.name === 'string')
+			.map((c, idx) => ({
+				id: c.id || `anthropic-${idx}`,
+				name: c.name!,
+				args: safeParseToolArgs(c.input)
+			}));
+		return {
+			text: content
+				.filter((c) => c.type === 'text')
 				.map((c) => c.text ?? '')
-				.join('') ?? ''
-		);
+				.join(''),
+			toolCalls: toolCalls.length > 0 ? toolCalls : undefined,
+			rawAssistantPayload: content
+		};
 	}
 
 	// OpenAI-compatible: lmstudio, ollama, openai
@@ -193,18 +397,51 @@ async function callProvider(
 	if (apiKey) {
 		headers.push(['Authorization', `Bearer ${apiKey}`]);
 	}
-	const resp = await aiHttpRequest('POST', `${baseUrl}/chat/completions`, headers, {
+	const body: Record<string, unknown> = {
 		model,
 		temperature: 0.2,
-		messages: [{ role: 'system', content: systemPrompt }, ...messages]
-	});
+		messages: [{ role: 'system', content: systemPrompt }, ...rawMessages]
+	};
+	if (enableTools) {
+		body.tools = AI_READ_TOOLS.map((tool) => ({
+			type: 'function',
+			function: {
+				name: tool.name,
+				description: tool.description,
+				parameters: tool.parameters
+			}
+		}));
+		body.tool_choice = 'auto';
+	}
+	const resp = await aiHttpRequest('POST', `${baseUrl}/chat/completions`, headers, body);
 	if (resp.status < 200 || resp.status >= 300) {
+		if (enableTools && (resp.status === 400 || resp.status === 422)) {
+			return callProviderRaw(config, systemPrompt, rawMessages, false);
+		}
 		throw new Error(extractApiError(resp.status, resp.text));
 	}
 	const data = JSON.parse(resp.text) as {
-		choices?: { message?: { content?: string } }[];
+		choices?: {
+			message?: {
+				content?: string | null;
+				tool_calls?: OpenAiToolCall[];
+			};
+		}[];
 	};
-	return data.choices?.[0]?.message?.content ?? '';
+	const message = data.choices?.[0]?.message;
+	const rawToolCalls = message?.tool_calls ?? [];
+	const toolCalls = rawToolCalls
+		.filter((tc) => typeof tc.function?.name === 'string')
+		.map((tc, idx) => ({
+			id: tc.id || `openai-${idx}`,
+			name: tc.function.name,
+			args: safeParseToolArgs(tc.function.arguments)
+		}));
+	return {
+		text: message?.content ?? '',
+		toolCalls: toolCalls.length > 0 ? toolCalls : undefined,
+		rawAssistantPayload: message
+	};
 }
 
 export async function testAiConnection(config: AiConfig): Promise<string> {
@@ -225,6 +462,20 @@ function sanitizeRRule(raw: unknown): string | null {
 	const cleaned = raw.trim().replace(/^RRULE:/i, '').trim();
 	if (!/\bFREQ=(DAILY|WEEKLY|MONTHLY|YEARLY)\b/i.test(cleaned)) return null;
 	return buildRRule(parseRRule(cleaned));
+}
+
+function sanitizeScope(raw: unknown): 'single' | 'future' | 'all' | undefined {
+	if (raw === 'single' || raw === 'future' || raw === 'all') return raw;
+	return undefined;
+}
+
+function sanitizeOptionalString(raw: unknown): string | null | undefined {
+	if (raw === null) return null;
+	if (typeof raw === 'string') {
+		const trimmed = raw.trim();
+		return trimmed ? trimmed : null;
+	}
+	return undefined;
 }
 
 function sanitizeAction(raw: unknown): AiProposedAction | null {
@@ -251,6 +502,33 @@ function sanitizeAction(raw: unknown): AiProposedAction | null {
 			typeof obj.recurrenceEndDate === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(obj.recurrenceEndDate)
 				? obj.recurrenceEndDate
 				: null;
+		const listId = typeof obj.listId === 'string' && obj.listId.trim() ? obj.listId.trim() : null;
+		const listTitle =
+			typeof obj.listTitle === 'string' && obj.listTitle.trim() ? obj.listTitle.trim() : null;
+		const hasListContainer = Boolean(listId || listTitle);
+		const linkedListId =
+			!hasListContainer && typeof obj.linkedListId === 'string' && obj.linkedListId.trim()
+				? obj.linkedListId.trim()
+				: null;
+		const linkedListTitle =
+			!hasListContainer && typeof obj.linkedListTitle === 'string' && obj.linkedListTitle.trim()
+				? obj.linkedListTitle.trim()
+				: null;
+		const hasLinkedList = Boolean(linkedListId || linkedListTitle);
+		const linkedSpaceId =
+			!hasListContainer &&
+			!hasLinkedList &&
+			typeof obj.linkedSpaceId === 'string' &&
+			obj.linkedSpaceId.trim()
+				? obj.linkedSpaceId.trim()
+				: null;
+		const linkedSpaceTitle =
+			!hasListContainer &&
+			!hasLinkedList &&
+			typeof obj.linkedSpaceTitle === 'string' &&
+			obj.linkedSpaceTitle.trim()
+				? obj.linkedSpaceTitle.trim()
+				: null;
 		return {
 			type: 'create_task',
 			title: obj.title.trim(),
@@ -260,9 +538,12 @@ function sanitizeAction(raw: unknown): AiProposedAction | null {
 					: null,
 			startMinute,
 			durationMinutes,
-			listId: typeof obj.listId === 'string' && obj.listId.trim() ? obj.listId.trim() : null,
-			listTitle:
-				typeof obj.listTitle === 'string' && obj.listTitle.trim() ? obj.listTitle.trim() : null,
+			listId,
+			listTitle,
+			linkedListId,
+			linkedListTitle,
+			linkedSpaceId,
+			linkedSpaceTitle,
 			notes: typeof obj.notes === 'string' && obj.notes.trim() ? obj.notes.trim() : null,
 			color: typeof obj.color === 'string' && obj.color.trim() ? obj.color.trim() : null,
 			subtasks: Array.isArray(obj.subtasks)
@@ -279,7 +560,10 @@ function sanitizeAction(raw: unknown): AiProposedAction | null {
 		if (obj.notes === null || typeof obj.notes === 'string') out.notes = obj.notes;
 		if (
 			obj.startMinute === null ||
-			(typeof obj.startMinute === 'number' && obj.startMinute >= 0 && obj.startMinute <= 1439)
+			(typeof obj.startMinute === 'number' &&
+				Number.isInteger(obj.startMinute) &&
+				obj.startMinute >= 0 &&
+				obj.startMinute <= 1439)
 		) {
 			out.startMinute = obj.startMinute;
 		}
@@ -287,9 +571,20 @@ function sanitizeAction(raw: unknown): AiProposedAction | null {
 			obj.durationMinutes === null ||
 			(typeof obj.durationMinutes === 'number' && obj.durationMinutes > 0)
 		) {
-			out.durationMinutes = obj.durationMinutes;
+			out.durationMinutes =
+				typeof obj.durationMinutes === 'number'
+					? Math.round(obj.durationMinutes)
+					: obj.durationMinutes;
 		}
 		if (obj.color === null || typeof obj.color === 'string') out.color = obj.color;
+		const linkedListId = sanitizeOptionalString(obj.linkedListId);
+		const linkedListTitle = sanitizeOptionalString(obj.linkedListTitle);
+		const linkedSpaceId = sanitizeOptionalString(obj.linkedSpaceId);
+		const linkedSpaceTitle = sanitizeOptionalString(obj.linkedSpaceTitle);
+		if (linkedListId !== undefined) out.linkedListId = linkedListId;
+		if (linkedListTitle !== undefined) out.linkedListTitle = linkedListTitle;
+		if (linkedSpaceId !== undefined) out.linkedSpaceId = linkedSpaceId;
+		if (linkedSpaceTitle !== undefined) out.linkedSpaceTitle = linkedSpaceTitle;
 		if (obj.rrule === null) {
 			out.rrule = null;
 		} else if (typeof obj.rrule === 'string') {
@@ -302,6 +597,8 @@ function sanitizeAction(raw: unknown): AiProposedAction | null {
 		) {
 			out.recurrenceEndDate = obj.recurrenceEndDate;
 		}
+		const scope = sanitizeScope(obj.scope);
+		if (scope) out.scope = scope;
 		return out;
 	}
 
@@ -329,13 +626,18 @@ function sanitizeAction(raw: unknown): AiProposedAction | null {
 			scheduledDate,
 			startMinute:
 				obj.startMinute === null ||
-				(typeof obj.startMinute === 'number' && obj.startMinute >= 0 && obj.startMinute <= 1439)
+				(typeof obj.startMinute === 'number' &&
+					Number.isInteger(obj.startMinute) &&
+					obj.startMinute >= 0 &&
+					obj.startMinute <= 1439)
 					? obj.startMinute
 					: undefined,
 			durationMinutes:
 				obj.durationMinutes === null ||
 				(typeof obj.durationMinutes === 'number' && obj.durationMinutes > 0)
-					? obj.durationMinutes
+					? typeof obj.durationMinutes === 'number'
+						? Math.round(obj.durationMinutes)
+						: obj.durationMinutes
 					: undefined,
 			listId,
 			listTitle
@@ -343,7 +645,10 @@ function sanitizeAction(raw: unknown): AiProposedAction | null {
 	}
 
 	if (type === 'delete_task' && typeof obj.taskId === 'string' && obj.taskId.trim()) {
-		return { type: 'delete_task', taskId: obj.taskId.trim() };
+		const scope = sanitizeScope(obj.scope);
+		return scope
+			? { type: 'delete_task', taskId: obj.taskId.trim(), scope }
+			: { type: 'delete_task', taskId: obj.taskId.trim() };
 	}
 
 	if (type === 'create_list' && typeof obj.title === 'string' && obj.title.trim()) {
@@ -354,10 +659,28 @@ function sanitizeAction(raw: unknown): AiProposedAction | null {
 		};
 	}
 
+	if (
+		type === 'create_subtask' &&
+		typeof obj.parentTaskId === 'string' &&
+		obj.parentTaskId.trim() &&
+		typeof obj.title === 'string' &&
+		obj.title.trim()
+	) {
+		return {
+			type: 'create_subtask',
+			parentTaskId: obj.parentTaskId.trim(),
+			title: obj.title.trim()
+		};
+	}
+
+	if (type === 'rollover_overdue') {
+		return { type: 'rollover_overdue' };
+	}
+
 	return null;
 }
 
-function parseAssistantJson(rawText: string): { reply: string; actions: AiProposedAction[] } {
+function extractJsonCandidates(rawText: string): string[] {
 	const cleaned = rawText.trim();
 	const candidates: string[] = [cleaned];
 
@@ -370,8 +693,65 @@ function parseAssistantJson(rawText: string): { reply: string; actions: AiPropos
 	if (firstBrace !== -1 && lastBrace > firstBrace) {
 		candidates.push(cleaned.slice(firstBrace, lastBrace + 1));
 	}
+	return candidates;
+}
 
-	for (const candidate of candidates) {
+function sanitizeContextQuery(raw: unknown): AiContextQuery | null {
+	if (!raw || typeof raw !== 'object') return null;
+	const obj = raw as Record<string, unknown>;
+	if (obj.type === 'schedule_range') {
+		const startDate =
+			typeof obj.startDate === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(obj.startDate)
+				? obj.startDate
+				: null;
+		if (!startDate) return null;
+		const endDate =
+			typeof obj.endDate === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(obj.endDate)
+				? obj.endDate
+				: startDate;
+		return { type: 'schedule_range', startDate, endDate };
+	}
+	if (obj.type === 'list_tasks') {
+		return {
+			type: 'list_tasks',
+			listId: typeof obj.listId === 'string' && obj.listId.trim() ? obj.listId.trim() : null,
+			listTitle:
+				typeof obj.listTitle === 'string' && obj.listTitle.trim() ? obj.listTitle.trim() : null,
+			spaceId: typeof obj.spaceId === 'string' && obj.spaceId.trim() ? obj.spaceId.trim() : null,
+			spaceTitle:
+				typeof obj.spaceTitle === 'string' && obj.spaceTitle.trim() ? obj.spaceTitle.trim() : null,
+			includeCompleted: Boolean(obj.includeCompleted)
+		};
+	}
+	if (obj.type === 'search_tasks' && typeof obj.query === 'string' && obj.query.trim()) {
+		return { type: 'search_tasks', query: obj.query.trim() };
+	}
+	if (obj.type === 'overdue_tasks') {
+		return { type: 'overdue_tasks' };
+	}
+	return null;
+}
+
+function parseAssistantQuery(rawText: string): AiContextQuery | null {
+	for (const candidate of extractJsonCandidates(rawText)) {
+		try {
+			const parsed = JSON.parse(candidate) as { query?: unknown; actions?: unknown };
+			if (parsed && typeof parsed === 'object' && 'query' in parsed) {
+				const hasActions = Array.isArray(parsed.actions) && parsed.actions.length > 0;
+				if (hasActions) return null;
+				const sanitized = sanitizeContextQuery(parsed.query);
+				if (sanitized) return sanitized;
+			}
+		} catch {
+			// Probar siguiente candidato
+		}
+	}
+	return null;
+}
+
+function parseAssistantJson(rawText: string): { reply: string; actions: AiProposedAction[] } {
+	const cleaned = rawText.trim();
+	for (const candidate of extractJsonCandidates(cleaned)) {
 		try {
 			const parsed = JSON.parse(candidate) as { reply?: unknown; actions?: unknown };
 			if (parsed && typeof parsed === 'object' && ('reply' in parsed || 'actions' in parsed)) {
@@ -393,49 +773,158 @@ function parseAssistantJson(rawText: string): { reply: string; actions: AiPropos
 	return { reply: cleaned, actions: [] };
 }
 
+const MAX_QUERY_ROUNDS = 4;
+
 export async function requestAiAssistant(
 	config: AiConfig,
 	userMessage: string,
 	history: { role: 'user' | 'assistant'; content: string }[],
 	contextJson: string,
-	locale: Locale
-): Promise<{ reply: string; actions: AiProposedAction[] }> {
-	const langInstruction =
-		locale === 'es' ? 'Respond in Spanish (Español).' : 'Respond in English.';
+	locale: Locale,
+	onQuery?: (query: AiContextQuery) => Promise<{ resultJson: string; titles?: Record<string, string> }>
+): Promise<{ reply: string; actions: AiProposedAction[]; resolvedTitles: Record<string, string> }> {
+	const fallbackLang = locale === 'es' ? 'Spanish' : 'English';
+	const langInstruction = `Respond in the same language the user writes in (if unclear, default to ${fallbackLang}).`;
 
 	const systemPrompt = [
 		'You are the planning assistant inside WeekToDo, a minimalist weekly planner & board app.',
 		langInstruction,
-		'You MUST reply ONLY with a valid JSON object (no markdown outside JSON) with this exact shape:',
-		'{"reply":"short helpful explanation for the user","actions":[...]}',
-		'If the user only asks a question or summary, return "actions": [].',
-		'If the user asks to create, schedule, update, complete, move, or delete tasks/lists, include the exact operations in "actions".',
+		'Database lookup rules (READ FIRST):',
+		'- The initial JSON context gives you "calendar" (today, currentWeek, nextWeek, currentMonth, nextMonth), "upcomingDays" (this week + next week), "overdueCount" (number of overdue pending tasks), "spaces", and a lightweight "lists" index (id, title, spaceId, pendingCount, completedCount — WITHOUT task items).',
+		'- Whenever the user asks about ANY date, week, or month NOT covered by "upcomingDays" (e.g. next month, a specific future/past date), asks about tasks inside a list or space, asks about overdue tasks (when overdueCount > 0), or searches by keyword, you MUST call the lookup tools FIRST before answering:',
+		'  * get_tasks_in_range(startDate, endDate)',
+		'  * get_list_tasks(listId?, listTitle?, spaceId?, spaceTitle?, includeCompleted?)',
+		'  * search_tasks(query)',
+		'  * get_overdue_tasks()',
+		'- If native tool calls are unavailable in your environment, output ONLY {"query":{"type":"schedule_range"|"list_tasks"|"search_tasks"|"overdue_tasks",...}} and wait for the result.',
+		'- NEVER guess list contents from counts alone, NEVER say a date or month is outside your window, and NEVER mention internal JSON names like "upcomingDays", "overdueCount", "activeViewWeek", or "calendar" in your reply.',
+		'Final output format:',
+		'- Once you have all data you need, reply ONLY with a valid JSON object (no markdown outside JSON):',
+		'  {"reply":"short helpful explanation for the user","actions":[...]}',
+		'- If the user only asks a question or summary, return "actions": [].',
+		'- If the user asks to create, schedule, update, complete, move, or delete tasks/lists, include the exact operations in "actions".',
 		'Supported actions:',
-		'- {"type":"create_task","title":"...","scheduledDate":"YYYY-MM-DD" (OR "listId":"..." OR "listTitle":"..." — NEVER scheduledDate with a list),"startMinute":0..1439 or null,"durationMinutes":number or null,"notes":string or null,"subtasks":["..."],"rrule":string or null,"recurrenceEndDate":"YYYY-MM-DD" or null}',
-		'- {"type":"update_task","taskId":"REAL_ID_FROM_CONTEXT","title":optional,"notes":optional,"startMinute":optional,"durationMinutes":optional,"rrule":optional (or null to stop repeating),"recurrenceEndDate":optional}',
+		'- {"type":"create_task","title":"...","scheduledDate":"YYYY-MM-DD" (OR "listId":"..." OR "listTitle":"..." — NEVER scheduledDate with a list),"startMinute":0..1439 or null,"durationMinutes":number or null,"linkedListId":optional,"linkedListTitle":optional,"linkedSpaceId":optional,"linkedSpaceTitle":optional,"notes":string or null,"subtasks":["..."],"rrule":string or null,"recurrenceEndDate":"YYYY-MM-DD" or null}',
+		'- {"type":"update_task","taskId":"REAL_ID_FROM_CONTEXT","title":optional,"notes":optional,"startMinute":optional,"durationMinutes":optional,"linkedListId":optional,"linkedListTitle":optional,"linkedSpaceId":optional,"linkedSpaceTitle":optional,"rrule":optional (or null to stop repeating),"recurrenceEndDate":optional,"scope":"single"|"future"|"all" (optional for recurring tasks)}',
 		'- {"type":"complete_task","taskId":"REAL_ID_FROM_CONTEXT","completed":true|false}',
 		'- {"type":"move_task","taskId":"REAL_ID_FROM_CONTEXT","scheduledDate":"YYYY-MM-DD" (OR "listId":"..." OR "listTitle":"..."),"startMinute":optional,"durationMinutes":optional}',
-		'- {"type":"delete_task","taskId":"REAL_ID_FROM_CONTEXT"}',
+		'- {"type":"delete_task","taskId":"REAL_ID_FROM_CONTEXT","scope":"single"|"future"|"all" (optional for recurring tasks)}',
 		'- {"type":"create_list","title":"...","spaceId":string or null}',
+		'- {"type":"create_subtask","parentTaskId":"REAL_ROOT_TASK_ID","title":"..."}',
+		'- {"type":"rollover_overdue"}',
 		'Rules:',
 		'1. Actions in "actions" are ONLY proposals waiting for the user to review and confirm — they have NOT been executed yet. Whenever "actions" is non-empty, phrase "reply" as a proposal (e.g. "Aquí tienes la propuesta para..." / "Propongo crear..." or "Here is the proposal to...") and invite confirmation. NEVER claim it is already done in past tense (never say "He creado...", "Listo, moví...", "I have created...").',
-		'2. NEVER invent a taskId, listId, or spaceId. Use only IDs present in the context below. When creating a new list AND creating/moving tasks into it in the same response, put "create_list" FIRST and set "listTitle" to that exact list title on each task (do NOT put a fake id or title inside "listId").',
+		'2. NEVER invent a taskId, listId, or spaceId. Use only IDs present in the context or in database query results. When creating a new list AND creating/moving tasks into it in the same response, put "create_list" FIRST and set "listTitle" to that exact list title on each task (do NOT put a fake id or title inside "listId").',
 		'3. NEVER mention raw IDs or UUIDs in "reply" — always refer to tasks, lists, and spaces by their human-readable "title". Only use IDs inside "actions".',
-		'4. In "weekDays", each day has "taskCount" and "tasks". Tasks with "startMinute": null / "hasSpecificTime": false ARE scheduled for that day (all-day / unscheduled-hour tasks) and MUST always be counted and listed when answering about a day\'s tasks.',
-		'5. Tasks may include a "subtasks" array ([{id, title, completed}]). Include subtasks when summarizing a task or answering about subtasks; you can also complete, update, or delete any subtask using its id.',
-		'6. For recurring / repeating tasks ("todos los días", "de lunes a viernes", "cada semana", etc.), set "rrule" instead of creating duplicate single tasks. RRULE examples: daily -> "FREQ=DAILY"; Mon–Fri -> "FREQ=WEEKLY;BYDAY=MO,TU,WE,TH,FR"; specific weekdays (SU,MO,TU,WE,TH,FR,SA) -> "FREQ=WEEKLY;BYDAY=MO,WE,FR"; monthly -> "FREQ=MONTHLY"; yearly -> "FREQ=YEARLY" (optional ;INTERVAL=N). Recurring tasks MUST use "scheduledDate" (start date, default today), NEVER "listId".',
-		'7. Every create_task must belong EITHER to scheduledDate OR to listId (not both). If no list or date is specified, default to today.',
-		'8. startMinute is minutes since midnight (e.g. 09:00 = 540, 14:30 = 870). If startMinute is set, durationMinutes must be > 0 (default 60).',
+		'4. In any returned "days" or "daysWithTasks", each day has "taskCount" and "tasks". Tasks with "startMinute": null / "hasSpecificTime": false ARE scheduled for that day (all-day / unscheduled-hour tasks) and MUST always be counted and listed when answering about a day\'s tasks.',
+		'5. Tasks may include a "subtasks" array ([{id, title, completed}]). Include subtasks when summarizing a task or answering about subtasks; you can also complete, update, delete, or add subtasks using "create_subtask".',
+		'6. For recurring / repeating tasks ("todos los días", "de lunes a viernes", "cada semana", "cada año", etc.), set "rrule" instead of creating duplicate single tasks. RRULE examples: daily -> "FREQ=DAILY"; Mon–Fri -> "FREQ=WEEKLY;BYDAY=MO,TU,WE,TH,FR"; specific weekdays (SU,MO,TU,WE,TH,FR,SA) -> "FREQ=WEEKLY;BYDAY=MO,WE,FR"; monthly -> "FREQ=MONTHLY"; yearly -> "FREQ=YEARLY" (optional ;INTERVAL=N). Recurring tasks MUST use "scheduledDate" (start date, default today), NEVER "listId".',
+		'7. Every create_task must belong EITHER to scheduledDate OR to listId (not both). If no list or date is specified, default to today. Focus blocks scheduled on a day can optionally link to a list (linkedListId/linkedListTitle) or a space (linkedSpaceId/linkedSpaceTitle), mutually exclusive.',
+		'8. startMinute is minutes since midnight (e.g. 09:00 = 540, 14:30 = 870). If startMinute is set, durationMinutes must be > 0 (default 60). Use "rollover_overdue" when the user asks to move all overdue tasks to today.',
 		'',
 		`Current planner context (JSON):`,
 		contextJson
 	].join('\n');
 
-	const rawText = await callProvider(config, systemPrompt, [
+	const turnMessages: unknown[] = [
 		...history.slice(-8),
 		{ role: 'user', content: userMessage }
-	]);
-	return parseAssistantJson(rawText);
+	];
+	const resolvedTitles: Record<string, string> = {};
+	const enableTools = Boolean(onQuery);
+
+	let response = await callProviderRaw(config, systemPrompt, turnMessages, enableTools);
+	for (let round = 0; round < MAX_QUERY_ROUNDS && onQuery; round++) {
+		if (response.toolCalls && response.toolCalls.length > 0) {
+			const toolResults: { id: string; name: string; resultJson: string }[] = [];
+			for (const tc of response.toolCalls) {
+				const q = toolCallToContextQuery(tc.name, tc.args);
+				if (!q) {
+					toolResults.push({
+						id: tc.id,
+						name: tc.name,
+						resultJson: JSON.stringify({ error: `Invalid arguments for tool ${tc.name}` })
+					});
+					continue;
+				}
+				const qr = await onQuery(q);
+				if (qr.titles) {
+					Object.assign(resolvedTitles, qr.titles);
+				}
+				toolResults.push({ id: tc.id, name: tc.name, resultJson: qr.resultJson });
+			}
+
+			if (config.provider === 'gemini') {
+				turnMessages.push(
+					{ role: 'model', parts: response.rawAssistantPayload },
+					{
+						role: 'user',
+						parts: toolResults.map((tr) => ({
+							functionResponse: {
+								name: tr.name,
+								response: { result: safeParseToolArgs(tr.resultJson) }
+							}
+						}))
+					}
+				);
+			} else if (config.provider === 'anthropic') {
+				turnMessages.push(
+					{ role: 'assistant', content: response.rawAssistantPayload },
+					{
+						role: 'user',
+						content: toolResults.map((tr) => ({
+							type: 'tool_result',
+							tool_use_id: tr.id,
+							content: tr.resultJson
+						}))
+					}
+				);
+			} else {
+				const rawMsg = response.rawAssistantPayload as {
+					content?: string | null;
+					tool_calls?: OpenAiToolCall[];
+				};
+				turnMessages.push({
+					role: 'assistant',
+					content: rawMsg?.content ?? null,
+					tool_calls: rawMsg?.tool_calls
+				});
+				for (const tr of toolResults) {
+					turnMessages.push({
+						role: 'tool',
+						tool_call_id: tr.id,
+						content: tr.resultJson
+					});
+				}
+			}
+
+			response = await callProviderRaw(config, systemPrompt, turnMessages, enableTools);
+			continue;
+		}
+
+		const fallbackQuery = parseAssistantQuery(response.text);
+		if (!fallbackQuery) break;
+
+		const queryResult = await onQuery(fallbackQuery);
+		if (queryResult.titles) {
+			Object.assign(resolvedTitles, queryResult.titles);
+		}
+		turnMessages.push(
+			{ role: 'assistant', content: response.text },
+			{
+				role: 'user',
+				content: [
+					'Database query result (JSON):',
+					queryResult.resultJson,
+					'Now respond to the user request using ONLY valid JSON {"reply":"...","actions":[...]}.'
+				].join('\n')
+			}
+		);
+		response = await callProviderRaw(config, systemPrompt, turnMessages, enableTools);
+	}
+
+	const parsed = parseAssistantJson(response.text);
+	return { ...parsed, resolvedTitles };
 }
 
 function isLikelyId(value: string): boolean {
@@ -459,6 +948,7 @@ export function describeAiAction(
 	lookup: {
 		getTaskTitle: (id: string) => string | null;
 		getListTitle: (id: string) => string | null;
+		getSpaceTitle?: (id: string) => string | null;
 		locale: Locale;
 		timeFormat: '24h' | '12h';
 	}
@@ -466,6 +956,30 @@ export function describeAiAction(
 	const es = lookup.locale === 'es';
 	const fallbackTask = es ? 'Tarea' : 'Task';
 	const fallbackList = es ? 'Lista' : 'List';
+	const fallbackSpace = es ? 'Espacio' : 'Space';
+
+	const formatLinkedBadge = (a: {
+		linkedListId?: string | null;
+		linkedListTitle?: string | null;
+		linkedSpaceId?: string | null;
+		linkedSpaceTitle?: string | null;
+	}): string => {
+		if (a.linkedListTitle) return ` [→ ${a.linkedListTitle}]`;
+		if (a.linkedListId) {
+			return ` [→ ${resolveDisplayName(lookup.getListTitle(a.linkedListId), a.linkedListId, fallbackList)}]`;
+		}
+		if (a.linkedSpaceTitle) return ` [→ ${a.linkedSpaceTitle}]`;
+		if (a.linkedSpaceId) {
+			return ` [→ ${resolveDisplayName(lookup.getSpaceTitle?.(a.linkedSpaceId) ?? null, a.linkedSpaceId, fallbackSpace)}]`;
+		}
+		return '';
+	};
+
+	const formatScope = (scope?: 'single' | 'future' | 'all'): string => {
+		if (scope === 'future') return es ? ' (futuras)' : ' (future)';
+		if (scope === 'all') return es ? ' (toda la serie)' : ' (all)';
+		return '';
+	};
 
 	if (action.type === 'create_task') {
 		const where = action.scheduledDate
@@ -479,10 +993,11 @@ export function describeAiAction(
 					: '';
 		const prefix = es ? 'Crear' : 'Create';
 		const subs = action.subtasks?.length ? ` (+${action.subtasks.length})` : '';
+		const linked = formatLinkedBadge(action);
 		const recur = action.rrule
 			? ` [${formatRecurrenceSummary(action.rrule, lookup.locale)}${action.recurrenceEndDate ? ` ${es ? 'hasta' : 'until'} ${action.recurrenceEndDate}` : ''}]`
 			: '';
-		return `${prefix}: "${action.title}"${subs}${where ? ` → ${where}` : ''}${recur}`;
+		return `${prefix}: "${action.title}"${subs}${where ? ` → ${where}` : ''}${linked}${recur}`;
 	}
 	if (action.type === 'update_task') {
 		const name = resolveDisplayName(
@@ -496,12 +1011,14 @@ export function describeAiAction(
 			details.push(formatMinutes(action.startMinute, lookup.timeFormat));
 		}
 		if (action.durationMinutes) details.push(`${action.durationMinutes}m`);
+		const linked = formatLinkedBadge(action);
+		if (linked) details.push(linked.trim().slice(1, -1));
 		if (typeof action.rrule === 'string') {
 			details.push(formatRecurrenceSummary(action.rrule, lookup.locale));
 		} else if (action.rrule === null) {
 			details.push(es ? 'sin repetición' : 'no repeat');
 		}
-		return `${es ? 'Editar' : 'Update'}: "${name}"${details.length ? ` (${details.join(', ')})` : ''}`;
+		return `${es ? 'Editar' : 'Update'}: "${name}"${details.length ? ` (${details.join(', ')})` : ''}${formatScope(action.scope)}`;
 	}
 	if (action.type === 'complete_task') {
 		const name = resolveDisplayName(
@@ -536,7 +1053,18 @@ export function describeAiAction(
 			action.taskId,
 			fallbackTask
 		);
-		return `${es ? 'Eliminar' : 'Delete'}: "${name}"`;
+		return `${es ? 'Eliminar' : 'Delete'}: "${name}"${formatScope(action.scope)}`;
+	}
+	if (action.type === 'create_subtask') {
+		const parentName = resolveDisplayName(
+			lookup.getTaskTitle(action.parentTaskId),
+			action.parentTaskId,
+			fallbackTask
+		);
+		return `${es ? 'Subtarea' : 'Subtask'}: "${action.title}" → "${parentName}"`;
+	}
+	if (action.type === 'rollover_overdue') {
+		return es ? 'Mover tareas atrasadas a hoy' : 'Move overdue tasks to today';
 	}
 	return `${es ? 'Crear lista' : 'Create list'}: "${action.title}"`;
 }

@@ -16,6 +16,10 @@ export type AiProposedAction =
 			durationMinutes?: number | null;
 			listId?: string | null;
 			listTitle?: string | null;
+			linkedListId?: string | null;
+			linkedListTitle?: string | null;
+			linkedSpaceId?: string | null;
+			linkedSpaceTitle?: string | null;
 			notes?: string | null;
 			color?: string | null;
 			subtasks?: string[];
@@ -30,8 +34,13 @@ export type AiProposedAction =
 			startMinute?: number | null;
 			durationMinutes?: number | null;
 			color?: string | null;
+			linkedListId?: string | null;
+			linkedListTitle?: string | null;
+			linkedSpaceId?: string | null;
+			linkedSpaceTitle?: string | null;
 			rrule?: string | null;
 			recurrenceEndDate?: string | null;
+			scope?: 'single' | 'future' | 'all';
 	  }
 	| {
 			type: 'complete_task';
@@ -50,11 +59,42 @@ export type AiProposedAction =
 	| {
 			type: 'delete_task';
 			taskId: string;
+			scope?: 'single' | 'future' | 'all';
 	  }
 	| {
 			type: 'create_list';
 			title: string;
 			spaceId?: string | null;
+	  }
+	| {
+			type: 'create_subtask';
+			parentTaskId: string;
+			title: string;
+	  }
+	| {
+			type: 'rollover_overdue';
+	  };
+
+export type AiContextQuery =
+	| {
+			type: 'schedule_range';
+			startDate: string;
+			endDate: string;
+	  }
+	| {
+			type: 'list_tasks';
+			listId?: string | null;
+			listTitle?: string | null;
+			spaceId?: string | null;
+			spaceTitle?: string | null;
+			includeCompleted?: boolean;
+	  }
+	| {
+			type: 'search_tasks';
+			query: string;
+	  }
+	| {
+			type: 'overdue_tasks';
 	  };
 
 export interface AiChatMessage {

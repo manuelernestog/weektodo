@@ -37,6 +37,7 @@ export interface AppCommands {
 	deleteList(id: string): Promise<void>;
 	restoreList(id: string): Promise<void>;
 
+	getTaskById(id: string): Promise<Task | null>;
 	listWeekTasks(startDate: string, endDate: string): Promise<Task[]>;
 	listTasksForLists(listIds: string[]): Promise<Task[]>;
 	listScheduledDatesInRange(startDate: string, endDate: string): Promise<string[]>;
@@ -105,6 +106,7 @@ export function createCommandBus(ctx: CommandContext): AppCommands {
 		deleteList: async (id) => (await ctx.getRepo()).deleteTaskList(id),
 		restoreList: async (id) => (await ctx.getRepo()).restoreTaskList(id),
 
+		getTaskById: async (id) => (await ctx.getRepo()).getTaskById(id),
 		listWeekTasks: async (startDate, endDate) =>
 			(await ctx.getRepo()).listTasksForWeek(startDate, endDate),
 		listTasksForLists: async (listIds) => (await ctx.getRepo()).listTasksForLists(listIds),
