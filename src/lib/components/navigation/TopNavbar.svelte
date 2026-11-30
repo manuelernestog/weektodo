@@ -1,0 +1,307 @@
+<script lang="ts">
+	import CalendarDays from 'lucide-svelte/icons/calendar-days';
+	import ChevronDown from 'lucide-svelte/icons/chevron-down';
+	import ChevronLeft from 'lucide-svelte/icons/chevron-left';
+	import ChevronRight from 'lucide-svelte/icons/chevron-right';
+	import Columns3 from 'lucide-svelte/icons/columns-3';
+	import Kanban from 'lucide-svelte/icons/kanban';
+	import RotateCcw from 'lucide-svelte/icons/rotate-ccw';
+	import Rows2 from 'lucide-svelte/icons/rows-2';
+	import Search from 'lucide-svelte/icons/search';
+	import Settings from 'lucide-svelte/icons/settings';
+	import Sparkles from 'lucide-svelte/icons/sparkles';
+	import { Button } from '$lib/components/ui/button';
+	import WeekDatePicker from '$lib/components/week/WeekDatePicker.svelte';
+	import { isTauriRuntime } from '$lib/db';
+	import { handleOverlayWindowDrag } from '$lib/domain/window-drag';
+	import { t } from '$lib/i18n';
+	import { plannerStore } from '$lib/stores/planner.svelte';
+	import { uiStore } from '$lib/stores/ui.svelte';
+	import { cn } from '$lib/utils';
+	import PlannerMenuContent from './PlannerMenuContent.svelte';
+	import SpaceMenuContent from './SpaceMenuContent.svelte';
+
+	const isMacDesktop =
+		typeof navigator !== 'undefined' &&
+		isTauriRuntime() &&
+		/Mac/i.test(navigator.platform || navigator.userAgent);
+
+	let plannerMenuOpen = $state(false);
+	let boardMenuOpen = $state(false);
+	let tablistContainer = $state<HTMLElement | null>(null);
+	let spaceMenuRef = $state<ReturnType<typeof SpaceMenuContent> | null>(null);
+
+	const activeSpaceLabel = $derived.by(() => {
+		if (uiStore.activeSpaceId === null) return t('principalSpace');
+		return (
+			plannerStore.spaces.find((s) => s.id === uiStore.activeSpaceId)?.title ??
+			t('principalSpace')
+		);
+	});
+
+	function closeMenus() {
+		plannerMenuOpen = false;
+		boardMenuOpen = false;
+	}
+
+	function handleWindowPointerDown(event: PointerEvent) {
+		const target = event.target as Node | null;
+		if ((plannerMenuOpen || boardMenuOpen) && !(tablistContainer?.contains(target) ?? false)) {
+			closeMenus();
+		}
+	}
+
+	function handleWindowKeydown(event: KeyboardEvent) {
+		if (event.key !== 'Escape' || (!plannerMenuOpen && !boardMenuOpen)) return;
+		if (spaceMenuRef?.cancelInline()) return;
+		closeMenus();
+	}
+</script>
+
+<svelte:window onpointerdown={handleWindowPointerDown} onkeydown={handleWindowKeydown} />
+
+<!-- svelte-ignore a11y_no_static_element_interactions -->
+<header
+	onmousedown={handleOverlayWindowDrag}
+	class={cn(
+		'flex h-12 shrink-0 items-center justify-between gap-2 border-b border-border/60 bg-background/95 sm:grid sm:h-[52px] sm:grid-cols-[1fr_auto_1fr]',
+		isMacDesktop ? 'pl-[86px] pr-3.5' : 'px-3 sm:px-4'
+	)}
+>
+	<!-- Izquierda: Marca (no macOS) + Navegación de semana (< | Hoy >) + Selector de fecha -->
+	<div class="flex min-w-0 items-center gap-1 sm:gap-2">
+		{#if !isMacDesktop}
+			<span class="mr-0.5 hidden text-sm font-semibold tracking-tight lg:inline">
+				{t('appName')}
+			</span>
+		{/if}
+
+		<div
+			data-no-drag
+			class="order-2 inline-flex h-7 items-center gap-0.5 sm:order-1 sm:h-8 sm:rounded-full sm:border sm:border-border/80 sm:bg-card sm:px-1"
+		>
+			<Button
+				variant="ghost"
+				size="icon"
+				class="size-6 rounded-full text-muted-foreground hover:bg-muted/70 hover:text-foreground"
+				aria-label={t('prevWeek')}
+				onclick={() => void plannerStore.prevWeek()}
+			>
+				<ChevronLeft class="size-3.5" />
+			</Button>
+			<Button
+				variant="ghost"
+				size="sm"
+				class="h-6 rounded-full px-1.5 text-xs font-medium text-foreground/90 hover:bg-muted/70 hover:text-foreground sm:px-2.5"
+				onclick={() => void plannerStore.goToToday()}
+			>
+				{t('today')}
+			</Button>
+			<Button
+				variant="ghost"
+				size="icon"
+				class="size-6 rounded-full text-muted-foreground hover:bg-muted/70 hover:text-foreground"
+				aria-label={t('nextWeek')}
+				onclick={() => void plannerStore.nextWeek()}
+			>
+				<ChevronRight class="size-3.5" />
+			</Button>
+		</div>
+
+		<div data-no-drag class="order-1 sm:order-2">
+			<WeekDatePicker />
+		</div>
+	</div>
+
+	<!-- Centro (Desktop): Selector segmentado Planificador ▾ | Dividido | Tablero · Espacio ▾ -->
+	<div bind:this={tablistContainer} data-no-drag class="relative hidden justify-self-center sm:block">
+		<div
+			role="tablist"
+			aria-label={t('viewModeLabel')}
+			class="inline-flex h-8 items-center gap-0.5 rounded-full border border-border/80 bg-muted/70 p-0.5"
+		>
+			<!-- Tab: Planificador + Submodo -->
+			<div
+				class={cn(
+					'inline-flex h-7 items-center rounded-full transition-colors',
+					uiStore.layoutMode === 'week'
+						? 'bg-card text-foreground shadow-xs'
+						: 'text-muted-foreground hover:text-foreground'
+				)}
+			>
+				<button
+					type="button"
+					role="tab"
+					aria-selected={uiStore.layoutMode === 'week'}
+					onclick={() => {
+						boardMenuOpen = false;
+						if (uiStore.layoutMode === 'week') {
+							plannerMenuOpen = !plannerMenuOpen;
+						} else {
+							uiStore.setLayoutMode('week');
+							plannerMenuOpen = false;
+						}
+					}}
+					class="inline-flex h-7 items-center gap-1.5 rounded-l-full pl-2.5 pr-1 text-xs font-medium cursor-pointer"
+				>
+					{#if uiStore.weekViewMode === 'blocks'}
+						<Columns3 class="size-3.5" />
+					{:else}
+						<CalendarDays class="size-3.5" />
+					{/if}
+					<span>{t('layoutWeek')}</span>
+				</button>
+				<button
+					type="button"
+					aria-label={t('plannerView')}
+					aria-expanded={plannerMenuOpen}
+					onclick={(e) => {
+						e.stopPropagation();
+						boardMenuOpen = false;
+						plannerMenuOpen = !plannerMenuOpen;
+					}}
+					class="inline-flex h-7 items-center justify-center rounded-r-full pl-0.5 pr-2 text-muted-foreground hover:text-foreground cursor-pointer"
+				>
+					<ChevronDown class="size-3 opacity-75" />
+				</button>
+			</div>
+
+			<!-- Tab: Dividido -->
+			<button
+				type="button"
+				role="tab"
+				aria-selected={uiStore.layoutMode === 'split'}
+				onclick={() => {
+					closeMenus();
+					uiStore.setLayoutMode('split');
+				}}
+				class={cn(
+					'inline-flex h-7 items-center gap-1.5 rounded-full px-3 text-xs font-medium transition-colors cursor-pointer',
+					uiStore.layoutMode === 'split'
+						? 'bg-card text-foreground shadow-xs'
+						: 'text-muted-foreground hover:text-foreground'
+				)}
+			>
+				<Rows2 class="size-3.5" />
+				<span>{t('layoutSplit')}</span>
+			</button>
+
+			<!-- Tab: Tablero + Selector y gestión de Espacios -->
+			<div
+				class={cn(
+					'inline-flex h-7 items-center rounded-full transition-colors',
+					uiStore.layoutMode === 'lists'
+						? 'bg-card text-foreground shadow-xs'
+						: 'text-muted-foreground hover:text-foreground'
+				)}
+			>
+				<button
+					type="button"
+					role="tab"
+					aria-selected={uiStore.layoutMode === 'lists'}
+					onclick={() => {
+						plannerMenuOpen = false;
+						if (uiStore.layoutMode === 'lists') {
+							boardMenuOpen = !boardMenuOpen;
+						} else {
+							uiStore.setLayoutMode('lists');
+							boardMenuOpen = false;
+						}
+					}}
+					class="inline-flex h-7 items-center gap-1.5 rounded-l-full pl-2.5 pr-1 text-xs font-medium cursor-pointer"
+				>
+					<Kanban class="size-3.5" />
+					<span class="max-w-[140px] truncate">{t('layoutLists')} · {activeSpaceLabel}</span>
+				</button>
+				<button
+					type="button"
+					aria-label={t('spaceLabel')}
+					aria-expanded={boardMenuOpen}
+					onclick={(e) => {
+						e.stopPropagation();
+						plannerMenuOpen = false;
+						boardMenuOpen = !boardMenuOpen;
+					}}
+					class="inline-flex h-7 items-center justify-center rounded-r-full pl-0.5 pr-2 text-muted-foreground hover:text-foreground cursor-pointer"
+				>
+					<ChevronDown class="size-3 opacity-75" />
+				</button>
+			</div>
+		</div>
+
+		{#if plannerMenuOpen}
+			<div
+				role="menu"
+				tabindex="-1"
+				class="absolute left-0 top-full z-40 mt-1.5 w-48 rounded-xl border bg-popover p-1 text-popover-foreground shadow-md"
+			>
+				<PlannerMenuContent onSelect={closeMenus} />
+			</div>
+		{/if}
+
+		{#if boardMenuOpen}
+			<div
+				role="menu"
+				tabindex="-1"
+				class="absolute right-0 top-full z-40 mt-1.5 w-64 rounded-xl border bg-popover p-1.5 text-popover-foreground shadow-md"
+			>
+				<SpaceMenuContent bind:this={spaceMenuRef} onClose={closeMenus} />
+			</div>
+		{/if}
+	</div>
+
+	<!-- Derecha: Rollover + Buscador/IA/Ajustes -->
+	<div class="flex items-center gap-1 justify-self-end sm:gap-1.5">
+		{#if plannerStore.overdueCount > 0}
+			<Button
+				variant="ghost"
+				size="sm"
+				class="h-7 rounded-full border border-border/80 bg-card px-2 text-xs hover:bg-muted/60 sm:h-8 sm:px-2.5"
+				title={t('rolloverTitle')}
+				onclick={() => void plannerStore.rolloverOverdue()}
+			>
+				<RotateCcw class="size-3" />
+				<span>{plannerStore.overdueCount}</span>
+				<span class="hidden lg:inline">{t('toToday')}</span>
+			</Button>
+		{/if}
+
+		<div
+			data-no-drag
+			class="inline-flex h-7 items-center gap-0.5 sm:h-8 sm:rounded-full sm:border sm:border-border/80 sm:bg-card sm:px-1"
+		>
+			<Button
+				variant="ghost"
+				size="icon"
+				class="size-7 rounded-full text-muted-foreground hover:bg-muted/70 hover:text-foreground sm:size-6"
+				aria-label={t('search')}
+				title={`${t('search')} (⌘K)`}
+				onclick={() => uiStore.openSearch()}
+			>
+				<Search class="size-3.5" />
+			</Button>
+
+			<Button
+				variant="ghost"
+				size="icon"
+				class="size-7 rounded-full text-muted-foreground hover:bg-muted/70 hover:text-foreground sm:size-6"
+				aria-label={t('aiAssistant')}
+				title={`${t('aiAssistant')} (⌘J)`}
+				onclick={() => uiStore.toggleAi()}
+			>
+				<Sparkles class="size-3.5" />
+			</Button>
+
+			<Button
+				variant="ghost"
+				size="icon"
+				class="size-7 rounded-full text-muted-foreground hover:bg-muted/70 hover:text-foreground sm:size-6"
+				aria-label={t('settings')}
+				title={t('settings')}
+				onclick={() => uiStore.openSettings()}
+			>
+				<Settings class="size-3.5" />
+			</Button>
+		</div>
+	</div>
+</header>

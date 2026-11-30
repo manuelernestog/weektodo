@@ -45,13 +45,14 @@ src/lib/
 ├── components/
 │   ├── ai/       # AI Assistant drawer & voice input
 │   ├── lists/    # Board panel (ListsPanel) & linked FocusDrawer
+│   ├── navigation/ # TopNavbar, MobileNavPill & shared Planner/Space menus
 │   ├── search/   # Search command dialog (⌘K / /)
-│   ├── settings/ # Preferences, sync, AI, MCP, backup/restore
-│   ├── tasks/    # TaskItem, TaskDetailSheet, RecurringDeleteDialog
+│   ├── settings/ # SettingsSheet modal + per-tab components in sections/
+│   ├── tasks/    # TaskItem, TaskDetailSheet (+ inspector/subtask panels), PaperLinesFiller, RecurringDeleteDialog
 │   ├── ui/       # Base bits-ui primitives (button, checkbox, input, select, switch, toast)
-│   └── week/     # WeekPanel (List & Time Blocks) and WeekDatePicker
+│   └── week/     # WeekPanel, WeekListView, WeekBlocksView, TimeBlockCard, DayHeaderTitle, WeekDatePicker
 ├── db/           # SQLite & localStorage fallback repositories
-├── domain/       # Types, validation, dates, colors, recurrence (RRULE), notifications, backup
+├── domain/       # Types, validation, dates, colors, recurrence (RRULE), notifications, backup, window-drag
 ├── i18n/         # Localization store (EN & ES) and typed translation dictionary
 ├── stores/       # Svelte 5 reactive stores (*.svelte.ts)
 └── sync/         # E2E encrypted delta/snapshot sync engine & adapters (Local, WebDAV, Google Drive)

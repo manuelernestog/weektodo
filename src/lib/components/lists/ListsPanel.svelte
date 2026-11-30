@@ -8,6 +8,7 @@
 	import Trash2 from 'lucide-svelte/icons/trash-2';
 	import X from 'lucide-svelte/icons/x';
 	import { Button } from '$lib/components/ui/button';
+	import PaperLinesFiller from '$lib/components/tasks/PaperLinesFiller.svelte';
 	import TaskItem from '$lib/components/tasks/TaskItem.svelte';
 	import type { TaskList } from '$lib/domain/types';
 	import { t } from '$lib/i18n';
@@ -359,15 +360,10 @@
 											</div>
 										</form>
 
-										<!-- svelte-ignore a11y_click_events_have_key_events, a11y_no_static_element_interactions -->
-										<div
+										<PaperLinesFiller
+											class="cursor-text"
 											onclick={() => listInputRefs[list.id]?.focus()}
-											class="hidden flex-1 basis-0 min-h-0 cursor-text overflow-hidden sm:block"
-										>
-											{#each Array.from({ length: 40 }, (_, i) => i) as idx (idx)}
-												<div class="h-7 border-b border-(--paper-line)"></div>
-											{/each}
-										</div>
+										/>
 									{/if}
 								</div>
 

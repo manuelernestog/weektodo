@@ -1,0 +1,675 @@
+<script lang="ts">
+	import { onMount } from 'svelte';
+	import TaskItem from '$lib/components/tasks/TaskItem.svelte';
+	import { formatHourLabel } from '$lib/domain/dates';
+	import type { Task } from '$lib/domain/types';
+	import { t } from '$lib/i18n';
+	import { plannerStore } from '$lib/stores/planner.svelte';
+	import { uiStore } from '$lib/stores/ui.svelte';
+	import { cn, focusOnMount } from '$lib/utils';
+	import DayHeaderTitle from './DayHeaderTitle.svelte';
+	import TimeBlockCard from './TimeBlockCard.svelte';
+
+	const HOUR_HEIGHT_PX = 48;
+	const MOBILE_HOUR_HEIGHT_PX = 44;
+	const tzOffsetHours = -Math.round(new Date().getTimezoneOffset() / 60);
+	const gmtLabel = `GMT${tzOffsetHours >= 0 ? `+${tzOffsetHours}` : tzOffsetHours}`;
+
+	let dragOverUntimedDay = $state<string | null>(null);
+	let dragOverSlot = $state<string | null>(null);
+	let creatingSlot = $state<{ dateKey: string; hour: number } | null>(null);
+	let newBlockTitle = $state('');
+	let mobileSelectedDateKey = $state<string | null>(null);
+
+	let resizingBlockId = $state<string | null>(null);
+	let resizeEdge = $state<'top' | 'bottom' | null>(null);
+	let resizeStartY = $state(0);
+	let resizeInitialStart = $state(0);
+	let resizeInitialDuration = $state(60);
+	let resizePreviewStart = $state<number | null>(null);
+	let resizePreviewDuration = $state<number | null>(null);
+	let resizeHourHeight = $state(HOUR_HEIGHT_PX);
+	let hoveringHandleBlockId = $state<string | null>(null);
+	let justResized = $state(false);
+
+	let nowMinutes = $state(new Date().getHours() * 60 + new Date().getMinutes());
+
+	onMount(() => {
+		const timer = setInterval(() => {
+			const now = new Date();
+			nowMinutes = now.getHours() * 60 + now.getMinutes();
+		}, 60_000);
+		return () => clearInterval(timer);
+	});
+
+	const dayCount = $derived(Math.max(1, plannerStore.weekDays.length));
+	const isPaper = $derived(uiStore.uiStyle === 'paper');
+	const selectedMobileDay = $derived.by(() => {
+		const days = plannerStore.weekDays;
+		if (days.length === 0) return null;
+		if (mobileSelectedDateKey) {
+			const match = days.find((d) => d.dateKey === mobileSelectedDateKey);
+			if (match) return match;
+		}
+		return days.find((d) => d.isToday) ?? days[0];
+	});
+	const maxUntimedRows = $derived.by(() => {
+		let max = 1;
+		for (const d of plannerStore.weekDays) {
+			const count = plannerStore
+				.getRootTasksForDay(d.dateKey)
+				.filter((t) => t.startMinute === null).length;
+			if (count > max) max = count;
+		}
+		return max;
+	});
+	const effectiveStartHour = $derived.by(() => {
+		let minHour = uiStore.blockStartHour;
+		for (const t of plannerStore.weekTasks) {
+			if (t.parentId === null && t.startMinute !== null) {
+				minHour = Math.min(minHour, Math.floor(t.startMinute / 60));
+			}
+		}
+		return Math.max(0, minHour);
+	});
+	const effectiveEndHour = $derived.by(() => {
+		let maxHour = uiStore.blockEndHour;
+		for (const t of plannerStore.weekTasks) {
+			if (t.parentId === null && t.startMinute !== null) {
+				const dur = t.durationMinutes && t.durationMinutes > 0 ? t.durationMinutes : 60;
+				const endHour = Math.floor(Math.max(t.startMinute, t.startMinute + dur - 1) / 60);
+				maxHour = Math.max(maxHour, endHour);
+			}
+		}
+		return Math.min(23, Math.max(effectiveStartHour, maxHour));
+	});
+	const hours = $derived(
+		Array.from({ length: effectiveEndHour - effectiveStartHour + 1 }, (_, i) => effectiveStartHour + i)
+	);
+	const showNowLine = $derived(
+		nowMinutes >= effectiveStartHour * 60 && nowMinutes <= (effectiveEndHour + 1) * 60
+	);
+	const nowLineTopPx = $derived(((nowMinutes - effectiveStartHour * 60) / 60) * HOUR_HEIGHT_PX);
+	const nowLineMobileTopPx = $derived(
+		((nowMinutes - effectiveStartHour * 60) / 60) * MOBILE_HOUR_HEIGHT_PX
+	);
+
+	async function handleTaskDrop(
+		event: DragEvent,
+		scheduledDate: string,
+		startMinute?: number | null
+	) {
+		event.preventDefault();
+		const taskId = event.dataTransfer?.getData('text/plain') || uiStore.draggingTaskId;
+		uiStore.setDraggingTask(null);
+		if (!taskId) return;
+		await plannerStore.moveTaskToDay(taskId, scheduledDate, startMinute);
+	}
+
+	function openSlotInput(dateKey: string, hour: number) {
+		creatingSlot = { dateKey, hour };
+		newBlockTitle = '';
+	}
+
+	async function submitSlotInput(event: SubmitEvent) {
+		event.preventDefault();
+		if (!creatingSlot) return;
+		const title = newBlockTitle.trim();
+		const target = creatingSlot;
+		creatingSlot = null;
+		newBlockTitle = '';
+		if (!title) return;
+		await plannerStore.createTimedBlock(target.dateKey, target.hour * 60, title, 60);
+	}
+
+	function handleBlockDragStart(event: DragEvent, taskId: string) {
+		if (resizingBlockId === taskId || hoveringHandleBlockId === taskId) {
+			event.preventDefault();
+			return;
+		}
+		uiStore.setDraggingTask(taskId);
+		if (event.dataTransfer) {
+			event.dataTransfer.effectAllowed = 'move';
+			event.dataTransfer.setData('text/plain', taskId);
+		}
+	}
+
+	function startResize(
+		event: PointerEvent,
+		block: Task,
+		edge: 'top' | 'bottom',
+		hourHeightPx = HOUR_HEIGHT_PX
+	) {
+		if (block.startMinute === null) return;
+		event.preventDefault();
+		event.stopPropagation();
+		resizingBlockId = block.id;
+		resizeEdge = edge;
+		resizeHourHeight = hourHeightPx;
+		resizeStartY = event.clientY;
+		resizeInitialStart = block.startMinute;
+		resizeInitialDuration =
+			block.durationMinutes && block.durationMinutes > 0 ? block.durationMinutes : 60;
+		resizePreviewStart = resizeInitialStart;
+		resizePreviewDuration = resizeInitialDuration;
+	}
+
+	function handleResizeMove(event: PointerEvent) {
+		if (!resizingBlockId || !resizeEdge) return;
+		const deltaPx = event.clientY - resizeStartY;
+		const rawDeltaMin = (deltaPx / resizeHourHeight) * 60;
+		const snappedDelta = Math.round(rawDeltaMin / 15) * 15;
+
+		if (resizeEdge === 'bottom') {
+			const maxDuration = Math.max(15, 1440 - resizeInitialStart);
+			resizePreviewStart = resizeInitialStart;
+			resizePreviewDuration = Math.max(
+				15,
+				Math.min(maxDuration, resizeInitialDuration + snappedDelta)
+			);
+		} else {
+			const endMinute = resizeInitialStart + resizeInitialDuration;
+			const minStart = Math.min(resizeInitialStart, effectiveStartHour * 60);
+			const nextStart = Math.max(
+				minStart,
+				Math.min(endMinute - 15, resizeInitialStart + snappedDelta)
+			);
+			resizePreviewStart = nextStart;
+			resizePreviewDuration = endMinute - nextStart;
+		}
+	}
+
+	async function finishResize() {
+		if (!resizingBlockId) return;
+		const id = resizingBlockId;
+		const nextStart = resizePreviewStart ?? resizeInitialStart;
+		const nextDuration = resizePreviewDuration ?? resizeInitialDuration;
+		const changed =
+			nextStart !== resizeInitialStart || nextDuration !== resizeInitialDuration;
+
+		resizingBlockId = null;
+		resizeEdge = null;
+		resizePreviewStart = null;
+		resizePreviewDuration = null;
+
+		if (changed) {
+			justResized = true;
+			setTimeout(() => {
+				justResized = false;
+			}, 150);
+			await plannerStore.updateTask(id, {
+				startMinute: nextStart,
+				durationMinutes: nextDuration
+			});
+		}
+	}
+
+	function handleOpenLinked(event: MouseEvent, block: Task) {
+		event.stopPropagation();
+		if (block.linkedListId) {
+			uiStore.openFocusDrawer(block.id);
+			return;
+		}
+		if (block.linkedSpaceId) {
+			if (
+				typeof window !== 'undefined' &&
+				window.innerWidth >= 640 &&
+				uiStore.layoutMode === 'split'
+			) {
+				void plannerStore.setActiveSpace(block.linkedSpaceId);
+			} else {
+				uiStore.openFocusDrawer(block.id);
+			}
+		}
+	}
+
+	function handleBlockClick(block: Task) {
+		if (resizingBlockId === block.id || justResized) return;
+		uiStore.openTaskDetail(block.id);
+	}
+</script>
+
+<svelte:window onpointermove={handleResizeMove} onpointerup={() => void finishResize()} />
+
+<!-- Móvil: selector compacto de día + grilla horaria de 1 día -->
+{#if selectedMobileDay}
+	{@const mDay = selectedMobileDay}
+	{@const mRootTasks = plannerStore.getRootTasksForDay(mDay.dateKey)}
+	{@const mCompleted = mRootTasks.filter((t) => t.completed).length}
+	{@const mUntimed = mRootTasks.filter((t) => t.startMinute === null)}
+	{@const mTimed = mRootTasks.filter((t) => t.startMinute !== null)}
+	<div class="flex flex-1 min-h-0 flex-col sm:hidden">
+		<div
+			style="grid-template-columns: repeat({dayCount}, minmax(0, 1fr));"
+			class="grid gap-1 border-b border-border/60 bg-background px-3 py-2 text-center"
+		>
+			{#each plannerStore.weekDays as day (day.dateKey)}
+				{@const isSelected = day.dateKey === mDay.dateKey}
+				<button
+					type="button"
+					onclick={() => (mobileSelectedDateKey = day.dateKey)}
+					class={cn(
+						'flex flex-col items-center justify-center rounded-lg py-1 transition-colors cursor-pointer',
+						isSelected
+							? 'border border-primary/80 bg-muted/60 text-foreground font-semibold'
+							: day.isToday
+								? 'text-foreground hover:bg-muted/40'
+								: 'text-muted-foreground hover:bg-muted/40'
+					)}
+				>
+					<span class="text-[10px] uppercase leading-tight">{day.weekdayLabel.slice(0, 1)}</span>
+					<span class="font-mono text-xs tabular-nums">{day.dayNumber}</span>
+				</button>
+			{/each}
+		</div>
+
+		<div class={cn('hover-scrollbar flex-1 min-h-0 overflow-y-auto px-4 pb-24', isPaper ? 'pt-5' : 'pt-3')}>
+			<div class={cn('flex flex-col', !isPaper && 'rounded-xl border border-border/80 bg-card p-3 shadow-xs')}>
+				<div
+					class={cn(
+						'flex items-center justify-between border-b pb-2',
+						isPaper && 'px-1.5',
+						mDay.isToday ? 'border-foreground' : 'border-(--paper-line)'
+					)}
+				>
+					<DayHeaderTitle day={mDay} useHeading={true} />
+					<span class="font-mono text-xs text-muted-foreground tabular-nums">
+						{mCompleted}/{mRootTasks.length}
+					</span>
+				</div>
+
+				{#if mUntimed.length > 0}
+					<div class="flex items-start gap-2 border-b border-(--paper-line) py-2">
+						<span class="w-11 shrink-0 pt-1 text-right text-[11px] text-muted-foreground">
+							{isPaper ? t('allDayShort') : t('untimed')}
+						</span>
+						<div class="min-w-0 flex-1 space-y-1">
+							{#each mUntimed as task (task.id)}
+								<TaskItem
+									{task}
+									subtasks={plannerStore.getSubtasksFor(task.id, plannerStore.weekTasks)}
+									compact={true}
+								/>
+							{/each}
+						</div>
+					</div>
+				{/if}
+
+				<div class="relative mt-1 flex">
+					<div class="w-11 shrink-0 pr-2 select-none">
+						{#each hours as hour (hour)}
+							<div class="h-11 pt-0.5 text-right font-mono text-[11px] text-muted-foreground tabular-nums">
+								{formatHourLabel(hour, uiStore.timeFormat)}
+							</div>
+						{/each}
+					</div>
+
+					<div class="relative flex-1">
+						{#each hours as hour (hour)}
+							{@const slotKey = `${mDay.dateKey}-${hour}`}
+							{@const isCreatingHere =
+								creatingSlot?.dateKey === mDay.dateKey && creatingSlot?.hour === hour}
+							<div
+								role="button"
+								tabindex="-1"
+								aria-label={`${mDay.dateKey} ${hour}:00`}
+								onclick={() => openSlotInput(mDay.dateKey, hour)}
+								onkeydown={(e) => {
+									if (!isCreatingHere && (e.key === 'Enter' || e.key === ' ')) {
+										e.preventDefault();
+										openSlotInput(mDay.dateKey, hour);
+									}
+								}}
+								class={cn(
+									'h-11 border-b border-(--paper-line) transition-colors hover:bg-muted/35',
+									dragOverSlot === slotKey && 'bg-primary/15'
+								)}
+							>
+								{#if isCreatingHere}
+									<form onsubmit={(e) => void submitSlotInput(e)} class="p-1">
+										<input
+											type="text"
+											bind:value={newBlockTitle}
+											placeholder={t('newBlockPlaceholder')}
+											use:focusOnMount
+											onblur={() => {
+												creatingSlot = null;
+												newBlockTitle = '';
+											}}
+											onkeydown={(e) => {
+												if (e.key === 'Escape') {
+													creatingSlot = null;
+													newBlockTitle = '';
+												}
+											}}
+											class="h-8 w-full rounded border border-input bg-background px-2 text-xs shadow-xs outline-none focus:border-foreground/45"
+										/>
+									</form>
+								{/if}
+							</div>
+						{/each}
+
+						{#if mDay.isToday && showNowLine}
+							<div
+								style="top: {nowLineMobileTopPx}px;"
+								class="pointer-events-none absolute inset-x-0 z-10 flex items-center"
+							>
+								<span class="-ml-1 size-2 rounded-full bg-primary"></span>
+								<span class="h-[1.5px] flex-1 bg-primary/80"></span>
+							</div>
+						{/if}
+
+						{#each mTimed as block (block.id)}
+							<TimeBlockCard
+								{block}
+								dayIsToday={mDay.isToday}
+								hourHeightPx={MOBILE_HOUR_HEIGHT_PX}
+								{effectiveStartHour}
+								{nowMinutes}
+								{isPaper}
+								isResizing={resizingBlockId === block.id}
+								previewStart={resizePreviewStart}
+								previewDuration={resizePreviewDuration}
+								hoveringHandle={hoveringHandleBlockId === block.id}
+								onHandleEnter={(id) => (hoveringHandleBlockId = id)}
+								onHandleLeave={(id) => {
+									if (hoveringHandleBlockId === id) hoveringHandleBlockId = null;
+								}}
+								onStartResize={startResize}
+								onDragStart={handleBlockDragStart}
+								onClick={handleBlockClick}
+								onOpenLinked={handleOpenLinked}
+							/>
+						{/each}
+					</div>
+				</div>
+			</div>
+		</div>
+	</div>
+{/if}
+
+<!-- Desktop: grilla completa de la semana -->
+<div
+	class={cn(
+		'hover-scrollbar hidden flex-1 min-h-0 flex-col overflow-auto sm:flex',
+		!isPaper && 'rounded-xl border border-border/80 bg-card shadow-xs'
+	)}
+>
+	<div
+		style="grid-template-columns: {isPaper ? '48px' : '56px'} minmax(0, 1fr);"
+		class={cn('grid min-w-[680px]', !isPaper && 'border-b border-border/70')}
+	>
+		<div
+			class={cn(
+				'flex items-center font-mono text-[10px] text-muted-foreground',
+				isPaper
+					? 'justify-end pb-2 pr-2'
+					: 'justify-center border-r border-border/50 px-1.5 py-2'
+			)}
+		>
+			{gmtLabel}
+		</div>
+		<div
+			style="grid-template-columns: repeat({dayCount}, minmax(0, 1fr));"
+			class={cn('grid', isPaper && 'gap-3')}
+		>
+			{#each plannerStore.weekDays as day (day.dateKey)}
+				{@const dayRootTasks = plannerStore.getRootTasksForDay(day.dateKey)}
+				{@const completedCount = dayRootTasks.filter((t) => t.completed).length}
+				<div
+					class={cn(
+						'flex items-center justify-between gap-1',
+						isPaper
+							? cn('border-b px-1.5 pb-2', day.isToday ? 'border-foreground' : 'border-(--paper-line)')
+							: cn(
+									'border-l border-border/40 px-2.5 py-2 first:border-l-0',
+									day.isToday && 'bg-muted/35'
+								)
+					)}
+				>
+					<DayHeaderTitle {day} />
+					<span
+						class={cn(
+							'shrink-0 font-mono text-[11px] tabular-nums',
+							day.isToday ? 'font-medium text-foreground' : 'text-muted-foreground'
+						)}
+					>
+						{completedCount}/{dayRootTasks.length}
+					</span>
+				</div>
+			{/each}
+		</div>
+	</div>
+
+	<div
+		style="grid-template-columns: {isPaper ? '48px' : '56px'} minmax(0, 1fr);"
+		class={cn(
+			'grid min-w-[680px] border-b',
+			isPaper ? 'border-(--paper-line)' : 'border-border/70 bg-muted/20'
+		)}
+	>
+		<div
+			class={cn(
+				'flex items-center text-[11px] text-muted-foreground',
+				isPaper
+					? 'justify-end py-1.5 pr-2'
+					: 'justify-center border-r border-border/50 px-1.5 py-1.5'
+			)}
+		>
+			{isPaper ? t('allDayShort') : t('untimed')}
+		</div>
+		<div
+			style="grid-template-columns: repeat({dayCount}, minmax(0, 1fr));"
+			class={cn('grid', isPaper && 'gap-3')}
+		>
+			{#each plannerStore.weekDays as day (day.dateKey)}
+				{@const untimed = plannerStore
+					.getRootTasksForDay(day.dateKey)
+					.filter((t) => t.startMinute === null)}
+				<div
+					role="region"
+					aria-label={`${t('untimed')} ${day.weekdayLabel} ${day.dayNumber}`}
+					ondragenter={(e) => {
+						if (!uiStore.draggingTaskId) return;
+						e.preventDefault();
+						if (e.dataTransfer) e.dataTransfer.dropEffect = 'move';
+						dragOverUntimedDay = day.dateKey;
+					}}
+					ondragover={(e) => {
+						if (!uiStore.draggingTaskId) return;
+						e.preventDefault();
+						if (e.dataTransfer) e.dataTransfer.dropEffect = 'move';
+						dragOverUntimedDay = day.dateKey;
+					}}
+					ondragleave={(e) => {
+						if (
+							e.currentTarget instanceof HTMLElement &&
+							e.currentTarget.contains(e.relatedTarget as Node | null)
+						) {
+							return;
+						}
+						if (dragOverUntimedDay === day.dateKey) dragOverUntimedDay = null;
+					}}
+					ondrop={(e) => {
+						dragOverUntimedDay = null;
+						void handleTaskDrop(e, day.dateKey, null);
+					}}
+					class={cn(
+						'min-h-7 transition-colors',
+						!isPaper && 'min-h-8 border-l border-border/40 px-1.5 py-1 first:border-l-0',
+						!isPaper && day.isToday && 'bg-muted/25',
+						dragOverUntimedDay === day.dateKey && 'rounded bg-primary/10'
+					)}
+				>
+					{#if isPaper}
+						<div class="flex flex-col">
+							{#each Array.from({ length: maxUntimedRows }, (_, i) => i) as rowIdx (rowIdx)}
+								{@const rowTask = untimed[rowIdx]}
+								<div
+									class={cn(
+										'flex h-7 items-center',
+										rowIdx < maxUntimedRows - 1 && 'border-b border-(--paper-line)'
+									)}
+								>
+									{#if rowTask}
+										<div class="w-full min-w-0">
+											<TaskItem
+												task={rowTask}
+												subtasks={plannerStore.getSubtasksFor(rowTask.id, plannerStore.weekTasks)}
+												compact={true}
+											/>
+										</div>
+									{/if}
+								</div>
+							{/each}
+						</div>
+					{:else}
+						<div class="space-y-0.5">
+							{#each untimed as task (task.id)}
+								<TaskItem
+									{task}
+									subtasks={plannerStore.getSubtasksFor(task.id, plannerStore.weekTasks)}
+									compact={true}
+								/>
+							{/each}
+						</div>
+					{/if}
+				</div>
+			{/each}
+		</div>
+	</div>
+
+	<div
+		style="grid-template-columns: {isPaper ? '48px' : '56px'} minmax(0, 1fr);"
+		class="grid min-w-[680px] flex-1"
+	>
+		<div class={cn(isPaper ? 'pr-2' : 'divide-y divide-border/40 border-r border-border/50')}>
+			{#each hours as hour (hour)}
+				<div class="h-12 px-1 py-1 text-right font-mono text-[11px] text-muted-foreground tabular-nums">
+					{formatHourLabel(hour, uiStore.timeFormat)}
+				</div>
+			{/each}
+		</div>
+		<div
+			style="grid-template-columns: repeat({dayCount}, minmax(0, 1fr));"
+			class={cn('relative grid', isPaper && 'gap-3')}
+		>
+			{#if isPaper}
+				<div class="pointer-events-none absolute inset-0 flex flex-col" aria-hidden="true">
+					{#each hours as hour (hour)}
+						<div class="h-12 border-b border-(--paper-line)"></div>
+					{/each}
+				</div>
+			{/if}
+
+			{#each plannerStore.weekDays as day (day.dateKey)}
+				{@const timed = plannerStore
+					.getRootTasksForDay(day.dateKey)
+					.filter((t) => t.startMinute !== null)}
+				<div
+					class={cn(
+						'relative',
+						!isPaper && 'divide-y divide-border/40 border-r border-border/40 last:border-r-0',
+						!isPaper && day.isToday && 'bg-muted/20'
+					)}
+				>
+					{#each hours as hour (hour)}
+						{@const slotKey = `${day.dateKey}-${hour}`}
+						{@const isCreatingHere =
+							creatingSlot?.dateKey === day.dateKey && creatingSlot?.hour === hour}
+						<div
+							role="button"
+							tabindex="-1"
+							aria-label={`${day.dateKey} ${hour}:00`}
+							onclick={() => openSlotInput(day.dateKey, hour)}
+							onkeydown={(e) => {
+								if (!isCreatingHere && (e.key === 'Enter' || e.key === ' ')) {
+									e.preventDefault();
+									openSlotInput(day.dateKey, hour);
+								}
+							}}
+							ondragenter={(e) => {
+								if (!uiStore.draggingTaskId) return;
+								e.preventDefault();
+								if (e.dataTransfer) e.dataTransfer.dropEffect = 'move';
+								dragOverSlot = slotKey;
+							}}
+							ondragover={(e) => {
+								if (!uiStore.draggingTaskId) return;
+								e.preventDefault();
+								if (e.dataTransfer) e.dataTransfer.dropEffect = 'move';
+								dragOverSlot = slotKey;
+							}}
+							ondragleave={() => {
+								if (dragOverSlot === slotKey) dragOverSlot = null;
+							}}
+							ondrop={(e) => {
+								dragOverSlot = null;
+								void handleTaskDrop(e, day.dateKey, hour * 60);
+							}}
+							class={cn(
+								'h-12 transition-colors hover:bg-muted/35',
+								dragOverSlot === slotKey && 'bg-primary/15'
+							)}
+						>
+							{#if isCreatingHere}
+								<form onsubmit={(e) => void submitSlotInput(e)} class="p-1">
+									<input
+										type="text"
+										bind:value={newBlockTitle}
+										placeholder={t('newBlockPlaceholder')}
+										use:focusOnMount
+										onblur={() => {
+											creatingSlot = null;
+											newBlockTitle = '';
+										}}
+										onkeydown={(e) => {
+											if (e.key === 'Escape') {
+												creatingSlot = null;
+												newBlockTitle = '';
+											}
+										}}
+										class="h-8 w-full rounded border border-input bg-background px-2 text-xs shadow-xs outline-none focus:border-foreground/45"
+									/>
+								</form>
+							{/if}
+						</div>
+					{/each}
+
+					{#if day.isToday && showNowLine}
+						<div
+							style="top: {nowLineTopPx}px;"
+							class="pointer-events-none absolute inset-x-0 z-10 flex items-center"
+						>
+							<span class="-ml-1 size-2 rounded-full bg-primary"></span>
+							<span class="h-[1.5px] flex-1 bg-primary/80"></span>
+						</div>
+					{/if}
+
+					{#each timed as block (block.id)}
+						<TimeBlockCard
+							{block}
+							dayIsToday={day.isToday}
+							hourHeightPx={HOUR_HEIGHT_PX}
+							{effectiveStartHour}
+							{nowMinutes}
+							{isPaper}
+							isResizing={resizingBlockId === block.id}
+							previewStart={resizePreviewStart}
+							previewDuration={resizePreviewDuration}
+							hoveringHandle={hoveringHandleBlockId === block.id}
+							onHandleEnter={(id) => (hoveringHandleBlockId = id)}
+							onHandleLeave={(id) => {
+								if (hoveringHandleBlockId === id) hoveringHandleBlockId = null;
+							}}
+							onStartResize={startResize}
+							onDragStart={handleBlockDragStart}
+							onClick={handleBlockClick}
+							onOpenLinked={handleOpenLinked}
+						/>
+					{/each}
+				</div>
+			{/each}
+		</div>
+	</div>
+</div>
