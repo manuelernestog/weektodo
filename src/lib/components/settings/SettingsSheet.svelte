@@ -32,6 +32,7 @@
   import { isTauriRuntime } from "$lib/db";
   import { APP_INFO } from "$lib/domain/app-info";
   import { isAutostartEnabled, setAutostartEnabled } from "$lib/domain/autostart";
+  import { ACCENT_COLORS } from "$lib/domain/colors";
   import { formatHourLabel, todayDateKey } from "$lib/domain/dates";
   import { sendTaskReminder } from "$lib/domain/notifications";
   import { i18n, t, type TranslationKey } from "$lib/i18n";
@@ -520,6 +521,43 @@
                       <Moon class="size-3.5" />
                       {t("themeDark")}
                     </Button>
+                  </div>
+                </div>
+
+                <div class="flex flex-wrap items-center justify-between gap-3 p-3.5">
+                  <span class="text-xs font-medium">{t("accentColor")}</span>
+                  <div class="flex items-center gap-1.5" role="radiogroup" aria-label={t("accentColor")}>
+                    {#each ACCENT_COLORS as preset (preset.id)}
+                      {@const active = uiStore.accentColor === preset.id}
+                      {@const swatch = uiStore.darkMode ? preset.swatchDark : preset.swatchLight}
+                      {@const label = t(preset.labelKey)}
+                      <button
+                        type="button"
+                        role="radio"
+                        aria-checked={active}
+                        aria-label={label}
+                        title={label}
+                        onclick={() => uiStore.setAccentColor(preset.id)}
+                        class={cn(
+                          "relative flex size-6 items-center justify-center rounded-full border transition-all cursor-pointer outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-card",
+                          active
+                            ? "scale-105 border-foreground/30 ring-2 ring-ring ring-offset-2 ring-offset-card"
+                            : "border-border/80 hover:scale-105",
+                        )}
+                        style:background-color={swatch}
+                      >
+                        {#if active}
+                          <Check
+                            class={cn(
+                              "size-3 stroke-[2.5]",
+                              preset.id === "amber" || (preset.id === "neutral" && uiStore.darkMode)
+                                ? "text-neutral-900"
+                                : "text-white",
+                            )}
+                          />
+                        {/if}
+                      </button>
+                    {/each}
                   </div>
                 </div>
 

@@ -1,3 +1,4 @@
+import { isAccentColorId, type AccentColorId } from '$lib/domain/colors';
 import type { TimeFormat } from '$lib/domain/dates';
 import type { LayoutMode, WeekViewMode } from '$lib/domain/types';
 import type { Locale } from '$lib/i18n';
@@ -10,6 +11,7 @@ export interface AppPreferencesPayload {
 	exportedAt: number;
 	locale: Locale;
 	darkMode: boolean;
+	accentColor?: AccentColorId;
 	weekStartsOn: 0 | 1;
 	visibleDays: number[];
 	weekViewMode: WeekViewMode;
@@ -27,6 +29,7 @@ export const DEFAULT_SPACE_VALUE = '__principal__';
 const KEYS = {
 	autoRollover: 'weektodo_auto_rollover',
 	darkMode: 'weektodo_dark_mode',
+	accentColor: 'weektodo_accent_color',
 	weekStartsOn: 'weektodo_week_starts_on',
 	hideWeekends: 'weektodo_hide_weekends',
 	visibleDays: 'weektodo_visible_days',
@@ -62,6 +65,20 @@ function loadWeekStartsOn(): 0 | 1 {
 
 function loadTimeFormat(): TimeFormat {
 	return readStorage(KEYS.timeFormat) === '12h' ? '12h' : '24h';
+}
+
+function loadAccentColor(): AccentColorId {
+	const val = readStorage(KEYS.accentColor);
+	return isAccentColorId(val) ? val : 'neutral';
+}
+
+function applyAccentColorAttribute(color: AccentColorId): void {
+	if (typeof document === 'undefined') return;
+	if (color === 'neutral') {
+		document.documentElement.removeAttribute('data-accent');
+	} else {
+		document.documentElement.setAttribute('data-accent', color);
+	}
 }
 
 function loadWeekViewMode(): WeekViewMode {
@@ -111,6 +128,7 @@ class UiStore {
 	mobileTab = $state<MobileTab>('week');
 	activeSpaceId = $state<string | null>(null);
 	darkMode = $state<boolean>(loadBoolean(KEYS.darkMode, false));
+	accentColor = $state<AccentColorId>(loadAccentColor());
 	selectedTaskId = $state<string | null>(null);
 	focusTaskId = $state<string | null>(null);
 	pendingRecurringDeleteTaskId = $state<string | null>(null);
@@ -140,8 +158,11 @@ class UiStore {
 	}
 
 	constructor() {
-		if (typeof document !== 'undefined' && this.darkMode) {
-			document.documentElement.classList.add('dark');
+		if (typeof document !== 'undefined') {
+			if (this.darkMode) {
+				document.documentElement.classList.add('dark');
+			}
+			applyAccentColorAttribute(this.accentColor);
 		}
 	}
 
@@ -250,6 +271,12 @@ class UiStore {
 		this.setDarkMode(!this.darkMode);
 	}
 
+	setAccentColor(color: AccentColorId) {
+		this.accentColor = color;
+		writeStorage(KEYS.accentColor, color);
+		applyAccentColorAttribute(color);
+	}
+
 	setAutoRollover(enabled: boolean) {
 		this.autoRollover = enabled;
 		writeStorage(KEYS.autoRollover, String(enabled));
@@ -317,6 +344,7 @@ class UiStore {
 			exportedAt: Date.now(),
 			locale,
 			darkMode: this.darkMode,
+			accentColor: this.accentColor,
 			weekStartsOn: this.weekStartsOn,
 			visibleDays: [...this.visibleDays],
 			weekViewMode: this.weekViewMode,
@@ -343,6 +371,7 @@ class UiStore {
 			setLocale(parsed.locale);
 		}
 		if (typeof parsed.darkMode === 'boolean') this.setDarkMode(parsed.darkMode);
+		if (isAccentColorId(parsed.accentColor)) this.setAccentColor(parsed.accentColor);
 		if (parsed.weekStartsOn === 0 || parsed.weekStartsOn === 1) {
 			this.setWeekStartsOn(parsed.weekStartsOn);
 		}
