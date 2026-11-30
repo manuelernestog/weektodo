@@ -442,7 +442,7 @@
 								editingSpaceTitle = '';
 							}
 						}}
-						class="h-6 min-w-0 flex-1 rounded border border-input bg-background px-2 text-xs outline-none focus:ring-1 focus:ring-ring"
+						class="h-6 min-w-0 flex-1 rounded border border-input bg-background px-2 text-xs outline-none focus:border-foreground/45"
 					/>
 					<button
 						type="submit"
@@ -524,7 +524,7 @@
 							newSpaceTitle = '';
 						}
 					}}
-					class="h-7 min-w-0 flex-1 rounded-md border border-input bg-background px-2 text-xs outline-none focus:ring-1 focus:ring-ring"
+					class="h-7 min-w-0 flex-1 rounded-md border border-input bg-background px-2 text-xs outline-none focus:border-foreground/45"
 				/>
 				<button
 					type="submit"

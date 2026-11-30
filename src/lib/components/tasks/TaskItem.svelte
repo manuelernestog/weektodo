@@ -204,7 +204,7 @@
 				onblur={() => void saveEdit()}
 				onkeydown={handleEditKeydown}
 				use:focusOnMount
-				class="min-w-0 flex-1 rounded border border-input bg-background px-1.5 py-0.5 text-xs outline-none focus:ring-1 focus:ring-ring"
+				class="min-w-0 flex-1 rounded border border-input bg-background px-1.5 py-0.5 text-xs outline-none focus:border-foreground/45"
 			/>
 		{:else}
 			<button
@@ -292,7 +292,7 @@
 						onblur={() => void saveEdit()}
 						onkeydown={handleEditKeydown}
 						use:focusOnMount
-						class="w-full rounded border border-input bg-background px-1.5 py-0.5 text-xs outline-none focus:ring-1 focus:ring-ring"
+						class="w-full rounded border border-input bg-background px-1.5 py-0.5 text-xs outline-none focus:border-foreground/45"
 					/>
 				{:else}
 					<div class="flex items-start justify-between gap-1.5">

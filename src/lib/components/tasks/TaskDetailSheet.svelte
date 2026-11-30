@@ -485,7 +485,7 @@
 							type="date"
 							value={draftDate}
 							onchange={(e) => void handleMoveToDate((e.currentTarget as HTMLInputElement).value)}
-							class="h-7 rounded-md border border-input bg-background px-2 text-xs outline-none focus:ring-2 focus:ring-ring"
+							class="h-7 rounded-md border border-input bg-background px-2 text-xs outline-none focus:border-foreground/45"
 						/>
 					</div>
 					{#if plannerStore.allLists.length > 0}
@@ -512,7 +512,7 @@
 								type="time"
 								value={draftStartTime}
 								onchange={(e) => void setStartTime((e.currentTarget as HTMLInputElement).value)}
-								class="h-7 rounded-md border border-input bg-background px-2 text-xs outline-none focus:ring-2 focus:ring-ring"
+								class="h-7 rounded-md border border-input bg-background px-2 text-xs outline-none focus:border-foreground/45"
 							/>
 							{#if task.startMinute !== null}
 								<Button
@@ -570,7 +570,7 @@
 							value={reminderTimeInput}
 							onchange={(e) =>
 								void setReminderFromInput((e.currentTarget as HTMLInputElement).value)}
-							class="h-7 rounded-md border border-input bg-background px-2 text-xs outline-none focus:ring-2 focus:ring-ring"
+							class="h-7 rounded-md border border-input bg-background px-2 text-xs outline-none focus:border-foreground/45"
 						/>
 						{#if task.startMinute !== null}
 							{@const startMin = task.startMinute}
@@ -706,7 +706,7 @@
 								value={activeRule.endDate ?? ''}
 								onchange={(e) =>
 									void setRepeatEndDate((e.currentTarget as HTMLInputElement).value)}
-								class="h-7 rounded-md border border-input bg-background px-2 text-xs outline-none focus:ring-2 focus:ring-ring"
+								class="h-7 rounded-md border border-input bg-background px-2 text-xs outline-none focus:border-foreground/45"
 							/>
 						</div>
 					{/if}

@@ -667,7 +667,7 @@
                         value={uiStore.boardColumnsCount}
                         onchange={(e) =>
                           uiStore.setBoardColumnsCount(Number((e.currentTarget as HTMLSelectElement).value))}
-                        class="h-7 rounded-md border border-input bg-background px-2 text-xs text-foreground outline-none focus:ring-2 focus:ring-ring"
+                        class="h-7 rounded-md border border-input bg-background px-2 text-xs text-foreground outline-none focus:border-foreground/45"
                       >
                         {#each [2, 3, 4, 5, 6, 7, 8, 9, 10] as cols (cols)}
                           <option value={cols}>{cols}</option>
@@ -685,7 +685,7 @@
                       <select
                         value={uiStore.blockStartHour}
                         onchange={(e) => uiStore.setBlockStartHour(Number((e.currentTarget as HTMLSelectElement).value))}
-                        class="h-7 rounded-md border border-input bg-background px-2 text-xs text-foreground outline-none focus:ring-2 focus:ring-ring"
+                        class="h-7 rounded-md border border-input bg-background px-2 text-xs text-foreground outline-none focus:border-foreground/45"
                       >
                         {#each Array.from({ length: 23 }, (_, i) => i) as hour (hour)}
                           <option value={hour}>{formatHourLabel(hour, uiStore.timeFormat)}</option>
@@ -697,7 +697,7 @@
                       <select
                         value={uiStore.blockEndHour}
                         onchange={(e) => uiStore.setBlockEndHour(Number((e.currentTarget as HTMLSelectElement).value))}
-                        class="h-7 rounded-md border border-input bg-background px-2 text-xs text-foreground outline-none focus:ring-2 focus:ring-ring"
+                        class="h-7 rounded-md border border-input bg-background px-2 text-xs text-foreground outline-none focus:border-foreground/45"
                       >
                         {#each Array.from({ length: 23 }, (_, i) => i + 1) as hour (hour)}
                           <option value={hour}>{formatHourLabel(hour, uiStore.timeFormat)}</option>
@@ -934,7 +934,7 @@
                         type="text"
                         bind:value={draftSyncFolder}
                         placeholder={t("syncFolderPlaceholder")}
-                        class="h-8 min-w-0 flex-1 rounded-md border border-input bg-background px-2.5 text-xs outline-none focus:ring-2 focus:ring-ring"
+                        class="h-8 min-w-0 flex-1 rounded-md border border-input bg-background px-2.5 text-xs outline-none focus:border-foreground/45"
                       />
                       {#if showAutostartOption}
                         <Button
@@ -963,7 +963,7 @@
                           type="url"
                           bind:value={draftWebDavUrl}
                           placeholder={t("syncWebDavUrlPlaceholder")}
-                          class="h-8 w-full rounded-md border border-input bg-background px-2.5 text-xs outline-none focus:ring-2 focus:ring-ring"
+                          class="h-8 w-full rounded-md border border-input bg-background px-2.5 text-xs outline-none focus:border-foreground/45"
                         />
                       </div>
                       <div class="grid grid-cols-1 gap-2 sm:grid-cols-2">
@@ -975,7 +975,7 @@
                             id="webdav-user-input"
                             type="text"
                             bind:value={draftWebDavUser}
-                            class="h-8 w-full rounded-md border border-input bg-background px-2.5 text-xs outline-none focus:ring-2 focus:ring-ring"
+                            class="h-8 w-full rounded-md border border-input bg-background px-2.5 text-xs outline-none focus:border-foreground/45"
                           />
                         </div>
                         <div class="space-y-1">
@@ -986,7 +986,7 @@
                             id="webdav-pass-input"
                             type="password"
                             bind:value={draftWebDavPass}
-                            class="h-8 w-full rounded-md border border-input bg-background px-2.5 text-xs outline-none focus:ring-2 focus:ring-ring"
+                            class="h-8 w-full rounded-md border border-input bg-background px-2.5 text-xs outline-none focus:border-foreground/45"
                           />
                         </div>
                       </div>
@@ -1042,7 +1042,7 @@
                               type="text"
                               bind:value={draftGdriveClientId}
                               placeholder="xxxx.apps.googleusercontent.com"
-                              class="h-8 w-full rounded-md border border-input bg-background px-2.5 text-xs outline-none focus:ring-2 focus:ring-ring"
+                              class="h-8 w-full rounded-md border border-input bg-background px-2.5 text-xs outline-none focus:border-foreground/45"
                             />
                           </div>
                           <div class="space-y-1">
@@ -1053,7 +1053,7 @@
                               id="gdrive-client-secret-input"
                               type="password"
                               bind:value={draftGdriveClientSecret}
-                              class="h-8 w-full rounded-md border border-input bg-background px-2.5 text-xs outline-none focus:ring-2 focus:ring-ring"
+                              class="h-8 w-full rounded-md border border-input bg-background px-2.5 text-xs outline-none focus:border-foreground/45"
                             />
                             <p class="text-[11px] text-muted-foreground">
                               {t("syncGoogleCredentialsHint")}
@@ -1075,7 +1075,7 @@
                         type={showSyncPassphrase ? "text" : "password"}
                         bind:value={draftSyncPassphrase}
                         placeholder={t("syncPassphrasePlaceholder")}
-                        class="h-8 min-w-0 flex-1 rounded-md border border-input bg-background px-2.5 text-xs outline-none focus:ring-2 focus:ring-ring"
+                        class="h-8 min-w-0 flex-1 rounded-md border border-input bg-background px-2.5 text-xs outline-none focus:border-foreground/45"
                       />
                       <Button
                         type="button"
@@ -1247,7 +1247,7 @@
                         type="url"
                         value={aiStore.config.baseUrl}
                         oninput={(e) => aiStore.updateConfig({ baseUrl: (e.currentTarget as HTMLInputElement).value })}
-                        class="h-8 w-full rounded-md border border-input bg-background px-2.5 text-xs outline-none focus:ring-2 focus:ring-ring"
+                        class="h-8 w-full rounded-md border border-input bg-background px-2.5 text-xs outline-none focus:border-foreground/45"
                       />
                     </div>
                   {/if}
@@ -1273,7 +1273,7 @@
                       type="text"
                       value={aiStore.config.model}
                       oninput={(e) => aiStore.updateConfig({ model: (e.currentTarget as HTMLInputElement).value })}
-                      class="h-8 w-full rounded-md border border-input bg-background px-2.5 text-xs outline-none focus:ring-2 focus:ring-ring"
+                      class="h-8 w-full rounded-md border border-input bg-background px-2.5 text-xs outline-none focus:border-foreground/45"
                     />
                     {#if aiStore.availableModels.length > 0}
                       <div class="flex flex-wrap gap-1 pt-1">
@@ -1306,7 +1306,7 @@
                       type="password"
                       value={aiStore.config.apiKey}
                       oninput={(e) => aiStore.updateConfig({ apiKey: (e.currentTarget as HTMLInputElement).value })}
-                      class="h-8 w-full rounded-md border border-input bg-background px-2.5 text-xs outline-none focus:ring-2 focus:ring-ring"
+                      class="h-8 w-full rounded-md border border-input bg-background px-2.5 text-xs outline-none focus:border-foreground/45"
                     />
                   </div>
 
@@ -1379,7 +1379,7 @@
                           const parsed = Number(draftMcpPort);
                           if (Number.isInteger(parsed)) void mcpStore.setPort(parsed);
                         }}
-                        class="h-8 w-full rounded-md border border-input bg-background px-2.5 text-xs outline-none focus:ring-2 focus:ring-ring"
+                        class="h-8 w-full rounded-md border border-input bg-background px-2.5 text-xs outline-none focus:border-foreground/45"
                       />
                     </div>
 

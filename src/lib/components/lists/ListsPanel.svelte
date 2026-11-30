@@ -221,7 +221,7 @@
 													cancelEditList();
 												}
 											}}
-											class="h-7 min-w-0 flex-1 rounded-md border border-input bg-background px-2 text-xs font-medium outline-none focus:ring-1 focus:ring-ring"
+											class="h-7 min-w-0 flex-1 rounded-md border border-input bg-background px-2 text-xs font-medium outline-none focus:border-foreground/45"
 										/>
 										<button
 											type="submit"
@@ -416,7 +416,7 @@
 										newListTitle = '';
 									}
 								}}
-								class="h-8 w-full rounded-md border border-input bg-background px-2.5 text-xs outline-none focus:ring-2 focus:ring-ring"
+								class="h-8 w-full rounded-md border border-input bg-background px-2.5 text-xs outline-none focus:border-foreground/45"
 							/>
 							<div class="flex items-center gap-1.5">
 								<Button type="submit" variant="secondary" size="sm" class="h-7 flex-1 text-xs">
@@ -444,13 +444,13 @@
 						onclick={() => (creatingList = true)}
 						class="group/newlist flex min-w-0 flex-col text-left cursor-pointer sm:h-full sm:min-h-[120px]"
 					>
-						<span class="flex w-full shrink-0 items-center gap-1.5 border-b border-dashed border-(--paper-line) pb-2 text-xs font-semibold text-muted-foreground transition-colors group-hover/newlist:text-foreground">
-							<Plus class="size-3.5 shrink-0" />
-							<span>{t('newList')}</span>
+						<span class="flex w-full shrink-0 items-center gap-1.5 border-b border-dashed border-(--paper-line) px-1.5 pb-2 text-base font-semibold text-muted-foreground transition-colors group-hover/newlist:text-foreground">
+							<Plus class="size-4 shrink-0" />
+							<span class="truncate">{t('newList')}</span>
 						</span>
 						<span class="hidden w-full flex-1 basis-0 min-h-0 overflow-hidden opacity-45 transition-opacity group-hover/newlist:opacity-100 sm:block">
 							{#each Array.from({ length: 40 }, (_, i) => i) as idx (idx)}
-								<span class="block h-7 border-b border-dashed border-(--paper-line)"></span>
+								<span class="block h-8 border-b border-dashed border-(--paper-line) sm:h-7"></span>
 							{/each}
 						</span>
 					</button>

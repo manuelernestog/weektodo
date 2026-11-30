@@ -469,7 +469,7 @@
 
 				<div
 					class={cn(
-						'flex items-end gap-1.5 rounded-[24px] border border-border/80 bg-muted/40 py-1.5 pr-1.5 pl-4 shadow-xs transition-all focus-within:bg-card has-[textarea:focus-visible]:border-ring has-[textarea:focus-visible]:ring-2 has-[textarea:focus-visible]:ring-ring/45',
+						'flex items-end gap-1.5 rounded-[24px] border border-border/80 bg-muted/40 py-1.5 pr-1.5 pl-4 shadow-xs transition-colors focus-within:border-foreground/30 focus-within:bg-card',
 						isListening && 'border-destructive/50 bg-card ring-2 ring-destructive/20'
 					)}
 				>

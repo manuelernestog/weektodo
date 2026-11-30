@@ -777,7 +777,7 @@
 															newBlockTitle = '';
 														}
 													}}
-													class="h-8 w-full rounded border border-input bg-background px-2 text-xs shadow-xs outline-none focus:ring-1 focus:ring-ring"
+													class="h-8 w-full rounded border border-input bg-background px-2 text-xs shadow-xs outline-none focus:border-foreground/45"
 												/>
 											</form>
 										{/if}
@@ -1068,7 +1068,7 @@
 														newBlockTitle = '';
 													}
 												}}
-												class="h-8 w-full rounded border border-input bg-background px-2 text-xs shadow-xs outline-none focus:ring-1 focus:ring-ring"
+												class="h-8 w-full rounded border border-input bg-background px-2 text-xs shadow-xs outline-none focus:border-foreground/45"
 											/>
 										</form>
 									{/if}
