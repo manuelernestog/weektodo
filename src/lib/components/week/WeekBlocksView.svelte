@@ -44,6 +44,7 @@
 
 	const dayCount = $derived(Math.max(1, plannerStore.weekDays.length));
 	const isPaper = $derived(uiStore.uiStyle === 'paper');
+	const timeGutterWidth = $derived(isPaper ? '56px' : '60px');
 	const selectedMobileDay = $derived.by(() => {
 		const days = plannerStore.weekDays;
 		if (days.length === 0) return null;
@@ -299,7 +300,7 @@
 
 				{#if mUntimed.length > 0}
 					<div class="flex items-start gap-2 border-b border-(--paper-line) py-2">
-						<span class="w-11 shrink-0 pt-1 text-right text-[11px] text-muted-foreground">
+						<span class="w-12 shrink-0 pt-1 text-right text-[11px] text-muted-foreground">
 							{isPaper ? t('allDayShort') : t('untimed')}
 						</span>
 						<div class="min-w-0 flex-1 space-y-1">
@@ -315,9 +316,9 @@
 				{/if}
 
 				<div class="relative mt-1 flex">
-					<div class="w-11 shrink-0 pr-2 select-none">
+					<div class="w-12 shrink-0 pr-2 select-none">
 						{#each hours as hour (hour)}
-							<div class="h-11 pt-0.5 text-right font-mono text-[11px] text-muted-foreground tabular-nums">
+							<div class="h-11 whitespace-nowrap pt-0.5 text-right font-mono text-[11px] text-muted-foreground tabular-nums">
 								{formatHourLabel(hour, uiStore.timeFormat)}
 							</div>
 						{/each}
@@ -415,12 +416,12 @@
 	)}
 >
 	<div
-		style="grid-template-columns: {isPaper ? '48px' : '56px'} minmax(0, 1fr);"
+		style="grid-template-columns: {timeGutterWidth} minmax(0, 1fr);"
 		class={cn('grid min-w-[680px]', !isPaper && 'border-b border-border/70')}
 	>
 		<div
 			class={cn(
-				'flex items-center font-mono text-[10px] text-muted-foreground',
+				'flex items-center whitespace-nowrap font-mono text-[10px] text-muted-foreground',
 				isPaper
 					? 'justify-end pb-2 pr-2'
 					: 'justify-center border-r border-border/50 px-1.5 py-2'
@@ -461,7 +462,7 @@
 	</div>
 
 	<div
-		style="grid-template-columns: {isPaper ? '48px' : '56px'} minmax(0, 1fr);"
+		style="grid-template-columns: {timeGutterWidth} minmax(0, 1fr);"
 		class={cn(
 			'grid min-w-[680px] border-b',
 			isPaper ? 'border-(--paper-line)' : 'border-border/70 bg-muted/20'
@@ -559,12 +560,12 @@
 	</div>
 
 	<div
-		style="grid-template-columns: {isPaper ? '48px' : '56px'} minmax(0, 1fr);"
+		style="grid-template-columns: {timeGutterWidth} minmax(0, 1fr);"
 		class="grid min-w-[680px] flex-1"
 	>
 		<div class={cn(isPaper ? 'pr-2' : 'divide-y divide-border/40 border-r border-border/50')}>
 			{#each hours as hour (hour)}
-				<div class="h-12 px-1 py-1 text-right font-mono text-[11px] text-muted-foreground tabular-nums">
+				<div class="h-12 whitespace-nowrap px-1 py-1 text-right font-mono text-[11px] text-muted-foreground tabular-nums">
 					{formatHourLabel(hour, uiStore.timeFormat)}
 				</div>
 			{/each}
