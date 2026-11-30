@@ -6,7 +6,7 @@
 	import { onMount } from 'svelte';
 	import TaskItem from '$lib/components/tasks/TaskItem.svelte';
 	import { Checkbox } from '$lib/components/ui/checkbox';
-	import { formatHourLabel, formatTimeRange } from '$lib/domain/dates';
+	import { formatHourLabel, formatTimeRange, type WeekDayInfo } from '$lib/domain/dates';
 	import type { Task, WeekViewMode } from '$lib/domain/types';
 	import { t } from '$lib/i18n';
 	import { plannerStore } from '$lib/stores/planner.svelte';
@@ -467,6 +467,41 @@
 	{/if}
 {/snippet}
 
+{#snippet dayTitleGroup(day: WeekDayInfo, useHeading = false)}
+	<div class="flex min-w-0 items-baseline gap-1.5">
+		{#if useHeading}
+			<h2
+				class={cn(
+					'truncate font-semibold',
+					isPaper ? 'text-base' : 'text-sm',
+					day.isToday ? 'text-foreground' : 'text-foreground/90'
+				)}
+			>
+				{day.weekdayLabel}
+			</h2>
+		{:else}
+			<span
+				class={cn(
+					'truncate font-semibold',
+					isPaper ? 'text-base' : 'text-sm',
+					day.isToday ? 'text-foreground' : 'text-foreground/90'
+				)}
+			>
+				{day.weekdayLabel}
+			</span>
+		{/if}
+		{#if day.isToday}
+			<span class="shrink-0 rounded-full bg-primary px-1.5 py-0.5 text-[11px] font-medium leading-none text-primary-foreground">
+				{day.dayNumber} {day.monthShort}
+			</span>
+		{:else}
+			<span class="shrink-0 text-xs text-muted-foreground">
+				{day.dayNumber} {day.monthShort}
+			</span>
+		{/if}
+	</div>
+{/snippet}
+
 <section
 	class={cn(
 		'flex h-full min-h-0 flex-col bg-transparent',
@@ -544,30 +579,7 @@
 									: 'mb-2 border-border/50'
 							)}
 						>
-							<div class="flex min-w-0 items-center gap-1.5">
-								{#if day.isToday}
-									<span class="size-1.5 shrink-0 rounded-full bg-primary" title={t('today')}></span>
-								{/if}
-								<div class="flex min-w-0 items-baseline gap-1.5">
-									<h2
-										class={cn(
-											'truncate font-semibold',
-											isPaper ? 'text-base' : 'text-sm',
-											day.isToday ? 'text-foreground' : 'text-foreground/90'
-										)}
-									>
-										{day.weekdayLabel}
-									</h2>
-									<span
-										class={cn(
-											'shrink-0 text-xs',
-											day.isToday ? 'font-medium text-foreground/85' : 'text-muted-foreground'
-										)}
-									>
-										{day.dayNumber} {day.monthShort}
-									</span>
-								</div>
-							</div>
+							{@render dayTitleGroup(day, true)}
 							<span
 								class={cn(
 									'shrink-0 font-mono text-[11px] tabular-nums',
@@ -697,17 +709,7 @@
 								mDay.isToday ? 'border-foreground' : 'border-(--paper-line)'
 							)}
 						>
-							<div class="flex items-center gap-1.5">
-								{#if mDay.isToday}
-									<span class="size-1.5 shrink-0 rounded-full bg-primary" title={t('today')}></span>
-								{/if}
-								<div class="flex items-baseline gap-1.5">
-									<h2 class={cn('font-semibold text-foreground', isPaper ? 'text-base' : 'text-sm')}>
-										{mDay.weekdayLabel}
-									</h2>
-									<span class="text-xs text-muted-foreground">{mDay.dayNumber} {mDay.monthShort}</span>
-								</div>
-							</div>
+							{@render dayTitleGroup(mDay, true)}
 							<span class="font-mono text-xs text-muted-foreground tabular-nums">
 								{mCompleted}/{mRootTasks.length}
 							</span>
@@ -843,30 +845,7 @@
 										)
 							)}
 						>
-							<div class="flex min-w-0 items-center gap-1.5">
-								{#if isPaper && day.isToday}
-									<span class="size-1.5 shrink-0 rounded-full bg-primary" title={t('today')}></span>
-								{/if}
-								<div class="flex min-w-0 items-baseline gap-1.5">
-									<span class={cn('truncate font-semibold text-foreground', isPaper ? 'text-base' : 'text-sm')}>
-										{day.weekdayLabel}
-									</span>
-									{#if day.isToday && !isPaper}
-										<span class="shrink-0 rounded-full bg-primary px-1.5 py-0.5 text-[11px] font-medium leading-none text-primary-foreground">
-											{day.dayNumber} {day.monthShort}
-										</span>
-									{:else}
-										<span
-											class={cn(
-												'shrink-0 text-xs',
-												day.isToday ? 'font-medium text-foreground' : 'text-muted-foreground'
-											)}
-										>
-											{day.dayNumber} {day.monthShort}
-										</span>
-									{/if}
-								</div>
-							</div>
+							{@render dayTitleGroup(day)}
 							<span
 								class={cn(
 									'shrink-0 font-mono text-[11px] tabular-nums',
