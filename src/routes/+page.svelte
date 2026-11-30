@@ -22,6 +22,8 @@
 
 	let splitContainer = $state<HTMLElement | null>(null);
 	let isResizing = $state(false);
+	let hasDraggedSplit = $state(false);
+	let splitDragStartY = 0;
 	const notifiedReminderKeys = new Set<string>();
 
 	function dismissAppSplash() {
@@ -141,10 +143,16 @@
 	function startSplitResize(event: PointerEvent) {
 		event.preventDefault();
 		isResizing = true;
+		hasDraggedSplit = false;
+		splitDragStartY = event.clientY;
 	}
 
 	function handlePointerMove(event: PointerEvent) {
 		if (!isResizing || !splitContainer) return;
+		if (!hasDraggedSplit) {
+			if (Math.abs(event.clientY - splitDragStartY) < 3) return;
+			hasDraggedSplit = true;
+		}
 		const rect = splitContainer.getBoundingClientRect();
 		if (rect.height <= 0) return;
 		const ratio = (event.clientY - rect.top) / rect.height;
@@ -153,6 +161,13 @@
 
 	function stopSplitResize() {
 		isResizing = false;
+		hasDraggedSplit = false;
+	}
+
+	function resetSplitRatio() {
+		isResizing = false;
+		hasDraggedSplit = false;
+		uiStore.setSplitRatio(0.5);
 	}
 </script>
 
@@ -187,7 +202,14 @@
 				<ListsPanel />
 			</div>
 		{:else}
-			<div class="min-h-0" style="flex: 0 0 {uiStore.splitRatio * 100}%">
+			<div
+				class={cn(
+					'min-h-0',
+					!hasDraggedSplit &&
+						'transition-[flex-basis] duration-200 ease-out motion-reduce:transition-none'
+				)}
+				style="flex: 0 0 {uiStore.splitRatio * 100}%"
+			>
 				<WeekPanel mode={uiStore.weekViewMode} />
 			</div>
 			<div
@@ -195,6 +217,7 @@
 				aria-orientation="horizontal"
 				aria-label="Redimensionar paneles"
 				onpointerdown={startSplitResize}
+				ondblclick={resetSplitRatio}
 				class={cn(
 					'group flex shrink-0 cursor-row-resize items-center justify-center bg-transparent',
 					uiStore.uiStyle === 'paper' ? 'mx-4 h-7 sm:mx-6' : 'h-2.5'
