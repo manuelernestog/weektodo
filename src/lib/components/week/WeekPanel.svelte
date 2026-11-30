@@ -473,15 +473,15 @@
 		mode === 'blocks'
 			? isPaper
 				? uiStore.layoutMode === 'split'
-					? 'sm:px-6 sm:pt-5 sm:pb-2'
-					: 'sm:px-6 sm:py-5'
+					? 'sm:px-6 sm:pt-8 sm:pb-6'
+					: 'sm:px-6 sm:py-8'
 				: uiStore.layoutMode === 'split'
 					? 'sm:px-4 sm:pt-4 sm:pb-1.5'
 					: 'sm:p-4'
 			: isPaper
 				? uiStore.layoutMode === 'split'
-					? 'px-4 pt-4 pb-24 sm:px-6 sm:pt-5 sm:pb-2'
-					: 'px-4 pt-4 pb-24 sm:px-6 sm:py-5'
+					? 'px-4 pt-6 pb-24 sm:px-6 sm:pt-8 sm:pb-6'
+					: 'px-4 pt-6 pb-24 sm:px-6 sm:py-8'
 				: uiStore.layoutMode === 'split'
 					? 'px-4 pt-4 pb-24 sm:px-4 sm:pt-4 sm:pb-1.5'
 					: 'px-4 pt-4 pb-24 sm:p-4'
@@ -687,7 +687,7 @@
 					{/each}
 				</div>
 
-				<div class="hover-scrollbar flex-1 min-h-0 overflow-y-auto px-4 pt-3 pb-24">
+				<div class={cn('hover-scrollbar flex-1 min-h-0 overflow-y-auto px-4 pb-24', isPaper ? 'pt-5' : 'pt-3')}>
 					<div class={cn('flex flex-col', !isPaper && 'rounded-xl border border-border/80 bg-card p-3 shadow-xs')}>
 						<div
 							class={cn(

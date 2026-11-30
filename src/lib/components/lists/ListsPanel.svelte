@@ -93,8 +93,8 @@
 		'flex h-full min-h-0 flex-col bg-transparent',
 		isPaper
 			? uiStore.layoutMode === 'split'
-				? 'px-4 pt-4 pb-24 sm:px-6 sm:pb-5 sm:pt-3'
-				: 'px-4 pt-4 pb-24 sm:px-6 sm:py-5'
+				? 'px-4 pt-6 pb-24 sm:px-6 sm:pb-8 sm:pt-6'
+				: 'px-4 pt-6 pb-24 sm:px-6 sm:py-8'
 			: uiStore.layoutMode === 'split'
 				? 'px-4 pt-4 pb-24 sm:px-4 sm:pb-4 sm:pt-1.5'
 				: 'px-4 pt-4 pb-24 sm:p-4'

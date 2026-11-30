@@ -829,13 +829,13 @@
 				onpointerdown={startSplitResize}
 				class={cn(
 					'group flex shrink-0 cursor-row-resize items-center justify-center bg-transparent',
-					uiStore.uiStyle === 'paper' ? 'mx-4 h-2.5 sm:mx-6' : 'h-2.5'
+					uiStore.uiStyle === 'paper' ? 'mx-4 h-7 sm:mx-6' : 'h-2.5'
 				)}
 			>
 				{#if uiStore.uiStyle === 'paper'}
 					<span
 						class={cn(
-							'h-px w-full bg-border/80 transition-colors group-hover:h-[2px] group-hover:bg-foreground/35',
+							'h-px w-full bg-foreground/15 transition-colors group-hover:h-[2px] group-hover:bg-foreground/35',
 							isResizing && 'h-[2px] bg-primary/60'
 						)}
 					></span>
