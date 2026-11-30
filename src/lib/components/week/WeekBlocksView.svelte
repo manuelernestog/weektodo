@@ -102,6 +102,7 @@
 		event.preventDefault();
 		const taskId = event.dataTransfer?.getData('text/plain') || uiStore.draggingTaskId;
 		uiStore.setDraggingTask(null);
+		hoveringHandleBlockId = null;
 		if (!taskId) return;
 		await plannerStore.moveTaskToDay(taskId, scheduledDate, startMinute);
 	}
@@ -135,14 +136,23 @@
 	}
 
 	function startResize(
-		event: PointerEvent,
+		event: PointerEvent | MouseEvent,
 		block: Task,
 		edge: 'top' | 'bottom',
 		hourHeightPx = HOUR_HEIGHT_PX
 	) {
-		if (block.startMinute === null) return;
+		if (event.button !== 0 || block.startMinute === null) return;
 		event.preventDefault();
 		event.stopPropagation();
+		if (resizingBlockId === block.id && resizeEdge === edge) return;
+		if (typeof PointerEvent !== 'undefined' && event instanceof PointerEvent) {
+			try {
+				(event.currentTarget as HTMLElement | null)?.setPointerCapture?.(event.pointerId);
+			} catch {
+				// Ignore if synthetic/unsupported pointer capture
+			}
+		}
+		hoveringHandleBlockId = block.id;
 		resizingBlockId = block.id;
 		resizeEdge = edge;
 		resizeHourHeight = hourHeightPx;
@@ -154,7 +164,7 @@
 		resizePreviewDuration = resizeInitialDuration;
 	}
 
-	function handleResizeMove(event: PointerEvent) {
+	function handleResizeMove(event: PointerEvent | MouseEvent) {
 		if (!resizingBlockId || !resizeEdge) return;
 		const deltaPx = event.clientY - resizeStartY;
 		const rawDeltaMin = (deltaPx / resizeHourHeight) * 60;
@@ -229,7 +239,16 @@
 	}
 </script>
 
-<svelte:window onpointermove={handleResizeMove} onpointerup={() => void finishResize()} />
+<svelte:window
+	onpointermove={handleResizeMove}
+	onmousemove={handleResizeMove}
+	onpointerup={() => void finishResize()}
+	onmouseup={() => void finishResize()}
+	onpointercancel={(e) => {
+		if (e.pointerType !== 'mouse') void finishResize();
+	}}
+	onblur={() => void finishResize()}
+/>
 
 <!-- Móvil: selector compacto de día + grilla horaria de 1 día -->
 {#if selectedMobileDay}

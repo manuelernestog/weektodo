@@ -24,7 +24,7 @@
 		onHandleEnter: (blockId: string) => void;
 		onHandleLeave: (blockId: string) => void;
 		onStartResize: (
-			event: PointerEvent,
+			event: PointerEvent | MouseEvent,
 			block: Task,
 			edge: 'top' | 'bottom',
 			hourHeightPx: number
@@ -85,6 +85,37 @@
 	});
 </script>
 
+{#snippet resizeHandle(edge: 'top' | 'bottom')}
+	<div
+		role="presentation"
+		draggable="false"
+		style="-webkit-user-drag: none;"
+		ondragstart={(e) => {
+			e.preventDefault();
+			e.stopPropagation();
+		}}
+		onmousedown={(e) => onStartResize(e, block, edge, hourHeightPx)}
+		onpointerenter={() => onHandleEnter(block.id)}
+		onpointermove={() => {
+			if (!hoveringHandle) onHandleEnter(block.id);
+		}}
+		onpointerleave={() => onHandleLeave(block.id)}
+		onpointerdown={(e) => onStartResize(e, block, edge, hourHeightPx)}
+		onclick={(e) => e.stopPropagation()}
+		class={cn(
+			'absolute inset-x-0 z-10 flex h-2 cursor-ns-resize touch-none items-center justify-center opacity-0 transition-opacity group-hover/block:opacity-100',
+			edge === 'top' ? 'top-0' : 'bottom-0'
+		)}
+	>
+		<span
+			class={cn(
+				'h-0.5 w-6 rounded-full',
+				isCurrentBlock && !isPaper ? 'bg-primary-foreground/60' : 'bg-muted-foreground/50'
+			)}
+		></span>
+	</div>
+{/snippet}
+
 {#if block.startMinute !== null}
 	<div
 		role="button"
@@ -121,26 +152,7 @@
 		{/if}
 
 		<!-- Tirador superior para redimensionar -->
-		<div
-			role="presentation"
-			draggable="false"
-			ondragstart={(e) => {
-				e.preventDefault();
-				e.stopPropagation();
-			}}
-			onpointerenter={() => onHandleEnter(block.id)}
-			onpointerleave={() => onHandleLeave(block.id)}
-			onpointerdown={(e) => onStartResize(e, block, 'top', hourHeightPx)}
-			onclick={(e) => e.stopPropagation()}
-			class="absolute inset-x-0 top-0 z-10 flex h-2 cursor-ns-resize items-center justify-center opacity-0 transition-opacity group-hover/block:opacity-100"
-		>
-			<span
-				class={cn(
-					'h-0.5 w-6 rounded-full',
-					isCurrentBlock && !isPaper ? 'bg-primary-foreground/60' : 'bg-muted-foreground/50'
-				)}
-			></span>
-		</div>
+		{@render resizeHandle('top')}
 
 		<div class={cn('flex min-w-0 items-start gap-1.5', isPaper && isCurrentBlock && 'pl-1.5', block.completed && 'opacity-65')}>
 			<div role="presentation" onclick={(e) => e.stopPropagation()} class="mt-0.5 shrink-0">
@@ -203,25 +215,6 @@
 		</div>
 
 		<!-- Tirador inferior para redimensionar -->
-		<div
-			role="presentation"
-			draggable="false"
-			ondragstart={(e) => {
-				e.preventDefault();
-				e.stopPropagation();
-			}}
-			onpointerenter={() => onHandleEnter(block.id)}
-			onpointerleave={() => onHandleLeave(block.id)}
-			onpointerdown={(e) => onStartResize(e, block, 'bottom', hourHeightPx)}
-			onclick={(e) => e.stopPropagation()}
-			class="absolute inset-x-0 bottom-0 z-10 flex h-2 cursor-ns-resize items-center justify-center opacity-0 transition-opacity group-hover/block:opacity-100"
-		>
-			<span
-				class={cn(
-					'h-0.5 w-6 rounded-full',
-					isCurrentBlock && !isPaper ? 'bg-primary-foreground/60' : 'bg-muted-foreground/50'
-				)}
-			></span>
-		</div>
+		{@render resizeHandle('bottom')}
 	</div>
 {/if}
