@@ -9,12 +9,15 @@ import {
 	executeAiContextQuery,
 	findListIdByRef,
 	findSpaceIdByRef,
-	queryOverdueTasks
+	queryOverdueTasks,
+	resolveReminderInput
 } from '$lib/ai/context';
 import type { AiChatMessage, AiConfig, AiProviderId } from '$lib/ai/types';
 import { commands } from '$lib/commands';
 import { todayDateKey } from '$lib/domain/dates';
 import { uuidv7 } from '$lib/domain/id';
+import { ensureNotificationPermission } from '$lib/domain/notifications';
+import { parseVirtualTaskId } from '$lib/domain/recurrence';
 import { i18n, t } from '$lib/i18n';
 import { plannerStore } from './planner.svelte';
 import { toastStore } from './toast.svelte';
@@ -203,6 +206,7 @@ class AiStore {
 
 		const undoCallbacks: (() => Promise<void>)[] = [];
 		const createdListsByTitle = new Map<string, string>();
+		const createdSpacesByTitle = new Map<string, string>();
 		let lastCreatedListId: string | null = null;
 		let executed = 0;
 
@@ -217,6 +221,12 @@ class AiStore {
 				createdListsByTitle,
 				lastCreatedListId
 			);
+
+		const resolveTargetSpaceId = (
+			rawSpaceId?: string | null,
+			rawSpaceTitle?: string | null
+		): string | null =>
+			findSpaceIdByRef(plannerStore.spaces, rawSpaceId, rawSpaceTitle, createdSpacesByTitle);
 
 		const resolveTaskBeforeMutation = async (taskId: string) => {
 			const cached = plannerStore.getTaskByIdFromCache(taskId);
@@ -241,7 +251,7 @@ class AiStore {
 				return { linkedListId: id, linkedSpaceId: null };
 			}
 			if (a.linkedSpaceId || a.linkedSpaceTitle) {
-				const id = findSpaceIdByRef(plannerStore.spaces, a.linkedSpaceId, a.linkedSpaceTitle);
+				const id = resolveTargetSpaceId(a.linkedSpaceId, a.linkedSpaceTitle);
 				if (!id) {
 					throw new Error(
 						`No se encontró el espacio vinculado "${a.linkedSpaceTitle ?? a.linkedSpaceId}".`
@@ -260,16 +270,79 @@ class AiStore {
 				const action = msg.actions[idx];
 				if (!action) continue;
 
+				if (action.type === 'create_space') {
+					const createdSpace = await plannerStore.createSpace(action.title);
+					createdSpacesByTitle.set(createdSpace.title.trim().toLowerCase(), createdSpace.id);
+					executed++;
+					undoCallbacks.push(async () => {
+						const affected = plannerStore.allLists
+							.filter((l) => l.spaceId === createdSpace.id)
+							.map((l) => l.id);
+						await commands.deleteSpace(createdSpace.id);
+						void affected;
+					});
+					continue;
+				}
+
 				if (action.type === 'create_list') {
-					const createdList = await plannerStore.createList(
-						action.title,
-						action.spaceId ?? uiStore.activeSpaceId
-					);
+					let targetSpaceId: string | null = uiStore.activeSpaceId;
+					if (action.spaceId === null) {
+						targetSpaceId = null;
+					} else if (action.spaceId || action.spaceTitle) {
+						const resolvedSpace = resolveTargetSpaceId(action.spaceId, action.spaceTitle);
+						if (!resolvedSpace) {
+							throw new Error(
+								`No se encontró el espacio destino "${action.spaceTitle ?? action.spaceId}".`
+							);
+						}
+						targetSpaceId = resolvedSpace;
+					}
+					const createdList = await plannerStore.createList(action.title, targetSpaceId);
 					createdListsByTitle.set(createdList.title.trim().toLowerCase(), createdList.id);
 					lastCreatedListId = createdList.id;
 					executed++;
 					undoCallbacks.push(async () => {
 						await commands.deleteList(createdList.id);
+					});
+					continue;
+				}
+
+				if (action.type === 'update_list') {
+					const targetListId = resolveTargetListId(action.listId, null) ?? action.listId;
+					const prevList = plannerStore.allLists.find((l) => l.id === targetListId);
+					if (!prevList) {
+						throw new Error(`No se encontró la lista "${action.listId}".`);
+					}
+					const patch: { title?: string; spaceId?: string | null } = {};
+					if (action.title) patch.title = action.title;
+					if (action.spaceId === null || action.spaceTitle === null) {
+						patch.spaceId = null;
+					} else if (action.spaceId || action.spaceTitle) {
+						const resolvedSpace = resolveTargetSpaceId(action.spaceId, action.spaceTitle);
+						if (!resolvedSpace) {
+							throw new Error(
+								`No se encontró el espacio destino "${action.spaceTitle ?? action.spaceId}".`
+							);
+						}
+						patch.spaceId = resolvedSpace;
+					}
+					await plannerStore.updateList(prevList.id, patch);
+					executed++;
+					undoCallbacks.push(async () => {
+						await commands.updateList(prevList.id, {
+							title: prevList.title,
+							spaceId: prevList.spaceId
+						});
+					});
+					continue;
+				}
+
+				if (action.type === 'delete_list') {
+					const targetListId = resolveTargetListId(action.listId, null) ?? action.listId;
+					await plannerStore.deleteList(targetListId);
+					executed++;
+					undoCallbacks.push(async () => {
+						await commands.restoreList(targetListId);
 					});
 					continue;
 				}
@@ -285,9 +358,18 @@ class AiStore {
 						);
 					}
 					const linkedPatch = !resolvedListId ? resolveLinkedBlockIds(action) : {};
+					const targetDate = !resolvedListId ? (action.scheduledDate ?? todayDateKey()) : null;
+					const reminder = resolveReminderInput({
+						reminderMinute: action.reminderMinute,
+						reminderOffsetMinutes: action.reminderOffsetMinutes,
+						scheduledDate: targetDate,
+						startMinute: action.startMinute ?? null
+					});
+					if (reminder.reminderAt) {
+						void ensureNotificationPermission();
+					}
 
-					if (action.rrule && !resolvedListId) {
-						const startDate = action.scheduledDate ?? todayDateKey();
+					if (action.rrule && !resolvedListId && targetDate) {
 						const durationMinutes =
 							action.durationMinutes ??
 							(action.startMinute !== null && action.startMinute !== undefined ? 60 : null);
@@ -295,12 +377,12 @@ class AiStore {
 							title: action.title,
 							notes: action.notes ?? null,
 							rrule: action.rrule,
-							startDate,
+							startDate: targetDate,
 							endDate: action.recurrenceEndDate ?? null,
 							startMinute: action.startMinute ?? null,
 							durationMinutes,
 							color: action.color ?? null,
-							reminderOffsetMinutes: null,
+							reminderOffsetMinutes: reminder.reminderOffsetMinutes ?? null,
 							linkedListId: linkedPatch.linkedListId ?? null,
 							linkedSpaceId: linkedPatch.linkedSpaceId ?? null,
 							subtaskTemplates: action.subtasks ?? []
@@ -325,17 +407,17 @@ class AiStore {
 							});
 						}
 					} else {
-						const targetDate = action.scheduledDate ?? todayDateKey();
+						const dateKey = targetDate ?? todayDateKey();
 						if (action.startMinute !== null && action.startMinute !== undefined) {
 							const created = await plannerStore.createTimedBlock(
-								targetDate,
+								dateKey,
 								action.startMinute,
 								action.title,
 								action.durationMinutes ?? 60
 							);
 							createdId = created.id;
 						} else {
-							const created = await plannerStore.createTaskInDay(targetDate, action.title);
+							const created = await plannerStore.createTaskInDay(dateKey, action.title);
 							createdId = created.id;
 							if (action.durationMinutes) {
 								await plannerStore.updateTask(createdId, {
@@ -346,12 +428,14 @@ class AiStore {
 						if (
 							action.notes ||
 							action.color ||
+							reminder.reminderAt !== undefined ||
 							linkedPatch.linkedListId ||
 							linkedPatch.linkedSpaceId
 						) {
 							await plannerStore.updateTask(createdId, {
 								...(action.notes ? { notes: action.notes } : {}),
 								...(action.color ? { color: action.color } : {}),
+								...(reminder.reminderAt !== undefined ? { reminderAt: reminder.reminderAt } : {}),
 								...(linkedPatch.linkedListId !== undefined
 									? { linkedListId: linkedPatch.linkedListId }
 									: {}),
@@ -375,6 +459,24 @@ class AiStore {
 
 				if (action.type === 'update_task') {
 					const prev = await resolveTaskBeforeMutation(action.taskId);
+					const virtualParsed = parseVirtualTaskId(action.taskId);
+					const virtualRule = virtualParsed
+						? plannerStore.recurrenceRules.find((r) => r.id === virtualParsed.ruleId) ?? null
+						: null;
+					const effectiveDate = prev?.scheduledDate ?? virtualParsed?.occurrenceDate ?? null;
+					const effectiveStartMinute =
+						action.startMinute !== undefined
+							? action.startMinute
+							: (prev?.startMinute ?? virtualRule?.startMinute ?? null);
+					const reminder = resolveReminderInput({
+						reminderMinute: action.reminderMinute,
+						reminderOffsetMinutes: action.reminderOffsetMinutes,
+						scheduledDate: effectiveDate,
+						startMinute: effectiveStartMinute
+					});
+					if (reminder.reminderAt) {
+						void ensureNotificationPermission();
+					}
 					const linkedPatch = resolveLinkedBlockIds(action);
 					const updated = await plannerStore.updateTask(
 						action.taskId,
@@ -384,6 +486,7 @@ class AiStore {
 							startMinute: action.startMinute,
 							durationMinutes: action.durationMinutes,
 							color: action.color,
+							...(reminder.reminderAt !== undefined ? { reminderAt: reminder.reminderAt } : {}),
 							...linkedPatch
 						},
 						action.scope ?? 'single'
@@ -404,6 +507,7 @@ class AiStore {
 								startMinute: prev.startMinute,
 								durationMinutes: prev.durationMinutes,
 								color: prev.color,
+								reminderAt: prev.reminderAt,
 								linkedListId: prev.linkedListId,
 								linkedSpaceId: prev.linkedSpaceId
 							});

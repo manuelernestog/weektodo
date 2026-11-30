@@ -7,12 +7,14 @@ import {
 	isValidDateKey,
 	queryListTasks,
 	queryOverdueTasks,
-	queryScheduleRange
+	queryScheduleRange,
+	resolveReminderInput
 } from '$lib/ai/context';
 import { commands } from '$lib/commands';
 import { isTauriRuntime } from '$lib/db';
 import { getWeekQueryBounds, todayDateKey } from '$lib/domain/dates';
-import { buildRRule, parseRRule } from '$lib/domain/recurrence';
+import { ensureNotificationPermission } from '$lib/domain/notifications';
+import { buildRRule, parseRRule, parseVirtualTaskId } from '$lib/domain/recurrence';
 import type { Task } from '$lib/domain/types';
 import { plannerStore } from '$lib/stores/planner.svelte';
 import { uiStore } from '$lib/stores/ui.svelte';
@@ -320,14 +322,65 @@ class McpStore {
 			return commands.search(query, limit);
 		}
 
+		if (name === 'create_space') {
+			const title = typeof args.title === 'string' ? args.title.trim() : '';
+			if (!title) throw new Error('title es requerido.');
+			return plannerStore.createSpace(title);
+		}
+
 		if (name === 'create_list') {
 			const title = typeof args.title === 'string' ? args.title.trim() : '';
 			if (!title) throw new Error('title es requerido.');
-			const spaceId =
-				typeof args.spaceId === 'string' && args.spaceId.trim()
-					? args.spaceId.trim()
-					: uiStore.activeSpaceId;
+			let spaceId: string | null = uiStore.activeSpaceId;
+			if (args.spaceId === null) {
+				spaceId = null;
+			} else if (typeof args.spaceId === 'string' && args.spaceId.trim()) {
+				spaceId = await this.resolveTargetSpaceId(args.spaceId.trim(), null);
+				if (!spaceId) throw new Error(`No se encontró el espacio "${args.spaceId}".`);
+			} else if (typeof args.spaceTitle === 'string' && args.spaceTitle.trim()) {
+				spaceId = await this.resolveTargetSpaceId(null, args.spaceTitle.trim());
+				if (!spaceId) throw new Error(`No se encontró el espacio "${args.spaceTitle}".`);
+			}
 			return plannerStore.createList(title, spaceId);
+		}
+
+		if (name === 'update_list') {
+			const rawListId = typeof args.listId === 'string' ? args.listId.trim() : null;
+			const rawListTitle = typeof args.listTitle === 'string' ? args.listTitle.trim() : null;
+			const resolvedListId = await this.resolveTargetListId(rawListId, rawListTitle);
+			if (!resolvedListId) {
+				throw new Error(`No se encontró la lista "${rawListTitle ?? rawListId ?? ''}".`);
+			}
+			const patch: { title?: string; spaceId?: string | null } = {};
+			if (typeof args.title === 'string' && args.title.trim()) {
+				patch.title = args.title.trim();
+			}
+			if (args.spaceId === null || args.spaceTitle === null) {
+				patch.spaceId = null;
+			} else if (typeof args.spaceId === 'string' && args.spaceId.trim()) {
+				const resolvedSpace = await this.resolveTargetSpaceId(args.spaceId.trim(), null);
+				if (!resolvedSpace) throw new Error(`No se encontró el espacio "${args.spaceId}".`);
+				patch.spaceId = resolvedSpace;
+			} else if (typeof args.spaceTitle === 'string' && args.spaceTitle.trim()) {
+				const resolvedSpace = await this.resolveTargetSpaceId(null, args.spaceTitle.trim());
+				if (!resolvedSpace) throw new Error(`No se encontró el espacio "${args.spaceTitle}".`);
+				patch.spaceId = resolvedSpace;
+			}
+			if (patch.title === undefined && patch.spaceId === undefined) {
+				throw new Error('Debes indicar title o spaceId/spaceTitle para actualizar la lista.');
+			}
+			return plannerStore.updateList(resolvedListId, patch);
+		}
+
+		if (name === 'delete_list') {
+			const rawListId = typeof args.listId === 'string' ? args.listId.trim() : null;
+			const rawListTitle = typeof args.listTitle === 'string' ? args.listTitle.trim() : null;
+			const resolvedListId = await this.resolveTargetListId(rawListId, rawListTitle);
+			if (!resolvedListId) {
+				throw new Error(`No se encontró la lista "${rawListTitle ?? rawListId ?? ''}".`);
+			}
+			await plannerStore.deleteList(resolvedListId);
+			return { deleted: true, listId: resolvedListId };
 		}
 
 		if (name === 'create_subtask') {
@@ -416,6 +469,33 @@ class McpStore {
 				}
 			}
 
+			const reminderMinute =
+				args.reminderMinute === null
+					? null
+					: typeof args.reminderMinute === 'number' &&
+						  Number.isInteger(args.reminderMinute) &&
+						  args.reminderMinute >= 0 &&
+						  args.reminderMinute <= 1439
+						? args.reminderMinute
+						: undefined;
+			const reminderOffsetMinutes =
+				args.reminderOffsetMinutes === null
+					? null
+					: typeof args.reminderOffsetMinutes === 'number' && args.reminderOffsetMinutes >= 0
+						? Math.round(args.reminderOffsetMinutes)
+						: undefined;
+			const reminder = !resolvedListId
+				? resolveReminderInput({
+						reminderMinute,
+						reminderOffsetMinutes,
+						scheduledDate,
+						startMinute
+					})
+				: {};
+			if (reminder.reminderAt) {
+				void ensureNotificationPermission();
+			}
+
 			if (rrule && !resolvedListId) {
 				const rule = await commands.createRecurrenceRule({
 					title,
@@ -426,7 +506,7 @@ class McpStore {
 					startMinute,
 					durationMinutes,
 					color,
-					reminderOffsetMinutes: null,
+					reminderOffsetMinutes: reminder.reminderOffsetMinutes ?? null,
 					linkedListId,
 					linkedSpaceId,
 					subtaskTemplates: subtasks
@@ -448,21 +528,30 @@ class McpStore {
 					title,
 					durationMinutes ?? 60
 				);
-				if (notes || color || linkedListId || linkedSpaceId) {
+				if (notes || color || reminder.reminderAt !== undefined || linkedListId || linkedSpaceId) {
 					created = await plannerStore.updateTask(created.id, {
 						...(notes ? { notes } : {}),
 						...(color ? { color } : {}),
+						...(reminder.reminderAt !== undefined ? { reminderAt: reminder.reminderAt } : {}),
 						...(linkedListId ? { linkedListId, linkedSpaceId: null } : {}),
 						...(linkedSpaceId ? { linkedSpaceId, linkedListId: null } : {})
 					});
 				}
 			} else {
 				created = await plannerStore.createTaskInDay(scheduledDate, title);
-				if (notes || color || durationMinutes || linkedListId || linkedSpaceId) {
+				if (
+					notes ||
+					color ||
+					durationMinutes ||
+					reminder.reminderAt !== undefined ||
+					linkedListId ||
+					linkedSpaceId
+				) {
 					created = await plannerStore.updateTask(created.id, {
 						...(notes ? { notes } : {}),
 						...(color ? { color } : {}),
 						...(durationMinutes ? { durationMinutes } : {}),
+						...(reminder.reminderAt !== undefined ? { reminderAt: reminder.reminderAt } : {}),
 						...(linkedListId ? { linkedListId, linkedSpaceId: null } : {}),
 						...(linkedSpaceId ? { linkedSpaceId, linkedListId: null } : {})
 					});
@@ -500,6 +589,46 @@ class McpStore {
 						: args.durationMinutes;
 			}
 			if (args.color === null || typeof args.color === 'string') patch.color = args.color;
+
+			const reminderMinute =
+				args.reminderMinute === null
+					? null
+					: typeof args.reminderMinute === 'number' &&
+						  Number.isInteger(args.reminderMinute) &&
+						  args.reminderMinute >= 0 &&
+						  args.reminderMinute <= 1439
+						? args.reminderMinute
+						: undefined;
+			const reminderOffsetMinutes =
+				args.reminderOffsetMinutes === null
+					? null
+					: typeof args.reminderOffsetMinutes === 'number' && args.reminderOffsetMinutes >= 0
+						? Math.round(args.reminderOffsetMinutes)
+						: undefined;
+			if (reminderMinute !== undefined || reminderOffsetMinutes !== undefined) {
+				const virtualParsed = parseVirtualTaskId(taskId);
+				const existing = virtualParsed
+					? null
+					: (plannerStore.getTaskByIdFromCache(taskId) ?? (await commands.getTaskById(taskId)));
+				const virtualRule = virtualParsed
+					? plannerStore.recurrenceRules.find((r) => r.id === virtualParsed.ruleId) ?? null
+					: null;
+				const reminder = resolveReminderInput({
+					reminderMinute,
+					reminderOffsetMinutes,
+					scheduledDate: existing?.scheduledDate ?? virtualParsed?.occurrenceDate ?? null,
+					startMinute:
+						patch.startMinute !== undefined
+							? patch.startMinute
+							: (existing?.startMinute ?? virtualRule?.startMinute ?? null)
+				});
+				if (reminder.reminderAt !== undefined) {
+					patch.reminderAt = reminder.reminderAt;
+				}
+				if (reminder.reminderAt) {
+					void ensureNotificationPermission();
+				}
+			}
 
 			const rawLinkedListId =
 				typeof args.linkedListId === 'string' && args.linkedListId.trim()

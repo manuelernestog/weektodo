@@ -8,6 +8,7 @@ import {
 	parseDateKey,
 	todayDateKey
 } from '$lib/domain/dates';
+import { computeReminderEpochMs } from '$lib/domain/notifications';
 import { expandRecurrenceInRange, makeVirtualTaskId } from '$lib/domain/recurrence';
 import type { RecurrenceRule, Space, Task, TaskList } from '$lib/domain/types';
 import { i18n } from '$lib/i18n';
@@ -26,6 +27,8 @@ export interface AiDayTaskItem {
 	time: string | null;
 	startMinute: number | null;
 	durationMinutes: number | null;
+	reminderMinute: number | null;
+	reminderTime: string | null;
 	notes: string | null;
 	linkedListId: string | null;
 	linkedListTitle: string | null;
@@ -132,7 +135,8 @@ export function findListIdByRef(
 export function findSpaceIdByRef(
 	spaces: Space[],
 	rawId?: string | null,
-	rawTitle?: string | null
+	rawTitle?: string | null,
+	createdByTitle?: Map<string, string>
 ): string | null {
 	if (rawId) {
 		const byId = spaces.find((s) => s.id === rawId);
@@ -141,10 +145,59 @@ export function findSpaceIdByRef(
 	for (const candidate of [rawTitle, rawId]) {
 		const key = candidate?.trim().toLowerCase();
 		if (!key) continue;
+		const createdMatch = createdByTitle?.get(key);
+		if (createdMatch) return createdMatch;
 		const match = spaces.find((s) => s.title.trim().toLowerCase() === key);
 		if (match) return match.id;
 	}
 	return null;
+}
+
+/**
+ * Resuelve reminderAt (epoch ms) y reminderOffsetMinutes a partir de
+ * reminderMinute (0..1439) o reminderOffsetMinutes (>= 0 respecto a startMinute).
+ */
+export function resolveReminderInput(params: {
+	reminderMinute?: number | null;
+	reminderOffsetMinutes?: number | null;
+	scheduledDate?: string | null;
+	startMinute?: number | null;
+}): {
+	reminderAt?: number | null;
+	reminderOffsetMinutes?: number | null;
+} {
+	const { reminderMinute, reminderOffsetMinutes, scheduledDate, startMinute } = params;
+
+	let resolvedMinute: number | null = null;
+	let resolvedOffset: number | null = null;
+
+	if (typeof reminderMinute === 'number' && Number.isFinite(reminderMinute)) {
+		resolvedMinute = Math.max(0, Math.min(1439, Math.round(reminderMinute)));
+		if (typeof startMinute === 'number') {
+			resolvedOffset = Math.max(0, startMinute - resolvedMinute);
+		}
+	} else if (typeof reminderOffsetMinutes === 'number' && reminderOffsetMinutes >= 0) {
+		resolvedOffset = Math.round(reminderOffsetMinutes);
+		if (typeof startMinute === 'number') {
+			resolvedMinute = Math.max(0, Math.min(1439, startMinute - resolvedOffset));
+		}
+	} else if (reminderMinute === null || reminderOffsetMinutes === null) {
+		return { reminderAt: null, reminderOffsetMinutes: null };
+	}
+
+	if (resolvedMinute === null && resolvedOffset === null) {
+		return {};
+	}
+	if (resolvedMinute !== null && !scheduledDate) {
+		throw new Error('Solo se pueden asignar recordatorios a tareas programadas en un día.');
+	}
+	return {
+		reminderAt:
+			resolvedMinute !== null && scheduledDate
+				? computeReminderEpochMs(scheduledDate, resolvedMinute)
+				: undefined,
+		reminderOffsetMinutes: resolvedOffset
+	};
 }
 
 function mapScheduledTaskItem(
@@ -154,6 +207,11 @@ function mapScheduledTaskItem(
 	listTitleById: Map<string, string>,
 	spaceTitleById: Map<string, string>
 ): AiDayTaskItem {
+	let reminderMinute: number | null = null;
+	if (task.reminderAt !== null) {
+		const d = new Date(task.reminderAt);
+		reminderMinute = d.getHours() * 60 + d.getMinutes();
+	}
 	return {
 		id: task.id,
 		title: task.title,
@@ -163,6 +221,9 @@ function mapScheduledTaskItem(
 			task.startMinute !== null ? formatMinutes(task.startMinute, uiStore.timeFormat) : noHourLabel,
 		startMinute: task.startMinute,
 		durationMinutes: task.durationMinutes,
+		reminderMinute,
+		reminderTime:
+			reminderMinute !== null ? formatMinutes(reminderMinute, uiStore.timeFormat) : null,
 		notes: task.notes,
 		linkedListId: task.linkedListId,
 		linkedListTitle: task.linkedListId ? (listTitleById.get(task.linkedListId) ?? null) : null,
@@ -233,6 +294,10 @@ export async function queryScheduleRange(
 		for (const dateKey of dates) {
 			if (materializedKeys.has(`${rule.id}:${dateKey}`)) continue;
 			const virtualId = makeVirtualTaskId(rule.id, dateKey);
+			const reminderAt =
+				rule.startMinute !== null && rule.reminderOffsetMinutes !== null
+					? computeReminderEpochMs(dateKey, rule.startMinute - rule.reminderOffsetMinutes)
+					: null;
 			virtualTasks.push({
 				id: virtualId,
 				parentId: null,
@@ -244,7 +309,7 @@ export async function queryScheduleRange(
 				startMinute: rule.startMinute,
 				durationMinutes: rule.durationMinutes,
 				color: rule.color,
-				reminderAt: null,
+				reminderAt,
 				listId: null,
 				linkedListId: rule.linkedListId,
 				linkedSpaceId: rule.linkedSpaceId,

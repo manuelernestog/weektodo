@@ -14,6 +14,8 @@ export type AiProposedAction =
 			scheduledDate?: string | null;
 			startMinute?: number | null;
 			durationMinutes?: number | null;
+			reminderMinute?: number | null;
+			reminderOffsetMinutes?: number | null;
 			listId?: string | null;
 			listTitle?: string | null;
 			linkedListId?: string | null;
@@ -33,6 +35,8 @@ export type AiProposedAction =
 			notes?: string | null;
 			startMinute?: number | null;
 			durationMinutes?: number | null;
+			reminderMinute?: number | null;
+			reminderOffsetMinutes?: number | null;
 			color?: string | null;
 			linkedListId?: string | null;
 			linkedListTitle?: string | null;
@@ -62,9 +66,25 @@ export type AiProposedAction =
 			scope?: 'single' | 'future' | 'all';
 	  }
 	| {
+			type: 'create_space';
+			title: string;
+	  }
+	| {
 			type: 'create_list';
 			title: string;
 			spaceId?: string | null;
+			spaceTitle?: string | null;
+	  }
+	| {
+			type: 'update_list';
+			listId: string;
+			title?: string;
+			spaceId?: string | null;
+			spaceTitle?: string | null;
+	  }
+	| {
+			type: 'delete_list';
+			listId: string;
 	  }
 	| {
 			type: 'create_subtask';

@@ -478,19 +478,40 @@ function sanitizeOptionalString(raw: unknown): string | null | undefined {
 	return undefined;
 }
 
+function parseMinuteInput(raw: unknown): number | null | undefined {
+	if (raw === undefined) return undefined;
+	if (raw === null) return null;
+	if (typeof raw === 'number' && Number.isFinite(raw)) {
+		const rounded = Math.round(raw);
+		return rounded >= 0 && rounded <= 1439 ? rounded : undefined;
+	}
+	if (typeof raw === 'string') {
+		const trimmed = raw.trim();
+		const timeMatch = /^(\d{1,2}):(\d{2})$/.exec(trimmed);
+		if (timeMatch) {
+			const hh = Number(timeMatch[1]);
+			const mm = Number(timeMatch[2]);
+			if (hh >= 0 && hh <= 23 && mm >= 0 && mm <= 59) {
+				return hh * 60 + mm;
+			}
+			return undefined;
+		}
+		if (/^\d+$/.test(trimmed)) {
+			const num = Number(trimmed);
+			return num >= 0 && num <= 1439 ? num : undefined;
+		}
+	}
+	return undefined;
+}
+
 function sanitizeAction(raw: unknown): AiProposedAction | null {
 	if (!raw || typeof raw !== 'object') return null;
 	const obj = raw as Record<string, unknown>;
 	const type = obj.type;
 
 	if (type === 'create_task' && typeof obj.title === 'string' && obj.title.trim()) {
-		const startMinute =
-			typeof obj.startMinute === 'number' &&
-			Number.isInteger(obj.startMinute) &&
-			obj.startMinute >= 0 &&
-			obj.startMinute <= 1439
-				? obj.startMinute
-				: null;
+		const parsedStartMinute = parseMinuteInput(obj.startMinute);
+		const startMinute = typeof parsedStartMinute === 'number' ? parsedStartMinute : null;
 		const durationMinutes =
 			typeof obj.durationMinutes === 'number' && obj.durationMinutes > 0
 				? Math.round(obj.durationMinutes)
@@ -529,6 +550,15 @@ function sanitizeAction(raw: unknown): AiProposedAction | null {
 			obj.linkedSpaceTitle.trim()
 				? obj.linkedSpaceTitle.trim()
 				: null;
+		const parsedReminderMinute = parseMinuteInput(obj.reminderMinute);
+		const reminderMinute =
+			typeof parsedReminderMinute === 'number' ? parsedReminderMinute : undefined;
+		const reminderOffsetMinutes =
+			reminderMinute === undefined &&
+			typeof obj.reminderOffsetMinutes === 'number' &&
+			obj.reminderOffsetMinutes >= 0
+				? Math.round(obj.reminderOffsetMinutes)
+				: undefined;
 		return {
 			type: 'create_task',
 			title: obj.title.trim(),
@@ -538,6 +568,8 @@ function sanitizeAction(raw: unknown): AiProposedAction | null {
 					: null,
 			startMinute,
 			durationMinutes,
+			...(reminderMinute !== undefined ? { reminderMinute } : {}),
+			...(reminderOffsetMinutes !== undefined ? { reminderOffsetMinutes } : {}),
 			listId,
 			listTitle,
 			linkedListId,
@@ -558,14 +590,9 @@ function sanitizeAction(raw: unknown): AiProposedAction | null {
 		const out: AiProposedAction = { type: 'update_task', taskId: obj.taskId.trim() };
 		if (typeof obj.title === 'string' && obj.title.trim()) out.title = obj.title.trim();
 		if (obj.notes === null || typeof obj.notes === 'string') out.notes = obj.notes;
-		if (
-			obj.startMinute === null ||
-			(typeof obj.startMinute === 'number' &&
-				Number.isInteger(obj.startMinute) &&
-				obj.startMinute >= 0 &&
-				obj.startMinute <= 1439)
-		) {
-			out.startMinute = obj.startMinute;
+		const parsedStart = parseMinuteInput(obj.startMinute);
+		if (parsedStart !== undefined) {
+			out.startMinute = parsedStart;
 		}
 		if (
 			obj.durationMinutes === null ||
@@ -575,6 +602,19 @@ function sanitizeAction(raw: unknown): AiProposedAction | null {
 				typeof obj.durationMinutes === 'number'
 					? Math.round(obj.durationMinutes)
 					: obj.durationMinutes;
+		}
+		const parsedReminder = parseMinuteInput(obj.reminderMinute);
+		if (parsedReminder !== undefined) {
+			out.reminderMinute = parsedReminder;
+		}
+		if (
+			obj.reminderOffsetMinutes === null ||
+			(typeof obj.reminderOffsetMinutes === 'number' && obj.reminderOffsetMinutes >= 0)
+		) {
+			out.reminderOffsetMinutes =
+				typeof obj.reminderOffsetMinutes === 'number'
+					? Math.round(obj.reminderOffsetMinutes)
+					: obj.reminderOffsetMinutes;
 		}
 		if (obj.color === null || typeof obj.color === 'string') out.color = obj.color;
 		const linkedListId = sanitizeOptionalString(obj.linkedListId);
@@ -651,12 +691,43 @@ function sanitizeAction(raw: unknown): AiProposedAction | null {
 			: { type: 'delete_task', taskId: obj.taskId.trim() };
 	}
 
+	if (type === 'create_space' && typeof obj.title === 'string' && obj.title.trim()) {
+		return {
+			type: 'create_space',
+			title: obj.title.trim()
+		};
+	}
+
 	if (type === 'create_list' && typeof obj.title === 'string' && obj.title.trim()) {
+		const spaceId = sanitizeOptionalString(obj.spaceId);
+		const spaceTitle = sanitizeOptionalString(obj.spaceTitle);
 		return {
 			type: 'create_list',
 			title: obj.title.trim(),
-			spaceId: typeof obj.spaceId === 'string' && obj.spaceId.trim() ? obj.spaceId.trim() : null
+			...(spaceId !== undefined ? { spaceId } : {}),
+			...(spaceTitle !== undefined ? { spaceTitle } : {})
 		};
+	}
+
+	if (type === 'update_list' && typeof obj.listId === 'string' && obj.listId.trim()) {
+		const out: AiProposedAction = { type: 'update_list', listId: obj.listId.trim() };
+		if (typeof obj.title === 'string' && obj.title.trim()) out.title = obj.title.trim();
+		const spaceId = sanitizeOptionalString(obj.spaceId);
+		const spaceTitle = sanitizeOptionalString(obj.spaceTitle);
+		if (spaceId !== undefined) out.spaceId = spaceId;
+		if (spaceTitle !== undefined) out.spaceTitle = spaceTitle;
+		if (
+			out.title === undefined &&
+			out.spaceId === undefined &&
+			out.spaceTitle === undefined
+		) {
+			return null;
+		}
+		return out;
+	}
+
+	if (type === 'delete_list' && typeof obj.listId === 'string' && obj.listId.trim()) {
+		return { type: 'delete_list', listId: obj.listId.trim() };
 	}
 
 	if (
@@ -804,23 +875,26 @@ export async function requestAiAssistant(
 		'- If the user only asks a question or summary, return "actions": [].',
 		'- If the user asks to create, schedule, update, complete, move, or delete tasks/lists, include the exact operations in "actions".',
 		'Supported actions:',
-		'- {"type":"create_task","title":"...","scheduledDate":"YYYY-MM-DD" (OR "listId":"..." OR "listTitle":"..." — NEVER scheduledDate with a list),"startMinute":0..1439 or null,"durationMinutes":number or null,"linkedListId":optional,"linkedListTitle":optional,"linkedSpaceId":optional,"linkedSpaceTitle":optional,"notes":string or null,"subtasks":["..."],"rrule":string or null,"recurrenceEndDate":"YYYY-MM-DD" or null}',
-		'- {"type":"update_task","taskId":"REAL_ID_FROM_CONTEXT","title":optional,"notes":optional,"startMinute":optional,"durationMinutes":optional,"linkedListId":optional,"linkedListTitle":optional,"linkedSpaceId":optional,"linkedSpaceTitle":optional,"rrule":optional (or null to stop repeating),"recurrenceEndDate":optional,"scope":"single"|"future"|"all" (optional for recurring tasks)}',
+		'- {"type":"create_task","title":"...","scheduledDate":"YYYY-MM-DD" (OR "listId":"..." OR "listTitle":"..." — NEVER scheduledDate with a list),"startMinute":0..1439 or null,"durationMinutes":number or null,"reminderMinute":0..1439 or null,"reminderOffsetMinutes":number>=0 or null,"linkedListId":optional,"linkedListTitle":optional,"linkedSpaceId":optional,"linkedSpaceTitle":optional,"notes":string or null,"subtasks":["..."],"rrule":string or null,"recurrenceEndDate":"YYYY-MM-DD" or null}',
+		'- {"type":"update_task","taskId":"REAL_ID_FROM_CONTEXT","title":optional,"notes":optional,"startMinute":optional,"durationMinutes":optional,"reminderMinute":0..1439 or null (to clear),"reminderOffsetMinutes":number>=0 or null,"linkedListId":optional,"linkedListTitle":optional,"linkedSpaceId":optional,"linkedSpaceTitle":optional,"rrule":optional (or null to stop repeating),"recurrenceEndDate":optional,"scope":"single"|"future"|"all" (optional for recurring tasks)}',
 		'- {"type":"complete_task","taskId":"REAL_ID_FROM_CONTEXT","completed":true|false}',
 		'- {"type":"move_task","taskId":"REAL_ID_FROM_CONTEXT","scheduledDate":"YYYY-MM-DD" (OR "listId":"..." OR "listTitle":"..."),"startMinute":optional,"durationMinutes":optional}',
 		'- {"type":"delete_task","taskId":"REAL_ID_FROM_CONTEXT","scope":"single"|"future"|"all" (optional for recurring tasks)}',
-		'- {"type":"create_list","title":"...","spaceId":string or null}',
+		'- {"type":"create_space","title":"..."}',
+		'- {"type":"create_list","title":"...","spaceId":string or null (optional),"spaceTitle":string or null (optional)}',
+		'- {"type":"update_list","listId":"REAL_LIST_ID","title":optional,"spaceId":string or null (use null to move to Principal),"spaceTitle":optional}',
+		'- {"type":"delete_list","listId":"REAL_LIST_ID"}',
 		'- {"type":"create_subtask","parentTaskId":"REAL_ROOT_TASK_ID","title":"..."}',
 		'- {"type":"rollover_overdue"}',
 		'Rules:',
 		'1. Actions in "actions" are ONLY proposals waiting for the user to review and confirm — they have NOT been executed yet. Whenever "actions" is non-empty, phrase "reply" as a proposal (e.g. "Aquí tienes la propuesta para..." / "Propongo crear..." or "Here is the proposal to...") and invite confirmation. NEVER claim it is already done in past tense (never say "He creado...", "Listo, moví...", "I have created...").',
-		'2. NEVER invent a taskId, listId, or spaceId. Use only IDs present in the context or in database query results. When creating a new list AND creating/moving tasks into it in the same response, put "create_list" FIRST and set "listTitle" to that exact list title on each task (do NOT put a fake id or title inside "listId").',
+		'2. NEVER invent a taskId, listId, or spaceId. Use only IDs present in the context or in database query results. When creating a new space AND lists/blocks inside it in the same response, put "create_space" FIRST and set "spaceTitle" / "linkedSpaceTitle". When creating a new list AND creating/moving tasks into it in the same response, put "create_list" FIRST and set "listTitle" to that exact list title on each task (do NOT put a fake id or title inside "listId").',
 		'3. NEVER mention raw IDs or UUIDs in "reply" — always refer to tasks, lists, and spaces by their human-readable "title". Only use IDs inside "actions".',
 		'4. In any returned "days" or "daysWithTasks", each day has "taskCount" and "tasks". Tasks with "startMinute": null / "hasSpecificTime": false ARE scheduled for that day (all-day / unscheduled-hour tasks) and MUST always be counted and listed when answering about a day\'s tasks.',
 		'5. Tasks may include a "subtasks" array ([{id, title, completed}]). Include subtasks when summarizing a task or answering about subtasks; you can also complete, update, delete, or add subtasks using "create_subtask".',
 		'6. For recurring / repeating tasks ("todos los días", "de lunes a viernes", "cada semana", "cada año", etc.), set "rrule" instead of creating duplicate single tasks. RRULE examples: daily -> "FREQ=DAILY"; Mon–Fri -> "FREQ=WEEKLY;BYDAY=MO,TU,WE,TH,FR"; specific weekdays (SU,MO,TU,WE,TH,FR,SA) -> "FREQ=WEEKLY;BYDAY=MO,WE,FR"; monthly -> "FREQ=MONTHLY"; yearly -> "FREQ=YEARLY" (optional ;INTERVAL=N). Recurring tasks MUST use "scheduledDate" (start date, default today), NEVER "listId".',
 		'7. Every create_task must belong EITHER to scheduledDate OR to listId (not both). If no list or date is specified, default to today. Focus blocks scheduled on a day can optionally link to a list (linkedListId/linkedListTitle) or a space (linkedSpaceId/linkedSpaceTitle), mutually exclusive.',
-		'8. startMinute is minutes since midnight (e.g. 09:00 = 540, 14:30 = 870). If startMinute is set, durationMinutes must be > 0 (default 60). Use "rollover_overdue" when the user asks to move all overdue tasks to today.',
+		'8. startMinute and reminderMinute are minutes since midnight (e.g. 09:00 = 540, 14:30 = 870). If startMinute is set, durationMinutes must be > 0 (default 60). Reminders only apply to scheduled tasks (with scheduledDate): use "reminderMinute" for an exact time or "reminderOffsetMinutes" (e.g. 15 = 15 min before startMinute); set reminderMinute: null to clear. Use "rollover_overdue" when the user asks to move all overdue tasks to today.',
 		'',
 		`Current planner context (JSON):`,
 		contextJson
@@ -981,6 +1055,19 @@ export function describeAiAction(
 		return '';
 	};
 
+	const formatReminderBadge = (a: {
+		reminderMinute?: number | null;
+		reminderOffsetMinutes?: number | null;
+	}): string => {
+		if (typeof a.reminderMinute === 'number') {
+			return ` [🔔 ${formatMinutes(a.reminderMinute, lookup.timeFormat)}]`;
+		}
+		if (typeof a.reminderOffsetMinutes === 'number') {
+			return ` [🔔 -${a.reminderOffsetMinutes}m]`;
+		}
+		return '';
+	};
+
 	if (action.type === 'create_task') {
 		const where = action.scheduledDate
 			? action.startMinute !== null && action.startMinute !== undefined
@@ -994,10 +1081,11 @@ export function describeAiAction(
 		const prefix = es ? 'Crear' : 'Create';
 		const subs = action.subtasks?.length ? ` (+${action.subtasks.length})` : '';
 		const linked = formatLinkedBadge(action);
+		const reminder = formatReminderBadge(action);
 		const recur = action.rrule
 			? ` [${formatRecurrenceSummary(action.rrule, lookup.locale)}${action.recurrenceEndDate ? ` ${es ? 'hasta' : 'until'} ${action.recurrenceEndDate}` : ''}]`
 			: '';
-		return `${prefix}: "${action.title}"${subs}${where ? ` → ${where}` : ''}${linked}${recur}`;
+		return `${prefix}: "${action.title}"${subs}${where ? ` → ${where}` : ''}${linked}${reminder}${recur}`;
 	}
 	if (action.type === 'update_task') {
 		const name = resolveDisplayName(
@@ -1011,6 +1099,13 @@ export function describeAiAction(
 			details.push(formatMinutes(action.startMinute, lookup.timeFormat));
 		}
 		if (action.durationMinutes) details.push(`${action.durationMinutes}m`);
+		if (typeof action.reminderMinute === 'number') {
+			details.push(`🔔 ${formatMinutes(action.reminderMinute, lookup.timeFormat)}`);
+		} else if (typeof action.reminderOffsetMinutes === 'number') {
+			details.push(`🔔 -${action.reminderOffsetMinutes}m`);
+		} else if (action.reminderMinute === null || action.reminderOffsetMinutes === null) {
+			details.push(es ? 'sin recordatorio' : 'no reminder');
+		}
 		const linked = formatLinkedBadge(action);
 		if (linked) details.push(linked.trim().slice(1, -1));
 		if (typeof action.rrule === 'string') {
@@ -1066,5 +1161,40 @@ export function describeAiAction(
 	if (action.type === 'rollover_overdue') {
 		return es ? 'Mover tareas atrasadas a hoy' : 'Move overdue tasks to today';
 	}
-	return `${es ? 'Crear lista' : 'Create list'}: "${action.title}"`;
+	if (action.type === 'create_space') {
+		return `${es ? 'Crear espacio' : 'Create space'}: "${action.title}"`;
+	}
+	if (action.type === 'update_list') {
+		const name = resolveDisplayName(
+			lookup.getListTitle(action.listId),
+			action.listId,
+			fallbackList
+		);
+		const details: string[] = [];
+		if (action.title) details.push(`"${action.title}"`);
+		if (action.spaceTitle) {
+			details.push(`→ ${action.spaceTitle}`);
+		} else if (action.spaceId === null) {
+			details.push(es ? '→ Principal' : '→ Main');
+		} else if (action.spaceId) {
+			details.push(
+				`→ ${resolveDisplayName(lookup.getSpaceTitle?.(action.spaceId) ?? null, action.spaceId, fallbackSpace)}`
+			);
+		}
+		return `${es ? 'Editar lista' : 'Update list'}: "${name}"${details.length ? ` (${details.join(', ')})` : ''}`;
+	}
+	if (action.type === 'delete_list') {
+		const name = resolveDisplayName(
+			lookup.getListTitle(action.listId),
+			action.listId,
+			fallbackList
+		);
+		return `${es ? 'Eliminar lista' : 'Delete list'}: "${name}"`;
+	}
+	const targetSpace = action.spaceTitle
+		? ` → ${action.spaceTitle}`
+		: action.spaceId
+			? ` → ${resolveDisplayName(lookup.getSpaceTitle?.(action.spaceId) ?? null, action.spaceId, fallbackSpace)}`
+			: '';
+	return `${es ? 'Crear lista' : 'Create list'}: "${action.title}"${targetSpace}`;
 }

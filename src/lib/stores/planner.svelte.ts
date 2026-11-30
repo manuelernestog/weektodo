@@ -3,6 +3,7 @@ import type {
 	MaterializeRecurrenceOverrides,
 	SearchResults,
 	SearchTaskMatch,
+	UpdateListInput,
 	UpdateTaskInput
 } from '$lib/db';
 import {
@@ -377,11 +378,16 @@ class PlannerStore {
 		});
 	}
 
-	async updateListTitle(id: string, title: string): Promise<void> {
-		await this.runAction(async () => {
-			await commands.updateList(id, { title });
+	async updateList(id: string, patch: UpdateListInput): Promise<TaskList> {
+		return this.runAction(async () => {
+			const updated = await commands.updateList(id, patch);
 			await Promise.all([this.refreshSpaces(), this.refreshLists(uiStore.activeSpaceId)]);
+			return updated;
 		});
+	}
+
+	async updateListTitle(id: string, title: string): Promise<void> {
+		await this.updateList(id, { title });
 	}
 
 	async reorderLists(orderedIds: string[]): Promise<void> {
@@ -572,6 +578,19 @@ class PlannerStore {
 					patch.linkedListId !== undefined ? patch.linkedListId : base.linkedListId;
 				const nextLinkedSpaceId =
 					patch.linkedSpaceId !== undefined ? patch.linkedSpaceId : base.linkedSpaceId;
+				const nextReminderOffsetMinutes =
+					patch.reminderAt !== undefined
+						? patch.reminderAt === null
+							? null
+							: nextStartMinute !== null
+								? Math.max(
+										0,
+										nextStartMinute -
+											(new Date(patch.reminderAt).getHours() * 60 +
+												new Date(patch.reminderAt).getMinutes())
+									)
+								: rule.reminderOffsetMinutes
+						: rule.reminderOffsetMinutes;
 
 				const effectiveRulePatch: UpdateTaskInput =
 					patch.startMinute !== undefined &&
@@ -588,6 +607,7 @@ class PlannerStore {
 						color: nextColor,
 						startMinute: nextStartMinute,
 						durationMinutes: nextDuration,
+						reminderOffsetMinutes: nextReminderOffsetMinutes,
 						linkedListId: nextLinkedListId,
 						linkedSpaceId: nextLinkedSpaceId
 					});
@@ -606,6 +626,7 @@ class PlannerStore {
 						color: nextColor,
 						startMinute: nextStartMinute,
 						durationMinutes: nextDuration,
+						reminderOffsetMinutes: nextReminderOffsetMinutes,
 						linkedListId: nextLinkedListId,
 						linkedSpaceId: nextLinkedSpaceId
 					});
@@ -628,7 +649,7 @@ class PlannerStore {
 					startMinute: nextStartMinute,
 					durationMinutes: nextDuration,
 					color: nextColor,
-					reminderOffsetMinutes: rule.reminderOffsetMinutes,
+					reminderOffsetMinutes: nextReminderOffsetMinutes,
 					linkedListId: nextLinkedListId,
 					linkedSpaceId: nextLinkedSpaceId,
 					subtaskTemplates: rule.subtaskTemplates

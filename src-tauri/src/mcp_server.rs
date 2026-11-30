@@ -339,6 +339,8 @@ fn mcp_tools_schema() -> Value {
                     "scheduledDate": { "type": "string", "description": "YYYY-MM-DD day container (mutually exclusive with listId/listTitle)." },
                     "startMinute": { "type": "number", "description": "Start minute 0..1439 (e.g. 540 for 09:00) to schedule a time block." },
                     "durationMinutes": { "type": "number", "description": "Duration in minutes (> 0, default 60 when startMinute is provided)." },
+                    "reminderMinute": { "type": ["number", "null"], "description": "Optional reminder minute of day 0..1439 (only for scheduled tasks)." },
+                    "reminderOffsetMinutes": { "type": ["number", "null"], "description": "Optional reminder offset in minutes before startMinute (e.g. 15)." },
                     "listId": { "type": "string", "description": "Target list UUID (mutually exclusive with scheduledDate)." },
                     "listTitle": { "type": "string", "description": "Target list title (resolved automatically if listId is omitted)." },
                     "linkedListId": { "type": "string", "description": "Optional linked list UUID for a scheduled focus block (mutually exclusive with linkedSpace* and listId)." },
@@ -356,7 +358,7 @@ fn mcp_tools_schema() -> Value {
         },
         {
             "name": "update_task",
-            "description": "Update an existing task's title, notes, time block, linked list/space, color, or recurrence rule.",
+            "description": "Update an existing task's title, notes, time block, reminder, linked list/space, color, or recurrence rule.",
             "inputSchema": {
                 "type": "object",
                 "properties": {
@@ -365,6 +367,8 @@ fn mcp_tools_schema() -> Value {
                     "notes": { "type": ["string", "null"] },
                     "startMinute": { "type": ["number", "null"] },
                     "durationMinutes": { "type": ["number", "null"] },
+                    "reminderMinute": { "type": ["number", "null"], "description": "Reminder minute of day 0..1439, or null to clear." },
+                    "reminderOffsetMinutes": { "type": ["number", "null"], "description": "Minutes before startMinute, or null to clear." },
                     "color": { "type": ["string", "null"] },
                     "linkedListId": { "type": ["string", "null"] },
                     "linkedListTitle": { "type": ["string", "null"] },
@@ -418,15 +422,52 @@ fn mcp_tools_schema() -> Value {
             }
         },
         {
+            "name": "create_space",
+            "description": "Create a new space in WeekToDo.",
+            "inputSchema": {
+                "type": "object",
+                "properties": {
+                    "title": { "type": "string" }
+                },
+                "required": ["title"]
+            }
+        },
+        {
             "name": "create_list",
             "description": "Create a new board list in WeekToDo.",
             "inputSchema": {
                 "type": "object",
                 "properties": {
                     "title": { "type": "string" },
-                    "spaceId": { "type": ["string", "null"] }
+                    "spaceId": { "type": ["string", "null"] },
+                    "spaceTitle": { "type": ["string", "null"] }
                 },
                 "required": ["title"]
+            }
+        },
+        {
+            "name": "update_list",
+            "description": "Rename a list or move it to another space (use spaceId: null to move to Principal).",
+            "inputSchema": {
+                "type": "object",
+                "properties": {
+                    "listId": { "type": "string" },
+                    "listTitle": { "type": "string" },
+                    "title": { "type": "string" },
+                    "spaceId": { "type": ["string", "null"] },
+                    "spaceTitle": { "type": ["string", "null"] }
+                }
+            }
+        },
+        {
+            "name": "delete_list",
+            "description": "Soft-delete a board list by its id or title.",
+            "inputSchema": {
+                "type": "object",
+                "properties": {
+                    "listId": { "type": "string" },
+                    "listTitle": { "type": "string" }
+                }
             }
         },
         {
