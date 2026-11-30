@@ -159,7 +159,7 @@ class UiStore {
 	accentColor = $state<AccentColorId>(loadAccentColor());
 	uiStyle = $state<UiStyle>(loadUiStyle());
 	compactTasks = $state<boolean>(loadBoolean(KEYS.compactTasks, true));
-	compactBlocks = $state<boolean>(loadBoolean(KEYS.compactBlocks, false));
+	compactBlocks = $state<boolean>(loadBoolean(KEYS.compactBlocks, true));
 	selectedTaskId = $state<string | null>(null);
 	taskDetailFocusSubtasks = $state<boolean>(false);
 	focusTaskId = $state<string | null>(null);
