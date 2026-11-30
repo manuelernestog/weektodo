@@ -4,6 +4,7 @@ import type { LayoutMode, WeekViewMode } from '$lib/domain/types';
 import type { Locale } from '$lib/i18n';
 
 export type MobileTab = 'week' | 'lists';
+export type BoardColumnsMode = 'match_days' | 'custom';
 
 export interface AppPreferencesPayload {
 	version: 1;
@@ -15,6 +16,8 @@ export interface AppPreferencesPayload {
 	weekStartsOn: 0 | 1;
 	visibleDays: number[];
 	weekViewMode: WeekViewMode;
+	boardColumnsMode?: BoardColumnsMode;
+	boardColumnsCount?: number;
 	blockStartHour: number;
 	blockEndHour: number;
 	timeFormat: TimeFormat;
@@ -34,6 +37,8 @@ const KEYS = {
 	hideWeekends: 'weektodo_hide_weekends',
 	visibleDays: 'weektodo_visible_days',
 	weekViewMode: 'weektodo_week_view_mode',
+	boardColumnsMode: 'weektodo_board_columns_mode',
+	boardColumnsCount: 'weektodo_board_columns_count',
 	blockStartHour: 'weektodo_block_start_hour',
 	blockEndHour: 'weektodo_block_end_hour',
 	timeFormat: 'weektodo_time_format',
@@ -83,6 +88,18 @@ function applyAccentColorAttribute(color: AccentColorId): void {
 
 function loadWeekViewMode(): WeekViewMode {
 	return readStorage(KEYS.weekViewMode) === 'blocks' ? 'blocks' : 'list';
+}
+
+function loadBoardColumnsMode(): BoardColumnsMode {
+	return readStorage(KEYS.boardColumnsMode) === 'custom' ? 'custom' : 'match_days';
+}
+
+function loadBoardColumnsCount(): number {
+	const raw = readStorage(KEYS.boardColumnsCount);
+	if (raw === null) return 7;
+	const num = Number(raw);
+	if (!Number.isInteger(num) || num < 2 || num > 10) return 7;
+	return num;
 }
 
 function loadVisibleDays(): number[] {
@@ -139,6 +156,8 @@ class UiStore {
 	);
 	weekStartsOn = $state<0 | 1>(loadWeekStartsOn());
 	visibleDays = $state<number[]>(loadVisibleDays());
+	boardColumnsMode = $state<BoardColumnsMode>(loadBoardColumnsMode());
+	boardColumnsCount = $state<number>(loadBoardColumnsCount());
 	blockStartHour = $state<number>(loadHour(KEYS.blockStartHour, 6, 0, 22));
 	blockEndHour = $state<number>(
 		Math.max(loadHour(KEYS.blockStartHour, 6, 0, 22) + 1, loadHour(KEYS.blockEndHour, 22, 1, 23))
@@ -337,6 +356,17 @@ class UiStore {
 		writeStorage(KEYS.splitRatio, String(clamped));
 	}
 
+	setBoardColumnsMode(mode: BoardColumnsMode) {
+		this.boardColumnsMode = mode;
+		writeStorage(KEYS.boardColumnsMode, mode);
+	}
+
+	setBoardColumnsCount(count: number) {
+		const clamped = Math.max(2, Math.min(10, Math.trunc(count)));
+		this.boardColumnsCount = clamped;
+		writeStorage(KEYS.boardColumnsCount, String(clamped));
+	}
+
 	exportPreferences(locale: Locale): AppPreferencesPayload {
 		return {
 			version: 1,
@@ -348,6 +378,8 @@ class UiStore {
 			weekStartsOn: this.weekStartsOn,
 			visibleDays: [...this.visibleDays],
 			weekViewMode: this.weekViewMode,
+			boardColumnsMode: this.boardColumnsMode,
+			boardColumnsCount: this.boardColumnsCount,
 			blockStartHour: this.blockStartHour,
 			blockEndHour: this.blockEndHour,
 			timeFormat: this.timeFormat,
@@ -388,6 +420,12 @@ class UiStore {
 		}
 		if (parsed.weekViewMode === 'list' || parsed.weekViewMode === 'blocks') {
 			this.setWeekViewMode(parsed.weekViewMode);
+		}
+		if (parsed.boardColumnsMode === 'match_days' || parsed.boardColumnsMode === 'custom') {
+			this.setBoardColumnsMode(parsed.boardColumnsMode);
+		}
+		if (typeof parsed.boardColumnsCount === 'number' && Number.isFinite(parsed.boardColumnsCount)) {
+			this.setBoardColumnsCount(parsed.boardColumnsCount);
 		}
 		if (typeof parsed.blockStartHour === 'number') this.setBlockStartHour(parsed.blockStartHour);
 		if (typeof parsed.blockEndHour === 'number') this.setBlockEndHour(parsed.blockEndHour);

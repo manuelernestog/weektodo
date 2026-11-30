@@ -801,7 +801,7 @@
 	</header>
 
 	<!-- Desktop: 3 modos de layout -->
-	<main bind:this={splitContainer} class="hidden min-h-0 flex-1 flex-col sm:flex">
+	<main bind:this={splitContainer} class="hidden min-h-0 flex-1 flex-col bg-muted/35 dark:bg-background sm:flex">
 		{#if uiStore.layoutMode === 'week'}
 			<div class="min-h-0 flex-1">
 				<WeekPanel mode={uiStore.weekViewMode} />
@@ -819,12 +819,14 @@
 				aria-orientation="horizontal"
 				aria-label="Redimensionar paneles"
 				onpointerdown={startSplitResize}
-				class={cn(
-					'group flex h-1.5 shrink-0 cursor-row-resize items-center justify-center border-y bg-muted/40 transition-colors hover:bg-primary/20',
-					isResizing && 'bg-primary/25'
-				)}
+				class="group flex h-2.5 shrink-0 cursor-row-resize items-center justify-center bg-transparent"
 			>
-				<span class="h-0.5 w-8 rounded-full bg-border transition-colors group-hover:bg-primary/50"></span>
+				<span
+					class={cn(
+						'h-1 w-12 rounded-full bg-border/80 transition-colors group-hover:bg-foreground/35',
+						isResizing && 'bg-primary/60'
+					)}
+				></span>
 			</div>
 			<div class="min-h-0 flex-1">
 				<ListsPanel />

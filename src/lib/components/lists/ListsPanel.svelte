@@ -31,6 +31,11 @@
 		const found = plannerStore.spaces.find((s) => s.id === uiStore.activeSpaceId);
 		return found?.title ?? t('principalSpace');
 	});
+	const boardCols = $derived(
+		uiStore.boardColumnsMode === 'match_days'
+			? Math.max(1, plannerStore.weekDays.length)
+			: uiStore.boardColumnsCount
+	);
 
 	function handleSpaceChange(value: string) {
 		if (value === NEW_SPACE_OPTION) {
@@ -108,9 +113,16 @@
 	}
 </script>
 
-<section class="flex h-full min-h-0 flex-col bg-muted/15">
+<section
+	class={cn(
+		'flex h-full min-h-0 flex-col bg-transparent',
+		uiStore.layoutMode === 'split'
+			? 'px-3 pb-3 pt-1 sm:px-4 sm:pb-4 sm:pt-1.5'
+			: 'p-3 sm:p-4'
+	)}
+>
 	<!-- Barra compacta solo en móvil hasta la fase de adaptación móvil -->
-	<div class="flex flex-wrap items-center justify-between gap-2 border-b px-4 py-2 sm:hidden">
+	<div class="mb-2 flex flex-wrap items-center justify-between gap-2 border-b pb-2 sm:hidden">
 		<div class="flex items-center gap-2">
 			<span class="text-xs font-medium text-muted-foreground">{t('spaceLabel')}</span>
 			{#if creatingSpace}
@@ -175,9 +187,9 @@
 		</div>
 	</div>
 
-	<div class="flex flex-1 gap-3 overflow-x-auto p-3">
+	<div class="flex flex-1 min-h-0 flex-col overflow-x-auto overflow-y-hidden">
 		{#if plannerStore.lists.length === 0 && !creatingList}
-			<div class="flex flex-1 flex-col items-center justify-center rounded-lg border border-dashed p-6 text-center">
+			<div class="flex flex-1 flex-col items-center justify-center rounded-xl border border-dashed border-border/80 bg-card/50 p-6 text-center">
 				<p class="text-sm text-muted-foreground">
 					{t('noListsInSpace')} <span class="font-medium text-foreground">{selectedLabel}</span>.
 				</p>
@@ -187,158 +199,167 @@
 				</Button>
 			</div>
 		{:else}
-			{#each plannerStore.lists as list (list.id)}
-				{@const rootTasks = plannerStore.getRootTasksForList(list.id)}
-				{@const completedCount = rootTasks.filter((t) => t.completed).length}
-				{@const progressPct = rootTasks.length > 0 ? Math.round((completedCount / rootTasks.length) * 100) : 0}
-				<article
-					ondragenter={(e) => {
-						if (draggingListId && draggingListId !== list.id) {
+			<div
+				style="grid-auto-columns: max(156px, calc((100% - ({boardCols} - 1) * 0.75rem) / {boardCols}));"
+				class="grid flex-1 min-h-0 grid-flow-col gap-3"
+			>
+				{#each plannerStore.lists as list (list.id)}
+					{@const rootTasks = plannerStore.getRootTasksForList(list.id)}
+					{@const completedCount = rootTasks.filter((t) => t.completed).length}
+					{@const progressPct = rootTasks.length > 0 ? Math.round((completedCount / rootTasks.length) * 100) : 0}
+					<article
+						ondragenter={(e) => {
+							if (draggingListId && draggingListId !== list.id) {
+								e.preventDefault();
+								if (e.dataTransfer) e.dataTransfer.dropEffect = 'move';
+								dragOverReorderListId = list.id;
+								return;
+							}
+							if (!uiStore.draggingTaskId) return;
 							e.preventDefault();
 							if (e.dataTransfer) e.dataTransfer.dropEffect = 'move';
-							dragOverReorderListId = list.id;
-							return;
-						}
-						if (!uiStore.draggingTaskId) return;
-						e.preventDefault();
-						if (e.dataTransfer) e.dataTransfer.dropEffect = 'move';
-						dragOverTaskListId = list.id;
-					}}
-					ondragover={(e) => {
-						if (draggingListId && draggingListId !== list.id) {
+							dragOverTaskListId = list.id;
+						}}
+						ondragover={(e) => {
+							if (draggingListId && draggingListId !== list.id) {
+								e.preventDefault();
+								if (e.dataTransfer) e.dataTransfer.dropEffect = 'move';
+								dragOverReorderListId = list.id;
+								return;
+							}
+							if (!uiStore.draggingTaskId) return;
 							e.preventDefault();
 							if (e.dataTransfer) e.dataTransfer.dropEffect = 'move';
-							dragOverReorderListId = list.id;
-							return;
-						}
-						if (!uiStore.draggingTaskId) return;
-						e.preventDefault();
-						if (e.dataTransfer) e.dataTransfer.dropEffect = 'move';
-						dragOverTaskListId = list.id;
-					}}
-					ondragleave={(e) => {
-						if (
-							e.currentTarget instanceof HTMLElement &&
-							e.currentTarget.contains(e.relatedTarget as Node | null)
-						) {
-							return;
-						}
-						if (dragOverTaskListId === list.id) dragOverTaskListId = null;
-						if (dragOverReorderListId === list.id) dragOverReorderListId = null;
-					}}
-					ondrop={(e) => void handleDropOnList(e, list.id)}
-					class={cn(
-						'group/list flex w-72 shrink-0 flex-col rounded-lg border bg-card p-3 shadow-xs transition-colors',
-						draggingListId === list.id && 'opacity-50',
-						dragOverTaskListId === list.id && 'border-primary/60 bg-primary/5',
-						dragOverReorderListId === list.id && 'border-primary ring-2 ring-primary/30'
-					)}
-				>
-					<header class="mb-2 flex items-center justify-between gap-2">
-						<div
-							role="button"
-							tabindex="0"
-							draggable="true"
-							title={t('dragListToReorder')}
-							ondragstart={(e) => handleListDragStart(e, list.id)}
-							ondragend={handleListDragEnd}
-							class="flex min-w-0 flex-1 cursor-grab items-center gap-1 active:cursor-grabbing"
-						>
-							<GripVertical class="size-3.5 shrink-0 text-muted-foreground/50 opacity-0 transition-opacity group-hover/list:opacity-100" />
-							<h3 class="truncate text-sm font-medium">{list.title}</h3>
+							dragOverTaskListId = list.id;
+						}}
+						ondragleave={(e) => {
+							if (
+								e.currentTarget instanceof HTMLElement &&
+								e.currentTarget.contains(e.relatedTarget as Node | null)
+							) {
+								return;
+							}
+							if (dragOverTaskListId === list.id) dragOverTaskListId = null;
+							if (dragOverReorderListId === list.id) dragOverReorderListId = null;
+						}}
+						ondrop={(e) => void handleDropOnList(e, list.id)}
+						class={cn(
+							'group/list flex min-h-[180px] min-w-0 flex-col justify-between rounded-xl border border-border/80 bg-card p-3 shadow-xs transition-colors',
+							draggingListId === list.id && 'opacity-50',
+							dragOverTaskListId === list.id && 'border-primary/60 bg-primary/5 ring-1 ring-inset ring-primary/30',
+							dragOverReorderListId === list.id && 'border-primary ring-2 ring-primary/30'
+						)}
+					>
+						<div class="flex min-h-0 flex-1 flex-col">
+							<header class="mb-2 flex items-center justify-between gap-1.5 border-b border-border/50 pb-2">
+								<div
+									role="button"
+									tabindex="0"
+									draggable="true"
+									title={t('dragListToReorder')}
+									ondragstart={(e) => handleListDragStart(e, list.id)}
+									ondragend={handleListDragEnd}
+									class="flex min-w-0 flex-1 cursor-grab items-center gap-1 active:cursor-grabbing"
+								>
+									<GripVertical class="size-3.5 shrink-0 text-muted-foreground/50 opacity-0 transition-opacity group-hover/list:opacity-100" />
+									<h3 class="truncate text-xs font-semibold text-foreground">{list.title}</h3>
+								</div>
+								<div class="flex shrink-0 items-center gap-1">
+									<span class="font-mono text-[11px] text-muted-foreground tabular-nums">
+										{completedCount}/{rootTasks.length}
+									</span>
+									<button
+										type="button"
+										title={t('deleteList')}
+										aria-label={t('deleteList')}
+										onclick={() => void plannerStore.deleteList(list.id)}
+										class="hidden rounded p-0.5 text-muted-foreground hover:bg-destructive/15 hover:text-destructive group-hover/list:inline-flex cursor-pointer"
+									>
+										<Trash2 class="size-3" />
+									</button>
+								</div>
+							</header>
+
+							{#if rootTasks.length > 0}
+								<div class="mb-2 h-[2px] w-full overflow-hidden rounded-full bg-secondary">
+									<div
+										class="h-full bg-primary/75 transition-all"
+										style="width: {progressPct}%"
+									></div>
+								</div>
+							{/if}
+
+							<div class="flex-1 min-h-0 space-y-0.5 overflow-y-auto pr-0.5">
+								{#each rootTasks as task (task.id)}
+									<TaskItem
+										{task}
+										subtasks={plannerStore.getSubtasksFor(task.id, plannerStore.listTasks)}
+									/>
+								{/each}
+							</div>
 						</div>
-						<div class="flex shrink-0 items-center gap-1.5">
-							<span class="text-[11px] text-muted-foreground">
-								{completedCount}/{rootTasks.length}
-							</span>
-							<button
-								type="button"
-								title={t('deleteList')}
-								aria-label={t('deleteList')}
-								onclick={() => void plannerStore.deleteList(list.id)}
-								class="rounded p-1 text-muted-foreground opacity-0 transition-opacity hover:bg-destructive/15 hover:text-destructive group-hover/list:opacity-100 cursor-pointer"
-							>
-								<Trash2 class="size-3" />
-							</button>
-						</div>
-					</header>
 
-					<div class="mb-2.5 h-1 w-full overflow-hidden rounded-full bg-secondary">
-						<div
-							class="h-full bg-primary/80 transition-all"
-							style="width: {progressPct}%"
-						></div>
-					</div>
+						<form onsubmit={(e) => void handleAddTask(e, list.id)} class="mt-2 border-t border-border/40 pt-2">
+							<div class="flex items-center gap-1.5 rounded-md px-1 py-1 text-muted-foreground transition-colors focus-within:bg-muted/60 focus-within:text-foreground">
+								<Plus class="size-3.5 shrink-0" />
+								<input
+									type="text"
+									bind:value={draftByList[list.id]}
+									placeholder={t('addTaskPlaceholder')}
+									class="w-full bg-transparent text-xs outline-none placeholder:text-muted-foreground/70"
+								/>
+							</div>
+						</form>
+					</article>
+				{/each}
 
-					<div class="flex-1 space-y-1 overflow-y-auto">
-						{#each rootTasks as task (task.id)}
-							<TaskItem
-								{task}
-								subtasks={plannerStore.getSubtasksFor(task.id, plannerStore.listTasks)}
-							/>
-						{/each}
-					</div>
-
-					<form onsubmit={(e) => void handleAddTask(e, list.id)} class="mt-2 border-t pt-2">
-						<div class="flex items-center gap-1 rounded-md px-1.5 py-1 text-muted-foreground focus-within:bg-accent/50 focus-within:text-foreground">
-							<Plus class="size-3.5 shrink-0" />
+				{#if creatingList}
+					<div class="flex min-h-[180px] min-w-0 flex-col justify-between rounded-xl border border-dashed border-border bg-card/80 p-3">
+						<form onsubmit={handleCreateList} class="flex flex-col gap-2">
 							<input
 								type="text"
-								bind:value={draftByList[list.id]}
-								placeholder={t('addTaskPlaceholder')}
-								class="w-full bg-transparent text-xs outline-none placeholder:text-muted-foreground/70"
-							/>
-						</div>
-					</form>
-				</article>
-			{/each}
-
-			{#if creatingList}
-				<div class="flex w-72 shrink-0 flex-col justify-between rounded-lg border border-dashed border-border bg-card/80 p-3">
-					<form onsubmit={handleCreateList} class="flex flex-col gap-2">
-						<input
-							type="text"
-							bind:value={newListTitle}
-							placeholder={t('newListPlaceholder')}
-							use:focusOnMount
-							onkeydown={(e) => {
-								if (e.key === 'Escape') {
-									creatingList = false;
-									newListTitle = '';
-								}
-							}}
-							class="h-8 w-full rounded-md border border-input bg-background px-2.5 text-xs outline-none focus:ring-2 focus:ring-ring"
-						/>
-						<div class="flex items-center gap-1.5">
-							<Button type="submit" variant="secondary" size="sm" class="h-7 flex-1 text-xs">
-								{t('create')}
-							</Button>
-							<Button
-								type="button"
-								variant="ghost"
-								size="icon"
-								class="size-7"
-								aria-label={t('cancel')}
-								onclick={() => {
-									creatingList = false;
-									newListTitle = '';
+								bind:value={newListTitle}
+								placeholder={t('newListPlaceholder')}
+								use:focusOnMount
+								onkeydown={(e) => {
+									if (e.key === 'Escape') {
+										creatingList = false;
+										newListTitle = '';
+									}
 								}}
-							>
-								<X class="size-3.5" />
-							</Button>
-						</div>
-					</form>
-				</div>
-			{:else}
-				<button
-					type="button"
-					onclick={() => (creatingList = true)}
-					class="flex w-72 shrink-0 flex-col items-center justify-center gap-1.5 rounded-lg border border-dashed border-border/80 bg-card/40 p-6 text-muted-foreground transition-colors hover:border-foreground/30 hover:bg-card/80 hover:text-foreground cursor-pointer"
-				>
-					<Plus class="size-4" />
-					<span class="text-xs font-medium">{t('newList')}</span>
-				</button>
-			{/if}
+								class="h-8 w-full rounded-md border border-input bg-background px-2.5 text-xs outline-none focus:ring-2 focus:ring-ring"
+							/>
+							<div class="flex items-center gap-1.5">
+								<Button type="submit" variant="secondary" size="sm" class="h-7 flex-1 text-xs">
+									{t('create')}
+								</Button>
+								<Button
+									type="button"
+									variant="ghost"
+									size="icon"
+									class="size-7"
+									aria-label={t('cancel')}
+									onclick={() => {
+										creatingList = false;
+										newListTitle = '';
+									}}
+								>
+									<X class="size-3.5" />
+								</Button>
+							</div>
+						</form>
+					</div>
+				{:else}
+					<button
+						type="button"
+						onclick={() => (creatingList = true)}
+						class="flex min-h-[180px] min-w-0 flex-col items-center justify-center gap-1.5 rounded-xl border border-dashed border-border/80 bg-card/50 p-4 text-muted-foreground transition-colors hover:border-foreground/30 hover:bg-card hover:text-foreground cursor-pointer"
+					>
+						<Plus class="size-4" />
+						<span class="text-xs font-medium">{t('newList')}</span>
+					</button>
+				{/if}
+			</div>
 		{/if}
 	</div>
 </section>

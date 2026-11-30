@@ -608,6 +608,43 @@
                 </div>
 
                 <div class="flex flex-wrap items-center justify-between gap-3 p-3.5">
+                  <span class="text-xs font-medium">{t("boardColumns")}</span>
+                  <div class="flex items-center gap-2">
+                    <div class="inline-flex rounded-md border bg-muted/40 p-0.5">
+                      <Button
+                        variant={uiStore.boardColumnsMode === "match_days" ? "secondary" : "ghost"}
+                        size="sm"
+                        class="h-7 px-2.5 text-xs"
+                        onclick={() => uiStore.setBoardColumnsMode("match_days")}
+                      >
+                        {t("boardColumnsMatchDays")}
+                      </Button>
+                      <Button
+                        variant={uiStore.boardColumnsMode === "custom" ? "secondary" : "ghost"}
+                        size="sm"
+                        class="h-7 px-2.5 text-xs"
+                        onclick={() => uiStore.setBoardColumnsMode("custom")}
+                      >
+                        {t("boardColumnsCustom")}
+                      </Button>
+                    </div>
+                    {#if uiStore.boardColumnsMode === "custom"}
+                      <select
+                        aria-label={t("boardColumns")}
+                        value={uiStore.boardColumnsCount}
+                        onchange={(e) =>
+                          uiStore.setBoardColumnsCount(Number((e.currentTarget as HTMLSelectElement).value))}
+                        class="h-7 rounded-md border border-input bg-background px-2 text-xs text-foreground outline-none focus:ring-2 focus:ring-ring"
+                      >
+                        {#each [2, 3, 4, 5, 6, 7, 8, 9, 10] as cols (cols)}
+                          <option value={cols}>{cols}</option>
+                        {/each}
+                      </select>
+                    {/if}
+                  </div>
+                </div>
+
+                <div class="flex flex-wrap items-center justify-between gap-3 p-3.5">
                   <span class="text-xs font-medium">{t("blocksTimeRange")}</span>
                   <div class="flex items-center gap-2 text-xs">
                     <label class="flex items-center gap-1.5 text-muted-foreground">

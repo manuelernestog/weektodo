@@ -163,20 +163,21 @@
 		ondragleave={handleDragLeave}
 		ondrop={(e) => void handleDrop(e)}
 		role="listitem"
-		style={task.color ? `border-left-color: ${task.color}; border-left-width: 3px;` : undefined}
 		class={cn(
-			'flex items-start gap-2 rounded-md border border-transparent px-1.5 py-1 text-sm transition-colors hover:border-border hover:bg-accent/40',
+			'relative flex items-start gap-2 rounded-md border border-transparent px-1 py-1 text-[13px] transition-colors hover:bg-muted/60',
 			compact && 'py-0.5 text-xs',
-			task.completed && 'opacity-55',
+			task.completed && 'text-muted-foreground',
 			isDropTarget && 'border-primary/60 bg-primary/10'
 		)}
 	>
 		<Checkbox
+			variant="circle"
+			color={task.color}
 			checked={task.completed}
 			onCheckedChange={(val) => {
 				void plannerStore.toggleTask(task.id, Boolean(val));
 			}}
-			class={cn('mt-0.5', compact && 'size-3.5')}
+			class={cn('mt-[3px]', compact && 'mt-[2px] size-3')}
 		/>
 
 		<div class="min-w-0 flex-1">
@@ -187,7 +188,7 @@
 					onblur={() => void saveEdit()}
 					onkeydown={handleEditKeydown}
 					use:focusOnMount
-					class="w-full rounded border border-input bg-background px-1.5 py-0.5 text-sm outline-none focus:ring-1 focus:ring-ring"
+					class="w-full rounded border border-input bg-background px-1.5 py-0.5 text-xs outline-none focus:ring-1 focus:ring-ring"
 				/>
 			{:else}
 				<button
@@ -195,7 +196,7 @@
 					onclick={() => uiStore.openTaskDetail(task.id)}
 					class={cn(
 						'w-full text-left leading-snug break-words cursor-pointer',
-						task.completed && 'line-through'
+						task.completed && 'line-through opacity-75'
 					)}
 				>
 					{task.title}
@@ -203,18 +204,18 @@
 			{/if}
 
 			{#if timeBadge || durationBadge || linkedInfo || task.notes || task.recurrenceId || task.reminderAt !== null || (isRoot && subtasks.length > 0)}
-				<div class="mt-0.5 flex flex-wrap items-center gap-1.5 text-[11px] text-muted-foreground">
+				<div class="mt-1 flex flex-wrap items-center gap-1 text-[11px] text-muted-foreground">
 					{#if timeBadge}
-						<span class="rounded bg-secondary px-1.5 py-0.2 font-mono">{timeBadge}</span>
+						<span class="rounded bg-muted px-1.5 py-0.2 font-mono text-[10px] tabular-nums">{timeBadge}</span>
 					{:else if durationBadge}
-						<span class="rounded bg-secondary px-1.5 py-0.2 font-mono">{durationBadge}</span>
+						<span class="rounded bg-muted px-1.5 py-0.2 font-mono text-[10px] tabular-nums">{durationBadge}</span>
 					{/if}
 					{#if linkedInfo}
 						<button
 							type="button"
 							title={t('focusMode')}
 							onclick={handleLinkedBadgeClick}
-							class="inline-flex items-center gap-1 rounded bg-secondary px-1.5 py-0.2 text-foreground/85 hover:bg-accent cursor-pointer"
+							class="inline-flex items-center gap-1 rounded bg-muted px-1.5 py-0.2 text-[11px] text-foreground/85 hover:bg-accent cursor-pointer"
 						>
 							<FolderKanban class="size-2.5" />
 							<span>{linkedInfo.label}</span>
@@ -239,62 +240,64 @@
 						<button
 							type="button"
 							onclick={() => (showSubtasks = !showSubtasks)}
-							class="inline-flex items-center gap-0.5 rounded px-1 py-0.2 hover:bg-secondary cursor-pointer"
+							class="inline-flex items-center gap-0.5 rounded px-1 py-0.2 hover:bg-muted cursor-pointer"
 						>
 							{#if showSubtasks}
 								<ChevronDown class="size-3" />
 							{:else}
 								<ChevronRight class="size-3" />
 							{/if}
-							<span>{completedSubtasks}/{subtasks.length}</span>
+							<span class="font-mono text-[10px] tabular-nums">{completedSubtasks}/{subtasks.length}</span>
 						</button>
 					{/if}
 				</div>
 			{/if}
 		</div>
 
-		<div
-			class="flex shrink-0 items-center gap-0.5 opacity-0 transition-opacity group-hover/task:opacity-100 focus-within:opacity-100"
-		>
-			{#if isRoot}
+		{#if !isEditing}
+			<div
+				class="absolute right-1 top-0.5 flex shrink-0 items-center gap-0.5 rounded-md border border-border/60 bg-card/95 px-0.5 py-0.5 opacity-0 shadow-xs backdrop-blur-xs transition-opacity group-hover/task:opacity-100 focus-within:opacity-100"
+			>
+				{#if isRoot}
+					<button
+						type="button"
+						title={t('addSubtask')}
+						aria-label={t('addSubtask')}
+						onclick={() => {
+							showSubtasks = true;
+							addingSubtask = !addingSubtask;
+						}}
+						class="rounded p-0.5 text-muted-foreground hover:bg-muted hover:text-foreground cursor-pointer"
+					>
+						<Plus class="size-3" />
+					</button>
+				{/if}
 				<button
 					type="button"
-					title={t('addSubtask')}
-					aria-label={t('addSubtask')}
-					onclick={() => {
-						showSubtasks = true;
-						addingSubtask = !addingSubtask;
-					}}
-					class="rounded p-1 text-muted-foreground hover:bg-secondary hover:text-foreground cursor-pointer"
+					title={t('rename')}
+					aria-label={t('rename')}
+					onclick={startEditing}
+					class="rounded p-0.5 text-muted-foreground hover:bg-muted hover:text-foreground cursor-pointer"
 				>
-					<Plus class="size-3" />
+					<Pencil class="size-3" />
 				</button>
-			{/if}
-			<button
-				type="button"
-				title={t('rename')}
-				aria-label={t('rename')}
-				onclick={startEditing}
-				class="rounded p-1 text-muted-foreground hover:bg-secondary hover:text-foreground cursor-pointer"
-			>
-				<Pencil class="size-3" />
-			</button>
-			<button
-				type="button"
-				title={t('delete')}
-				aria-label={t('delete')}
-				onclick={() => {
-					if (isRoot && task.recurrenceId) {
-						uiStore.requestRecurringDelete(task.id);
-					} else {
-						void plannerStore.deleteTask(task.id);
-					}
-				}}
-				class="rounded p-1 text-muted-foreground hover:bg-destructive/15 hover:text-destructive cursor-pointer"
-			>
-				<Trash2 class="size-3" />
-			</button>
-		</div>
+				<button
+					type="button"
+					title={t('delete')}
+					aria-label={t('delete')}
+					onclick={() => {
+						if (isRoot && task.recurrenceId) {
+							uiStore.requestRecurringDelete(task.id);
+						} else {
+							void plannerStore.deleteTask(task.id);
+						}
+					}}
+					class="rounded p-0.5 text-muted-foreground hover:bg-destructive/15 hover:text-destructive cursor-pointer"
+				>
+					<Trash2 class="size-3" />
+				</button>
+			</div>
+		{/if}
 	</div>
 
 	{#if isRoot && (showSubtasks || addingSubtask)}
