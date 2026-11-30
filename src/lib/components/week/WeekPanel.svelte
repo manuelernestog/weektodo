@@ -309,10 +309,6 @@
 			!block.completed &&
 			nowMinutes >= displayStart &&
 			nowMinutes < displayStart + effectiveDur}
-		{@const progPct =
-			linkedProg && linkedProg.total > 0
-				? Math.round((linkedProg.completed / linkedProg.total) * 100)
-				: 0}
 		<div
 			role="button"
 			tabindex="0"
@@ -443,23 +439,6 @@
 					</div>
 				</div>
 			</div>
-
-			{#if linkedProg && (displayDur ?? 60) >= 45}
-				<div
-					class={cn(
-						'mt-auto mb-1 h-1 w-full overflow-hidden rounded-full',
-						isCurrentBlock && !isPaper ? 'bg-primary-foreground/20' : 'bg-secondary'
-					)}
-				>
-					<div
-						class={cn(
-							'h-full transition-all',
-							isCurrentBlock && !isPaper ? 'bg-primary-foreground/85' : 'bg-primary/75'
-						)}
-						style="width: {progPct}%"
-					></div>
-				</div>
-			{/if}
 
 			<!-- Tirador inferior para redimensionar -->
 			<div
