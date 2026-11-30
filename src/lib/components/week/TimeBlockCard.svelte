@@ -73,17 +73,50 @@
 			nowMinutes < displayStart + effectiveDur
 	);
 
+	const cardHeightPx = $derived(
+		Math.max(hourHeightPx < 36 ? 22 : 24, (effectiveDur / 60) * hourHeightPx)
+	);
+	const isDenseCard = $derived(cardHeightPx < 42);
+
 	const cardStyle = $derived.by(() => {
 		const offsetMin = Math.max(0, displayStart - effectiveStartHour * 60);
 		const top = (offsetMin / 60) * hourHeightPx;
-		const height = Math.max(24, (effectiveDur / 60) * hourHeightPx);
 		const borderColor = isCurrentBlock && !isPaper ? null : block.color;
 		const colorRule = borderColor
 			? `border-left-color: ${borderColor}; border-left-width: 3px;`
 			: '';
-		return `top: ${top}px; height: ${height}px; ${colorRule}`;
+		return `top: ${top}px; height: ${cardHeightPx}px; ${colorRule}`;
 	});
 </script>
+
+{#snippet blockMeta()}
+	<span>{formatTimeRange(displayStart, displayDur, uiStore.timeFormat)}</span>
+	{#if block.recurrenceId}
+		<Repeat class="size-2.5" />
+	{/if}
+	{#if block.reminderAt !== null}
+		<Bell class="size-2.5" />
+	{/if}
+{/snippet}
+
+{#snippet linkedBadge()}
+	{#if linkedProg}
+		<button
+			type="button"
+			title={t('openLinked')}
+			onclick={(e) => onOpenLinked(e, block)}
+			class={cn(
+				'inline-flex shrink-0 items-center gap-0.5 rounded px-1 py-0.2 text-[10px] cursor-pointer',
+				isCurrentBlock && !isPaper
+					? 'bg-primary-foreground/15 text-primary-foreground hover:bg-primary-foreground/25'
+					: 'bg-secondary text-foreground/85 hover:bg-accent'
+			)}
+		>
+			<FolderKanban class="size-2.5" />
+			{linkedProg.completed}/{linkedProg.total}
+		</button>
+	{/if}
+{/snippet}
 
 {#snippet resizeHandle(edge: 'top' | 'bottom')}
 	<div
@@ -103,7 +136,8 @@
 		onpointerdown={(e) => onStartResize(e, block, edge, hourHeightPx)}
 		onclick={(e) => e.stopPropagation()}
 		class={cn(
-			'absolute inset-x-0 z-10 flex h-2 cursor-ns-resize touch-none items-center justify-center opacity-0 transition-opacity group-hover/block:opacity-100',
+			'absolute inset-x-0 z-10 flex cursor-ns-resize touch-none items-center justify-center opacity-0 transition-opacity group-hover/block:opacity-100',
+			cardHeightPx < 32 ? 'h-1.5' : 'h-2',
 			edge === 'top' ? 'top-0' : 'bottom-0'
 		)}
 	>
@@ -135,7 +169,8 @@
 		}}
 		style={cardStyle}
 		class={cn(
-			'group/block absolute z-20 flex flex-col overflow-hidden border px-2 py-1.5 text-left backdrop-blur-xs transition-colors cursor-pointer select-none',
+			'group/block absolute z-20 flex flex-col overflow-hidden border px-2 text-left backdrop-blur-xs transition-colors cursor-pointer select-none',
+			isDenseCard ? 'justify-center py-0.5' : 'py-1.5',
 			isPaper ? 'inset-x-0 rounded-sm' : 'inset-x-1 rounded-md',
 			isCurrentBlock
 				? isPaper
@@ -154,8 +189,19 @@
 		<!-- Tirador superior para redimensionar -->
 		{@render resizeHandle('top')}
 
-		<div class={cn('flex min-w-0 items-start gap-1.5', isPaper && isCurrentBlock && 'pl-1.5', block.completed && 'opacity-65')}>
-			<div role="presentation" onclick={(e) => e.stopPropagation()} class="mt-0.5 shrink-0">
+		<div
+			class={cn(
+				'flex min-w-0 gap-1.5',
+				isDenseCard ? 'items-center' : 'items-start',
+				isPaper && isCurrentBlock && 'pl-1.5',
+				block.completed && 'opacity-65'
+			)}
+		>
+			<div
+				role="presentation"
+				onclick={(e) => e.stopPropagation()}
+				class={cn('shrink-0', !isDenseCard && 'mt-0.5')}
+			>
 				<Checkbox
 					variant="circle"
 					color={block.color}
@@ -171,46 +217,47 @@
 				/>
 			</div>
 			<div class="min-w-0 flex-1">
-				<div class="flex items-center justify-between gap-1">
-					<span
-						class={cn(
-							'truncate text-xs font-medium leading-tight',
-							block.completed && 'line-through'
-						)}
-					>
-						{block.title}
-					</span>
-					{#if linkedProg}
-						<button
-							type="button"
-							title={t('openLinked')}
-							onclick={(e) => onOpenLinked(e, block)}
+				{#if isDenseCard}
+					<div class="flex items-center gap-1.5">
+						<span
 							class={cn(
-								'inline-flex shrink-0 items-center gap-0.5 rounded px-1 py-0.2 text-[10px] cursor-pointer',
-								isCurrentBlock && !isPaper
-									? 'bg-primary-foreground/15 text-primary-foreground hover:bg-primary-foreground/25'
-									: 'bg-secondary text-foreground/85 hover:bg-accent'
+								'min-w-0 flex-1 truncate text-xs font-medium leading-tight',
+								block.completed && 'line-through'
 							)}
 						>
-							<FolderKanban class="size-2.5" />
-							{linkedProg.completed}/{linkedProg.total}
-						</button>
-					{/if}
-				</div>
-				<div
-					class={cn(
-						'mt-0.5 flex items-center gap-1.5 font-mono text-[10px] leading-none tabular-nums',
-						isCurrentBlock && !isPaper ? 'text-primary-foreground/80' : 'text-muted-foreground'
-					)}
-				>
-					<span>{formatTimeRange(displayStart, displayDur, uiStore.timeFormat)}</span>
-					{#if block.recurrenceId}
-						<Repeat class="size-2.5" />
-					{/if}
-					{#if block.reminderAt !== null}
-						<Bell class="size-2.5" />
-					{/if}
-				</div>
+							{block.title}
+						</span>
+						<div
+							class={cn(
+								'flex shrink-0 items-center gap-1 font-mono text-[10px] leading-none tabular-nums',
+								isCurrentBlock && !isPaper ? 'text-primary-foreground/80' : 'text-muted-foreground'
+							)}
+						>
+							{@render blockMeta()}
+						</div>
+						{@render linkedBadge()}
+					</div>
+				{:else}
+					<div class="flex items-center justify-between gap-1">
+						<span
+							class={cn(
+								'truncate text-xs font-medium leading-tight',
+								block.completed && 'line-through'
+							)}
+						>
+							{block.title}
+						</span>
+						{@render linkedBadge()}
+					</div>
+					<div
+						class={cn(
+							'mt-0.5 flex items-center gap-1.5 font-mono text-[10px] leading-none tabular-nums',
+							isCurrentBlock && !isPaper ? 'text-primary-foreground/80' : 'text-muted-foreground'
+						)}
+					>
+						{@render blockMeta()}
+					</div>
+				{/if}
 			</div>
 		</div>
 

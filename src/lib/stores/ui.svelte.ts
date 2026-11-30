@@ -16,6 +16,7 @@ export interface AppPreferencesPayload {
 	accentColor?: AccentColorId;
 	uiStyle?: UiStyle;
 	compactTasks?: boolean;
+	compactBlocks?: boolean;
 	weekStartsOn: 0 | 1;
 	visibleDays: number[];
 	weekViewMode: WeekViewMode;
@@ -38,6 +39,7 @@ const KEYS = {
 	accentColor: 'weektodo_accent_color',
 	uiStyle: 'weektodo_ui_style',
 	compactTasks: 'weektodo_compact_tasks',
+	compactBlocks: 'weektodo_compact_blocks',
 	weekStartsOn: 'weektodo_week_starts_on',
 	hideWeekends: 'weektodo_hide_weekends',
 	visibleDays: 'weektodo_visible_days',
@@ -157,6 +159,7 @@ class UiStore {
 	accentColor = $state<AccentColorId>(loadAccentColor());
 	uiStyle = $state<UiStyle>(loadUiStyle());
 	compactTasks = $state<boolean>(loadBoolean(KEYS.compactTasks, true));
+	compactBlocks = $state<boolean>(loadBoolean(KEYS.compactBlocks, false));
 	selectedTaskId = $state<string | null>(null);
 	taskDetailFocusSubtasks = $state<boolean>(false);
 	focusTaskId = $state<string | null>(null);
@@ -320,6 +323,11 @@ class UiStore {
 		writeStorage(KEYS.compactTasks, String(enabled));
 	}
 
+	setCompactBlocks(enabled: boolean) {
+		this.compactBlocks = enabled;
+		writeStorage(KEYS.compactBlocks, String(enabled));
+	}
+
 	setAutoRollover(enabled: boolean) {
 		this.autoRollover = enabled;
 		writeStorage(KEYS.autoRollover, String(enabled));
@@ -401,6 +409,7 @@ class UiStore {
 			accentColor: this.accentColor,
 			uiStyle: this.uiStyle,
 			compactTasks: this.compactTasks,
+			compactBlocks: this.compactBlocks,
 			weekStartsOn: this.weekStartsOn,
 			visibleDays: [...this.visibleDays],
 			weekViewMode: this.weekViewMode,
@@ -432,6 +441,7 @@ class UiStore {
 		if (isAccentColorId(parsed.accentColor)) this.setAccentColor(parsed.accentColor);
 		if (parsed.uiStyle === 'paper' || parsed.uiStyle === 'cards') this.setUiStyle(parsed.uiStyle);
 		if (typeof parsed.compactTasks === 'boolean') this.setCompactTasks(parsed.compactTasks);
+		if (typeof parsed.compactBlocks === 'boolean') this.setCompactBlocks(parsed.compactBlocks);
 		if (parsed.weekStartsOn === 0 || parsed.weekStartsOn === 1) {
 			this.setWeekStartsOn(parsed.weekStartsOn);
 		}

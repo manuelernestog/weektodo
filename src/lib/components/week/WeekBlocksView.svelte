@@ -12,6 +12,7 @@
 
 	const HOUR_HEIGHT_PX = 48;
 	const MOBILE_HOUR_HEIGHT_PX = 44;
+	const COMPACT_HOUR_HEIGHT_PX = 28;
 	const tzOffsetHours = -Math.round(new Date().getTimezoneOffset() / 60);
 	const gmtLabel = `GMT${tzOffsetHours >= 0 ? `+${tzOffsetHours}` : tzOffsetHours}`;
 
@@ -45,6 +46,12 @@
 	const dayCount = $derived(Math.max(1, plannerStore.weekDays.length));
 	const isPaper = $derived(uiStore.uiStyle === 'paper');
 	const timeGutterWidth = $derived(isPaper ? '56px' : '60px');
+	const desktopHourHeight = $derived(
+		uiStore.compactBlocks ? COMPACT_HOUR_HEIGHT_PX : HOUR_HEIGHT_PX
+	);
+	const mobileHourHeight = $derived(
+		uiStore.compactBlocks ? COMPACT_HOUR_HEIGHT_PX : MOBILE_HOUR_HEIGHT_PX
+	);
 	const selectedMobileDay = $derived.by(() => {
 		const days = plannerStore.weekDays;
 		if (days.length === 0) return null;
@@ -90,9 +97,9 @@
 	const showNowLine = $derived(
 		nowMinutes >= effectiveStartHour * 60 && nowMinutes <= (effectiveEndHour + 1) * 60
 	);
-	const nowLineTopPx = $derived(((nowMinutes - effectiveStartHour * 60) / 60) * HOUR_HEIGHT_PX);
+	const nowLineTopPx = $derived(((nowMinutes - effectiveStartHour * 60) / 60) * desktopHourHeight);
 	const nowLineMobileTopPx = $derived(
-		((nowMinutes - effectiveStartHour * 60) / 60) * MOBILE_HOUR_HEIGHT_PX
+		((nowMinutes - effectiveStartHour * 60) / 60) * mobileHourHeight
 	);
 
 	async function handleTaskDrop(
@@ -318,7 +325,10 @@
 				<div class="relative mt-1 flex">
 					<div class="w-12 shrink-0 pr-2 select-none">
 						{#each hours as hour (hour)}
-							<div class="h-11 whitespace-nowrap pt-0.5 text-right font-mono text-[11px] text-muted-foreground tabular-nums">
+							<div
+								style="height: {mobileHourHeight}px;"
+								class="whitespace-nowrap pt-0.5 text-right font-mono text-[11px] text-muted-foreground tabular-nums"
+							>
 								{formatHourLabel(hour, uiStore.timeFormat)}
 							</div>
 						{/each}
@@ -333,6 +343,7 @@
 								role="button"
 								tabindex="-1"
 								aria-label={`${mDay.dateKey} ${hour}:00`}
+								style="height: {mobileHourHeight}px;"
 								onclick={() => openSlotInput(mDay.dateKey, hour)}
 								onkeydown={(e) => {
 									if (!isCreatingHere && (e.key === 'Enter' || e.key === ' ')) {
@@ -341,12 +352,15 @@
 									}
 								}}
 								class={cn(
-									'h-11 border-b border-(--paper-line) transition-colors hover:bg-muted/35',
+									'border-b border-(--paper-line) transition-colors hover:bg-muted/35',
 									dragOverSlot === slotKey && 'bg-primary/15'
 								)}
 							>
 								{#if isCreatingHere}
-									<form onsubmit={(e) => void submitSlotInput(e)} class="p-1">
+									<form
+										onsubmit={(e) => void submitSlotInput(e)}
+										class={uiStore.compactBlocks ? 'px-1 py-0.5' : 'p-1'}
+									>
 										<input
 											type="text"
 											bind:value={newBlockTitle}
@@ -362,7 +376,10 @@
 													newBlockTitle = '';
 												}
 											}}
-											class="h-8 w-full rounded border border-input bg-background px-2 text-xs shadow-xs outline-none focus:border-foreground/45"
+											class={cn(
+												'w-full rounded border border-input bg-background px-2 text-xs shadow-xs outline-none focus:border-foreground/45',
+												uiStore.compactBlocks ? 'h-6' : 'h-8'
+											)}
 										/>
 									</form>
 								{/if}
@@ -383,7 +400,7 @@
 							<TimeBlockCard
 								{block}
 								dayIsToday={mDay.isToday}
-								hourHeightPx={MOBILE_HOUR_HEIGHT_PX}
+								hourHeightPx={mobileHourHeight}
 								{effectiveStartHour}
 								{nowMinutes}
 								{isPaper}
@@ -565,7 +582,10 @@
 	>
 		<div class={cn(isPaper ? 'pr-2' : 'divide-y divide-border/40 border-r border-border/50')}>
 			{#each hours as hour (hour)}
-				<div class="h-12 whitespace-nowrap px-1 py-1 text-right font-mono text-[11px] text-muted-foreground tabular-nums">
+				<div
+					style="height: {desktopHourHeight}px;"
+					class="whitespace-nowrap px-1 py-1 text-right font-mono text-[11px] text-muted-foreground tabular-nums"
+				>
 					{formatHourLabel(hour, uiStore.timeFormat)}
 				</div>
 			{/each}
@@ -577,7 +597,7 @@
 			{#if isPaper}
 				<div class="pointer-events-none absolute inset-0 flex flex-col" aria-hidden="true">
 					{#each hours as hour (hour)}
-						<div class="h-12 border-b border-(--paper-line)"></div>
+						<div style="height: {desktopHourHeight}px;" class="border-b border-(--paper-line)"></div>
 					{/each}
 				</div>
 			{/if}
@@ -601,6 +621,7 @@
 							role="button"
 							tabindex="-1"
 							aria-label={`${day.dateKey} ${hour}:00`}
+							style="height: {desktopHourHeight}px;"
 							onclick={() => openSlotInput(day.dateKey, hour)}
 							onkeydown={(e) => {
 								if (!isCreatingHere && (e.key === 'Enter' || e.key === ' ')) {
@@ -628,12 +649,15 @@
 								void handleTaskDrop(e, day.dateKey, hour * 60);
 							}}
 							class={cn(
-								'h-12 transition-colors hover:bg-muted/35',
+								'transition-colors hover:bg-muted/35',
 								dragOverSlot === slotKey && 'bg-primary/15'
 							)}
 						>
 							{#if isCreatingHere}
-								<form onsubmit={(e) => void submitSlotInput(e)} class="p-1">
+								<form
+									onsubmit={(e) => void submitSlotInput(e)}
+									class={uiStore.compactBlocks ? 'px-1 py-0.5' : 'p-1'}
+								>
 									<input
 										type="text"
 										bind:value={newBlockTitle}
@@ -649,7 +673,10 @@
 												newBlockTitle = '';
 											}
 										}}
-										class="h-8 w-full rounded border border-input bg-background px-2 text-xs shadow-xs outline-none focus:border-foreground/45"
+										class={cn(
+											'w-full rounded border border-input bg-background px-2 text-xs shadow-xs outline-none focus:border-foreground/45',
+											uiStore.compactBlocks ? 'h-6' : 'h-8'
+										)}
 									/>
 								</form>
 							{/if}
@@ -670,7 +697,7 @@
 						<TimeBlockCard
 							{block}
 							dayIsToday={day.isToday}
-							hourHeightPx={HOUR_HEIGHT_PX}
+							hourHeightPx={desktopHourHeight}
 							{effectiveStartHour}
 							{nowMinutes}
 							{isPaper}
