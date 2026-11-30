@@ -79,6 +79,7 @@
 	let draftDate = $state('');
 	let draftStartTime = $state('');
 	let newSubtaskTitle = $state('');
+	let subtaskInputEl = $state<HTMLInputElement | null>(null);
 	let activePanel = $state<'move' | 'time' | 'color' | 'link' | 'reminder' | 'repeat' | null>(null);
 	let editScope = $state<'single' | 'future' | 'all'>('single');
 	let lastOpenedRuleId = $state<string | null>(null);
@@ -98,6 +99,12 @@
 		draftNotes = task.notes ?? '';
 		draftDate = task.scheduledDate ?? '';
 		draftStartTime = task.startMinute !== null ? formatMinutes24Input(task.startMinute) : '';
+		if (uiStore.taskDetailFocusSubtasks) {
+			queueMicrotask(() => {
+				subtaskInputEl?.focus();
+				uiStore.taskDetailFocusSubtasks = false;
+			});
+		}
 	});
 
 	function handleWindowKeydown(event: KeyboardEvent) {
@@ -857,6 +864,7 @@
 							<Plus class="size-3.5 shrink-0 text-muted-foreground" />
 							<input
 								type="text"
+								bind:this={subtaskInputEl}
 								bind:value={newSubtaskTitle}
 								placeholder={t('newSubtaskPlaceholder')}
 								class="w-full bg-transparent text-sm placeholder:text-muted-foreground/70 outline-none"

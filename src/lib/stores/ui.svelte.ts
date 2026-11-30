@@ -158,6 +158,7 @@ class UiStore {
 	uiStyle = $state<UiStyle>(loadUiStyle());
 	compactTasks = $state<boolean>(loadBoolean(KEYS.compactTasks, true));
 	selectedTaskId = $state<string | null>(null);
+	taskDetailFocusSubtasks = $state<boolean>(false);
 	focusTaskId = $state<string | null>(null);
 	pendingRecurringDeleteTaskId = $state<string | null>(null);
 	draggingTaskId = $state<string | null>(null);
@@ -229,12 +230,14 @@ class UiStore {
 		this.activeSpaceId = spaceId;
 	}
 
-	openTaskDetail(taskId: string) {
+	openTaskDetail(taskId: string, focusSubtasks = false) {
 		this.selectedTaskId = taskId;
+		this.taskDetailFocusSubtasks = focusSubtasks;
 	}
 
 	closeTaskDetail() {
 		this.selectedTaskId = null;
+		this.taskDetailFocusSubtasks = false;
 	}
 
 	openFocusDrawer(taskId: string) {

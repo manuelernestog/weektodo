@@ -1,9 +1,8 @@
 <script lang="ts">
 	import Bell from 'lucide-svelte/icons/bell';
-	import ChevronDown from 'lucide-svelte/icons/chevron-down';
-	import ChevronRight from 'lucide-svelte/icons/chevron-right';
 	import FileText from 'lucide-svelte/icons/file-text';
 	import FolderKanban from 'lucide-svelte/icons/folder-kanban';
+	import ListChecks from 'lucide-svelte/icons/list-checks';
 	import Pencil from 'lucide-svelte/icons/pencil';
 	import Plus from 'lucide-svelte/icons/plus';
 	import Repeat from 'lucide-svelte/icons/repeat';
@@ -15,7 +14,6 @@
 	import { plannerStore } from '$lib/stores/planner.svelte';
 	import { uiStore } from '$lib/stores/ui.svelte';
 	import { cn, focusOnMount } from '$lib/utils';
-	import Self from './TaskItem.svelte';
 
 	interface Props {
 		task: Task;
@@ -27,17 +25,12 @@
 
 	let isEditing = $state(false);
 	let editTitle = $state('');
-	let showSubtasks = $state(false);
-	let addingSubtask = $state(false);
-	let newSubtaskTitle = $state('');
 	let isDropTarget = $state(false);
 
 	const isRoot = $derived(task.parentId === null);
 	const isPaper = $derived(uiStore.uiStyle === 'paper');
-	const isUntimedPill = $derived(isRoot && compact);
-	const isCompactView = $derived(isRoot && !compact && uiStore.compactTasks);
-	const isSubtasksExpanded = $derived(isRoot && (showSubtasks || addingSubtask));
-	const isFloatingCompact = $derived(isCompactView && !isEditing && !isSubtasksExpanded);
+	const isCompactView = $derived(isRoot && (compact || uiStore.compactTasks));
+	const isFloatingCompact = $derived(isCompactView && !isEditing);
 	const completedSubtasks = $derived(subtasks.filter((s) => s.completed).length);
 	const shortTimeLabel = $derived(
 		task.startMinute !== null ? formatMinutes(task.startMinute, uiStore.timeFormat) : null
@@ -148,7 +141,6 @@
 		event.preventDefault();
 		event.stopPropagation();
 		uiStore.setDraggingTask(null);
-		showSubtasks = true;
 		await plannerStore.moveTaskToSubtask(draggedId, task.id);
 	}
 
@@ -180,15 +172,6 @@
 		} else if (event.key === 'Escape') {
 			isEditing = false;
 		}
-	}
-
-	async function handleAddSubtask(event: SubmitEvent) {
-		event.preventDefault();
-		const trimmed = newSubtaskTitle.trim();
-		if (!trimmed) return;
-		newSubtaskTitle = '';
-		await plannerStore.createSubtask(task.id, trimmed);
-		showSubtasks = true;
 	}
 </script>
 
@@ -256,93 +239,13 @@
 			</div>
 		{/if}
 	</div>
-{:else if isUntimedPill}
-	<!-- Tarea sin hora en tira superior de Bloques (aspecto limpio en ambos modos) -->
-	<div
-		draggable={!isEditing}
-		ondragstart={handleDragStart}
-		ondragend={handleDragEnd}
-		ondragenter={handleDragOver}
-		ondragover={handleDragOver}
-		ondragleave={handleDragLeave}
-		ondrop={(e) => void handleDrop(e)}
-		role="listitem"
-		class={cn(
-			'group/task relative flex items-center gap-1.5 rounded-md border border-transparent px-1 py-0.5 text-xs transition-colors hover:border-border hover:bg-card cursor-grab active:cursor-grabbing',
-			isPaper && 'h-7 py-0',
-			task.completed && 'text-muted-foreground opacity-70',
-			isDropTarget && 'border-primary/60 bg-primary/10'
-		)}
-	>
-		<Checkbox
-			variant="circle"
-			color={task.color}
-			checked={task.completed}
-			onCheckedChange={(val) => {
-				void plannerStore.toggleTask(task.id, Boolean(val));
-			}}
-			class="size-3 shrink-0"
-		/>
-
-		{#if isEditing}
-			<input
-				type="text"
-				bind:value={editTitle}
-				onblur={() => void saveEdit()}
-				onkeydown={handleEditKeydown}
-				use:focusOnMount
-				class="min-w-0 flex-1 rounded border border-input bg-background px-1 py-0.2 text-xs outline-none focus:ring-1 focus:ring-ring"
-			/>
-		{:else}
-			<button
-				type="button"
-				data-task-title
-				onclick={() => uiStore.openTaskDetail(task.id)}
-				class={cn(
-					'min-w-0 flex-1 truncate text-left leading-snug cursor-pointer',
-					task.completed && 'line-through'
-				)}
-			>
-				{task.title}
-			</button>
-			<div
-				data-task-actions
-				class="absolute right-0.5 top-0.5 hidden shrink-0 items-center gap-0.5 rounded border border-border/70 bg-card/95 px-0.5 py-0.2 shadow-xs group-hover/task:flex group-focus-within/task:flex"
-			>
-				<button
-					type="button"
-					title={t('rename')}
-					aria-label={t('rename')}
-					onclick={startEditing}
-					class="rounded p-0.5 text-muted-foreground hover:bg-muted hover:text-foreground cursor-pointer"
-				>
-					<Pencil class="size-2.5" />
-				</button>
-				<button
-					type="button"
-					title={t('delete')}
-					aria-label={t('delete')}
-					onclick={() => {
-						if (task.recurrenceId) {
-							uiStore.requestRecurringDelete(task.id);
-						} else {
-							void plannerStore.deleteTask(task.id);
-						}
-					}}
-					class="rounded p-0.5 text-muted-foreground hover:bg-destructive/15 hover:text-destructive cursor-pointer"
-				>
-					<Trash2 class="size-2.5" />
-				</button>
-			</div>
-		{/if}
-	</div>
 {:else}
-	<!-- Tarea raíz en Planificador o Tablero -->
+	<!-- Tarea raíz unificada (Planificador, Tablero y tira Sin hora) -->
 	<div
 		class={cn(
 			'group/task relative',
-			isFloatingCompact && 'h-7',
-			isPaper && 'border-b border-(--paper-line)',
+			isFloatingCompact && (compact && !isPaper ? 'h-6' : 'h-7'),
+			isPaper && !compact && 'border-b border-(--paper-line)',
 			isDropTarget && 'rounded-md bg-primary/10 ring-1 ring-inset ring-primary/50'
 		)}
 	>
@@ -358,9 +261,11 @@
 			class={cn(
 				'relative flex items-start gap-2 rounded-md border border-transparent px-1.5 transition-all',
 				isCompactView
-					? isFloatingCompact
-						? 'min-h-7 py-1 text-[12.5px] group-hover/task:absolute group-hover/task:inset-x-0 group-hover/task:top-0 group-hover/task:z-30 group-hover/task:border-border group-hover/task:bg-card group-hover/task:py-1.5 group-hover/task:shadow-sm group-focus-within/task:absolute group-focus-within/task:inset-x-0 group-focus-within/task:top-0 group-focus-within/task:z-30 group-focus-within/task:border-border group-focus-within/task:bg-card group-focus-within/task:py-1.5 group-focus-within/task:shadow-sm'
-						: 'border-border bg-card py-1.5 text-[12.5px] shadow-xs'
+					? cn(
+							compact && !isPaper ? 'min-h-6 py-0.5 text-xs' : 'min-h-7 py-1 text-[12.5px]',
+							isFloatingCompact &&
+								'group-hover/task:absolute group-hover/task:inset-x-0 group-hover/task:top-0 group-hover/task:z-30 group-hover/task:border-border group-hover/task:bg-card group-hover/task:py-1.5 group-hover/task:shadow-sm group-focus-within/task:absolute group-focus-within/task:inset-x-0 group-focus-within/task:top-0 group-focus-within/task:z-30 group-focus-within/task:border-border group-focus-within/task:bg-card group-focus-within/task:py-1.5 group-focus-within/task:shadow-sm'
+						)
 					: 'py-1 text-[13px] hover:border-border hover:bg-card hover:shadow-xs',
 				task.completed && 'text-muted-foreground'
 			)}
@@ -372,7 +277,11 @@
 				onCheckedChange={(val) => {
 					void plannerStore.toggleTask(task.id, Boolean(val));
 				}}
-				class={cn('mt-[3px] shrink-0', isFloatingCompact && 'mt-[2px] group-hover/task:mt-[3px] group-focus-within/task:mt-[3px]')}
+				class={cn(
+					'mt-[3px] shrink-0',
+					compact && 'size-3',
+					isFloatingCompact && 'mt-[2px] group-hover/task:mt-[3px] group-focus-within/task:mt-[3px]'
+				)}
 			/>
 
 			<div class="min-w-0 flex-1">
@@ -460,14 +369,11 @@
 						{#if subtasks.length > 0}
 							<button
 								type="button"
-								onclick={() => (showSubtasks = !showSubtasks)}
-								class="inline-flex shrink-0 items-center gap-0.5 rounded px-1 py-0.2 hover:bg-muted cursor-pointer"
+								title={t('subtasks')}
+								onclick={() => uiStore.openTaskDetail(task.id, true)}
+								class="inline-flex shrink-0 items-center gap-1 rounded px-1 py-0.2 hover:bg-muted hover:text-foreground cursor-pointer"
 							>
-								{#if showSubtasks}
-									<ChevronDown class="size-3" />
-								{:else}
-									<ChevronRight class="size-3" />
-								{/if}
+								<ListChecks class="size-3" />
 								<span class="font-mono text-[10px] tabular-nums">{completedSubtasks}/{subtasks.length}</span>
 							</button>
 						{/if}
@@ -484,10 +390,7 @@
 						type="button"
 						title={t('addSubtask')}
 						aria-label={t('addSubtask')}
-						onclick={() => {
-							showSubtasks = true;
-							addingSubtask = !addingSubtask;
-						}}
+						onclick={() => uiStore.openTaskDetail(task.id, true)}
 						class="rounded p-0.5 text-muted-foreground hover:bg-muted hover:text-foreground cursor-pointer"
 					>
 						<Plus class="size-3" />
@@ -519,31 +422,5 @@
 				</div>
 			{/if}
 		</div>
-
-		{#if showSubtasks || addingSubtask}
-			<div class="ml-5 mb-1 mt-0.5 space-y-0.5 border-l border-border/70 pl-2">
-				{#each subtasks as sub (sub.id)}
-					<Self task={sub} compact={true} />
-				{/each}
-
-				{#if addingSubtask}
-					<form onsubmit={handleAddSubtask} class="flex items-center gap-1 py-0.5">
-						<input
-							type="text"
-							bind:value={newSubtaskTitle}
-							placeholder={t('newSubtaskPlaceholder')}
-							use:focusOnMount
-							onkeydown={(e) => {
-								if (e.key === 'Escape') {
-									addingSubtask = false;
-									newSubtaskTitle = '';
-								}
-							}}
-							class="h-6 w-full rounded border border-input bg-background px-2 text-xs placeholder:text-muted-foreground focus:outline-none focus:ring-1 focus:ring-ring"
-						/>
-					</form>
-				{/if}
-			</div>
-		{/if}
 	</div>
 {/if}
