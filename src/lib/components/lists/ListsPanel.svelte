@@ -119,7 +119,6 @@
 				{#each plannerStore.lists as list (list.id)}
 					{@const rootTasks = plannerStore.getRootTasksForList(list.id)}
 					{@const completedCount = rootTasks.filter((t) => t.completed).length}
-					{@const progressPct = rootTasks.length > 0 ? Math.round((completedCount / rootTasks.length) * 100) : 0}
 					<article
 						ondragenter={(e) => {
 							if (draggingListId && draggingListId !== list.id) {
@@ -206,15 +205,6 @@
 									</button>
 								</div>
 							</header>
-
-							{#if rootTasks.length > 0 && !isPaper}
-								<div class="mb-2 h-[2px] shrink-0 w-full overflow-hidden rounded-full bg-secondary">
-									<div
-										class="h-full bg-primary/75 transition-all"
-										style="width: {progressPct}%"
-									></div>
-								</div>
-							{/if}
 
 							<div class="relative flex min-h-0 flex-1 flex-col">
 								<div
