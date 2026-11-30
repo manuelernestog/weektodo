@@ -1,23 +1,15 @@
 <script lang="ts">
-	import Check from 'lucide-svelte/icons/check';
 	import GripVertical from 'lucide-svelte/icons/grip-vertical';
 	import Plus from 'lucide-svelte/icons/plus';
 	import Trash2 from 'lucide-svelte/icons/trash-2';
 	import X from 'lucide-svelte/icons/x';
 	import { Button } from '$lib/components/ui/button';
-	import { Select, SelectContent, SelectItem, SelectTrigger } from '$lib/components/ui/select';
 	import TaskItem from '$lib/components/tasks/TaskItem.svelte';
 	import { t } from '$lib/i18n';
 	import { plannerStore } from '$lib/stores/planner.svelte';
-	import {
-		DEFAULT_SPACE_VALUE,
-		NEW_SPACE_OPTION,
-		uiStore
-	} from '$lib/stores/ui.svelte';
+	import { uiStore } from '$lib/stores/ui.svelte';
 	import { cn, focusOnMount, scrollFade } from '$lib/utils';
 
-	let creatingSpace = $state(false);
-	let newSpaceTitle = $state('');
 	let creatingList = $state(false);
 	let newListTitle = $state('');
 	let draftByList = $state<Record<string, string>>({});
@@ -26,7 +18,6 @@
 	let draggingListId = $state<string | null>(null);
 	let dragOverReorderListId = $state<string | null>(null);
 
-	const selectedSpaceValue = $derived(uiStore.activeSpaceId ?? DEFAULT_SPACE_VALUE);
 	const selectedLabel = $derived.by(() => {
 		if (uiStore.activeSpaceId === null) return t('principalSpace');
 		const found = plannerStore.spaces.find((s) => s.id === uiStore.activeSpaceId);
@@ -38,24 +29,6 @@
 			: uiStore.boardColumnsCount
 	);
 	const isPaper = $derived(uiStore.uiStyle === 'paper');
-
-	function handleSpaceChange(value: string) {
-		if (value === NEW_SPACE_OPTION) {
-			creatingSpace = true;
-			newSpaceTitle = '';
-			return;
-		}
-		void plannerStore.setActiveSpace(value === DEFAULT_SPACE_VALUE ? null : value);
-	}
-
-	async function handleCreateSpace(event: SubmitEvent) {
-		event.preventDefault();
-		const title = newSpaceTitle.trim();
-		if (!title) return;
-		newSpaceTitle = '';
-		creatingSpace = false;
-		await plannerStore.createSpace(title);
-	}
 
 	async function handleCreateList(event: SubmitEvent) {
 		event.preventDefault();
@@ -120,80 +93,14 @@
 		'flex h-full min-h-0 flex-col bg-transparent',
 		isPaper
 			? uiStore.layoutMode === 'split'
-				? 'px-4 pb-4 pt-2 sm:px-6 sm:pb-5 sm:pt-3'
-				: 'px-4 py-4 sm:px-6 sm:py-5'
+				? 'px-4 pt-4 pb-24 sm:px-6 sm:pb-5 sm:pt-3'
+				: 'px-4 pt-4 pb-24 sm:px-6 sm:py-5'
 			: uiStore.layoutMode === 'split'
-				? 'px-3 pb-3 pt-1 sm:px-4 sm:pb-4 sm:pt-1.5'
-				: 'p-3 sm:p-4'
+				? 'px-4 pt-4 pb-24 sm:px-4 sm:pb-4 sm:pt-1.5'
+				: 'px-4 pt-4 pb-24 sm:p-4'
 	)}
 >
-	<!-- Barra compacta solo en móvil hasta la fase de adaptación móvil -->
-	<div class="mb-2 flex flex-wrap items-center justify-between gap-2 border-b pb-2 sm:hidden">
-		<div class="flex items-center gap-2">
-			<span class="text-xs font-medium text-muted-foreground">{t('spaceLabel')}</span>
-			{#if creatingSpace}
-				<form onsubmit={handleCreateSpace} class="flex items-center gap-1">
-					<input
-						type="text"
-						bind:value={newSpaceTitle}
-						placeholder={t('newSpacePlaceholder')}
-						use:focusOnMount
-						onkeydown={(e) => {
-							if (e.key === 'Escape') {
-								creatingSpace = false;
-								newSpaceTitle = '';
-							}
-						}}
-						class="h-8 w-44 rounded-md border border-input bg-background px-2.5 text-xs outline-none focus:ring-2 focus:ring-ring"
-					/>
-					<Button type="submit" variant="secondary" size="icon" class="size-8" aria-label={t('saveSpace')}>
-						<Check class="size-3.5" />
-					</Button>
-					<Button
-						variant="ghost"
-						size="icon"
-						class="size-8"
-						aria-label={t('cancel')}
-						onclick={() => {
-							creatingSpace = false;
-							newSpaceTitle = '';
-						}}
-					>
-						<X class="size-3.5" />
-					</Button>
-				</form>
-			{:else}
-				<Select type="single" value={selectedSpaceValue} onValueChange={handleSpaceChange}>
-					<SelectTrigger class="w-44">
-						<span class="truncate">{selectedLabel}</span>
-					</SelectTrigger>
-					<SelectContent>
-						<SelectItem value={DEFAULT_SPACE_VALUE} label={t('principalSpace')} />
-						{#each plannerStore.spaces as space (space.id)}
-							<SelectItem value={space.id} label={space.title} />
-						{/each}
-						<SelectItem value={NEW_SPACE_OPTION} label={t('newSpaceOption')} />
-					</SelectContent>
-				</Select>
-				{#if uiStore.activeSpaceId !== null}
-					<Button
-						variant="ghost"
-						size="icon"
-						class="size-7 text-muted-foreground hover:text-destructive"
-						title={t('deleteSpace')}
-						aria-label={t('deleteSpace')}
-						onclick={() => {
-							if (uiStore.activeSpaceId) void plannerStore.deleteSpace(uiStore.activeSpaceId);
-						}}
-					>
-						<Trash2 class="size-3.5" />
-					</Button>
-				{/if}
-			{/if}
-		</div>
-	</div>
-
-	<div class="hover-scrollbar flex flex-1 min-h-0 flex-col overflow-x-auto overflow-y-hidden">
+	<div class="hover-scrollbar flex flex-1 min-h-0 flex-col overflow-y-auto sm:overflow-x-auto sm:overflow-y-hidden">
 		{#if plannerStore.lists.length === 0 && !creatingList}
 			<div class="flex flex-1 flex-col items-center justify-center rounded-xl border border-dashed border-border/80 bg-card/50 p-6 text-center">
 				<p class="text-sm text-muted-foreground">
@@ -207,7 +114,7 @@
 		{:else}
 			<div
 				style="grid-auto-columns: max(156px, calc((100% - ({boardCols} - 1) * {isPaper ? '1.25rem' : '0.75rem'}) / {boardCols}));"
-				class={cn('grid flex-1 min-h-0 grid-flow-col grid-rows-[minmax(0,1fr)]', isPaper ? 'gap-5' : 'gap-3')}
+				class={cn('flex flex-col pb-24 sm:grid sm:flex-1 sm:min-h-0 sm:grid-flow-col sm:grid-rows-[minmax(0,1fr)] sm:pb-0', isPaper ? 'gap-6 sm:gap-5' : 'gap-3')}
 			>
 				{#each plannerStore.lists as list (list.id)}
 					{@const rootTasks = plannerStore.getRootTasksForList(list.id)}
@@ -250,7 +157,7 @@
 						}}
 						ondrop={(e) => void handleDropOnList(e, list.id)}
 						class={cn(
-							'group/list flex h-full min-h-[120px] min-w-0 flex-col transition-colors',
+							'group/list flex min-w-0 flex-col transition-colors sm:h-full sm:min-h-[120px]',
 							isPaper
 								? cn(
 										draggingListId === list.id && 'opacity-50',
@@ -258,7 +165,7 @@
 										dragOverReorderListId === list.id && 'rounded-md ring-2 ring-primary/40'
 									)
 								: cn(
-										'justify-between rounded-xl border border-border/80 bg-card p-3 shadow-xs',
+										'justify-between rounded-xl border border-border/80 bg-card p-3.5 shadow-xs sm:p-3',
 										draggingListId === list.id && 'opacity-50',
 										dragOverTaskListId === list.id && 'border-primary/60 bg-primary/5 ring-1 ring-inset ring-primary/30',
 										dragOverReorderListId === list.id && 'border-primary ring-2 ring-primary/30'
@@ -327,14 +234,14 @@
 									{#if isPaper}
 										<form
 											onsubmit={(e) => void handleAddTask(e, list.id)}
-											class="flex h-7 shrink-0 items-center border-b border-(--paper-line) px-1"
+											class="flex h-8 shrink-0 items-center border-b border-(--paper-line) px-1 sm:h-7"
 										>
 											<div
 												class={cn(
 													'flex w-full items-center gap-1.5 text-muted-foreground transition-opacity',
 													(draftByList[list.id] ?? '').length > 0
 														? 'opacity-100'
-														: 'opacity-0 group-hover/list:opacity-100 focus-within:opacity-100'
+														: 'opacity-100 sm:opacity-0 sm:group-hover/list:opacity-100 sm:focus-within:opacity-100'
 												)}
 											>
 												<Plus class="size-3.5 shrink-0" />
@@ -351,7 +258,7 @@
 										<!-- svelte-ignore a11y_click_events_have_key_events, a11y_no_static_element_interactions -->
 										<div
 											onclick={() => listInputRefs[list.id]?.focus()}
-											class="flex-1 basis-0 min-h-0 cursor-text overflow-hidden"
+											class="hidden flex-1 basis-0 min-h-0 cursor-text overflow-hidden sm:block"
 										>
 											{#each Array.from({ length: 40 }, (_, i) => i) as idx (idx)}
 												<div class="h-7 border-b border-(--paper-line)"></div>
@@ -389,7 +296,7 @@
 				{#if creatingList}
 					<div
 						class={cn(
-							'flex h-full min-h-[120px] min-w-0 flex-col',
+							'flex min-w-0 flex-col sm:h-full sm:min-h-[120px]',
 							!isPaper && 'justify-between rounded-xl border border-dashed border-border bg-card/80 p-3'
 						)}
 					>
@@ -431,13 +338,13 @@
 					<button
 						type="button"
 						onclick={() => (creatingList = true)}
-						class="group/newlist flex h-full min-h-[120px] min-w-0 flex-col text-left cursor-pointer"
+						class="group/newlist flex min-w-0 flex-col text-left cursor-pointer sm:h-full sm:min-h-[120px]"
 					>
 						<span class="flex w-full shrink-0 items-center gap-1.5 border-b border-dashed border-(--paper-line) pb-2 text-xs font-semibold text-muted-foreground transition-colors group-hover/newlist:text-foreground">
 							<Plus class="size-3.5 shrink-0" />
 							<span>{t('newList')}</span>
 						</span>
-						<span class="block w-full flex-1 basis-0 min-h-0 overflow-hidden opacity-45 transition-opacity group-hover/newlist:opacity-100">
+						<span class="hidden w-full flex-1 basis-0 min-h-0 overflow-hidden opacity-45 transition-opacity group-hover/newlist:opacity-100 sm:block">
 							{#each Array.from({ length: 40 }, (_, i) => i) as idx (idx)}
 								<span class="block h-7 border-b border-dashed border-(--paper-line)"></span>
 							{/each}
@@ -447,7 +354,7 @@
 					<button
 						type="button"
 						onclick={() => (creatingList = true)}
-						class="flex h-full min-h-[120px] min-w-0 flex-col items-center justify-center gap-1.5 rounded-xl border border-dashed border-border/80 bg-card/50 p-4 text-muted-foreground transition-colors hover:border-foreground/30 hover:bg-card hover:text-foreground cursor-pointer"
+						class="flex min-h-12 min-w-0 flex-col items-center justify-center gap-1.5 rounded-xl border border-dashed border-border/80 bg-card/50 p-4 text-muted-foreground transition-colors hover:border-foreground/30 hover:bg-card hover:text-foreground cursor-pointer sm:h-full sm:min-h-[120px]"
 					>
 						<Plus class="size-4" />
 						<span class="text-xs font-medium">{t('newList')}</span>

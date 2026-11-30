@@ -384,7 +384,7 @@
 			{#if !isEditing}
 				<div
 					data-task-actions
-					class="absolute right-1 top-1 flex shrink-0 items-center gap-0.5 rounded-md border border-border/70 bg-card/95 px-0.5 py-0.5 opacity-0 shadow-xs backdrop-blur-xs transition-opacity group-hover/task:opacity-100 focus-within:opacity-100"
+					class="absolute right-1 top-1 hidden shrink-0 items-center gap-0.5 rounded-md border border-border/70 bg-card/95 px-0.5 py-0.5 opacity-0 shadow-xs backdrop-blur-xs transition-opacity sm:flex sm:group-hover/task:opacity-100 sm:group-focus-within/task:opacity-100"
 				>
 					<button
 						type="button"

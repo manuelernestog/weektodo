@@ -1,5 +1,4 @@
 <script lang="ts">
-	import Calendar from 'lucide-svelte/icons/calendar';
 	import ChevronDown from 'lucide-svelte/icons/chevron-down';
 	import ChevronLeft from 'lucide-svelte/icons/chevron-left';
 	import ChevronRight from 'lucide-svelte/icons/chevron-right';
@@ -24,6 +23,12 @@
 	const weekdayHeaders = $derived(getWeekdayHeaders(uiStore.weekStartsOn, i18n.locale));
 	const cells = $derived(getMonthCalendarGrid(viewYear, viewMonth, uiStore.weekStartsOn));
 	const monthLabel = $derived(formatMonthYear(viewYear, viewMonth, i18n.locale));
+	const mobileMonthLabel = $derived.by(() => {
+		const refKey = plannerStore.weekDays[0]?.dateKey ?? plannerStore.anchorDate;
+		const d = parseDateKey(refKey);
+		const monthShort = plannerStore.weekDays[0]?.monthShort ?? '';
+		return monthShort ? `${monthShort} ${d.getFullYear()}` : String(d.getFullYear());
+	});
 	const activeWeekDateSet = $derived(new Set(plannerStore.weekDays.map((d) => d.dateKey)));
 
 	async function loadDotsForGrid() {
@@ -76,13 +81,13 @@
 	<Button
 		variant="ghost"
 		size="sm"
-		class="h-8 gap-1.5 rounded-full border border-border/80 bg-card px-3 text-xs font-medium text-foreground/90 hover:bg-muted/60 hover:text-foreground"
+		class="h-7 gap-1 rounded-full border-0 bg-transparent px-1.5 text-sm font-semibold text-foreground hover:bg-muted/60 sm:h-8 sm:gap-1.5 sm:border sm:border-border/80 sm:bg-card sm:px-3 sm:text-xs sm:font-medium sm:text-foreground/90"
 		title={t('jumpToDate')}
 		aria-label={t('jumpToDate')}
 		aria-expanded={open}
 		onclick={togglePopover}
 	>
-		<Calendar class="size-3.5 sm:hidden" />
+		<span class="capitalize sm:hidden">{mobileMonthLabel}</span>
 		<span class="hidden tabular-nums sm:inline">{plannerStore.weekRangeLabel}</span>
 		<ChevronDown class="size-3.5 opacity-60" />
 	</Button>
