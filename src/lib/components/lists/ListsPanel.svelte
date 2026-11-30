@@ -25,7 +25,7 @@
 	let listInputRefs = $state<Record<string, HTMLInputElement | null>>({});
 	let dragOverTaskListId = $state<string | null>(null);
 	let draggingListId = $state<string | null>(null);
-	let dragOverReorderListId = $state<string | null>(null);
+	let listDropTarget = $state<{ listId: string; side: 'before' | 'after' } | null>(null);
 
 	const selectedLabel = $derived.by(() => {
 		if (uiStore.activeSpaceId === null) return t('principalSpace');
@@ -77,6 +77,7 @@
 
 	function handleListDragStart(event: DragEvent, listId: string) {
 		draggingListId = listId;
+		listDropTarget = null;
 		if (event.dataTransfer) {
 			event.dataTransfer.effectAllowed = 'move';
 			event.dataTransfer.setData('application/x-weektodo-list-reorder', listId);
@@ -85,27 +86,61 @@
 
 	function handleListDragEnd() {
 		draggingListId = null;
-		dragOverReorderListId = null;
+		listDropTarget = null;
+	}
+
+	function computeListDropTarget(
+		event: DragEvent,
+		targetListId: string
+	): { listId: string; side: 'before' | 'after' } | null {
+		if (!draggingListId || draggingListId === targetListId) return null;
+		const el = event.currentTarget;
+		if (!(el instanceof HTMLElement)) return null;
+		const rect = el.getBoundingClientRect();
+		const isHorizontal = typeof window !== 'undefined' && window.innerWidth >= 640;
+		const side: 'before' | 'after' = isHorizontal
+			? event.clientX < rect.left + rect.width / 2
+				? 'before'
+				: 'after'
+			: event.clientY < rect.top + rect.height / 2
+				? 'before'
+				: 'after';
+
+		const currentIds = plannerStore.lists.map((l) => l.id);
+		const fromIdx = currentIds.indexOf(draggingListId);
+		const toIdx = currentIds.indexOf(targetListId);
+		if (fromIdx === -1 || toIdx === -1) return null;
+		const rawInsertIdx = side === 'before' ? toIdx : toIdx + 1;
+		if (rawInsertIdx === fromIdx || rawInsertIdx === fromIdx + 1) return null;
+		return { listId: targetListId, side };
+	}
+
+	async function applyListReorder(sourceListId: string, target: { listId: string; side: 'before' | 'after' }) {
+		const currentIds = plannerStore.lists.map((l) => l.id);
+		const fromIdx = currentIds.indexOf(sourceListId);
+		const toIdx = currentIds.indexOf(target.listId);
+		if (fromIdx === -1 || toIdx === -1) return;
+		const rawInsertIdx = target.side === 'before' ? toIdx : toIdx + 1;
+		if (rawInsertIdx === fromIdx || rawInsertIdx === fromIdx + 1) return;
+		const reordered = [...currentIds];
+		const [moved] = reordered.splice(fromIdx, 1);
+		const adjustedIdx = rawInsertIdx > fromIdx ? rawInsertIdx - 1 : rawInsertIdx;
+		reordered.splice(adjustedIdx, 0, moved);
+		await plannerStore.reorderLists(reordered);
 	}
 
 	async function handleDropOnList(event: DragEvent, targetListId: string) {
 		event.preventDefault();
 		dragOverTaskListId = null;
-		dragOverReorderListId = null;
+		const computed = computeListDropTarget(event, targetListId) ?? listDropTarget;
+		listDropTarget = null;
 
 		const sourceListId =
 			event.dataTransfer?.getData('application/x-weektodo-list-reorder') || draggingListId;
 		draggingListId = null;
 		if (sourceListId) {
-			if (sourceListId === targetListId) return;
-			const currentIds = plannerStore.lists.map((l) => l.id);
-			const fromIdx = currentIds.indexOf(sourceListId);
-			const toIdx = currentIds.indexOf(targetListId);
-			if (fromIdx === -1 || toIdx === -1) return;
-			const reordered = [...currentIds];
-			const [moved] = reordered.splice(fromIdx, 1);
-			reordered.splice(toIdx, 0, moved);
-			await plannerStore.reorderLists(reordered);
+			if (!computed) return;
+			await applyListReorder(sourceListId, computed);
 			return;
 		}
 
@@ -113,6 +148,19 @@
 		uiStore.setDraggingTask(null);
 		if (!taskId) return;
 		await plannerStore.moveTaskToList(taskId, targetListId);
+	}
+
+	async function handleDropOnBoardGrid(event: DragEvent) {
+		if (!draggingListId) return;
+		event.preventDefault();
+		const target = listDropTarget;
+		const sourceListId =
+			event.dataTransfer?.getData('application/x-weektodo-list-reorder') || draggingListId;
+		draggingListId = null;
+		listDropTarget = null;
+		if (sourceListId && target) {
+			await applyListReorder(sourceListId, target);
+		}
 	}
 </script>
 
@@ -140,37 +188,56 @@
 				</Button>
 			</div>
 		{:else}
+			<!-- svelte-ignore a11y_no_static_element_interactions -->
 			<div
+				ondragover={(e) => {
+					if (!draggingListId) return;
+					e.preventDefault();
+					if (e.dataTransfer) e.dataTransfer.dropEffect = 'move';
+				}}
+				ondrop={(e) => void handleDropOnBoardGrid(e)}
 				style="grid-auto-columns: max(156px, calc((100% - ({boardCols} - 1) * {isPaper ? '1.25rem' : '0.75rem'}) / {boardCols}));"
 				class={cn('flex flex-col pb-24 sm:grid sm:flex-1 sm:min-h-0 sm:grid-flow-col sm:grid-rows-[minmax(0,1fr)] sm:pb-0', isPaper ? 'gap-6 sm:gap-5' : 'gap-3')}
 			>
 				{#each plannerStore.lists as list (list.id)}
 					{@const rootTasks = plannerStore.getRootTasksForList(list.id)}
 					{@const completedCount = rootTasks.filter((t) => t.completed).length}
+					{@const draggedTaskInThisList = Boolean(
+						uiStore.draggingTaskId && rootTasks.some((t) => t.id === uiStore.draggingTaskId)
+					)}
 					<article
 						ondragenter={(e) => {
-							if (draggingListId && draggingListId !== list.id) {
-								e.preventDefault();
-								if (e.dataTransfer) e.dataTransfer.dropEffect = 'move';
-								dragOverReorderListId = list.id;
+							if (draggingListId) {
+								if (draggingListId !== list.id) {
+									e.preventDefault();
+									if (e.dataTransfer) e.dataTransfer.dropEffect = 'move';
+									listDropTarget = computeListDropTarget(e, list.id);
+								} else {
+									listDropTarget = null;
+								}
 								return;
 							}
 							if (!uiStore.draggingTaskId) return;
 							e.preventDefault();
 							if (e.dataTransfer) e.dataTransfer.dropEffect = 'move';
-							dragOverTaskListId = list.id;
+							if (!draggedTaskInThisList) dragOverTaskListId = list.id;
 						}}
 						ondragover={(e) => {
-							if (draggingListId && draggingListId !== list.id) {
-								e.preventDefault();
-								if (e.dataTransfer) e.dataTransfer.dropEffect = 'move';
-								dragOverReorderListId = list.id;
+							if (draggingListId) {
+								if (draggingListId !== list.id) {
+									e.preventDefault();
+									if (e.dataTransfer) e.dataTransfer.dropEffect = 'move';
+									listDropTarget = computeListDropTarget(e, list.id);
+								} else {
+									e.preventDefault();
+									listDropTarget = null;
+								}
 								return;
 							}
 							if (!uiStore.draggingTaskId) return;
 							e.preventDefault();
 							if (e.dataTransfer) e.dataTransfer.dropEffect = 'move';
-							dragOverTaskListId = list.id;
+							dragOverTaskListId = draggedTaskInThisList ? null : list.id;
 						}}
 						ondragleave={(e) => {
 							if (
@@ -180,25 +247,57 @@
 								return;
 							}
 							if (dragOverTaskListId === list.id) dragOverTaskListId = null;
-							if (dragOverReorderListId === list.id) dragOverReorderListId = null;
+							if (listDropTarget?.listId === list.id) listDropTarget = null;
 						}}
 						ondrop={(e) => void handleDropOnList(e, list.id)}
 						class={cn(
-							'group/list flex min-w-0 flex-col transition-colors sm:h-full sm:min-h-[120px]',
+							'group/list relative flex min-w-0 flex-col transition-colors sm:h-full sm:min-h-[120px]',
 							isPaper
 								? cn(
-										draggingListId === list.id && 'opacity-50',
-										dragOverTaskListId === list.id && 'rounded-md bg-primary/5 ring-1 ring-inset ring-primary/30',
-										dragOverReorderListId === list.id && 'rounded-md ring-2 ring-primary/40'
+										draggingListId === list.id && 'opacity-45',
+										dragOverTaskListId === list.id && 'rounded-md bg-primary/5 ring-1 ring-inset ring-primary/30'
 									)
 								: cn(
 										'justify-between rounded-xl border border-border/80 bg-card p-3.5 shadow-xs sm:p-3',
-										draggingListId === list.id && 'opacity-50',
-										dragOverTaskListId === list.id && 'border-primary/60 bg-primary/5 ring-1 ring-inset ring-primary/30',
-										dragOverReorderListId === list.id && 'border-primary ring-2 ring-primary/30'
+										draggingListId === list.id && 'opacity-45',
+										dragOverTaskListId === list.id && 'border-primary/60 bg-primary/5 ring-1 ring-inset ring-primary/30'
 									)
 						)}
 					>
+						{#if listDropTarget?.listId === list.id}
+							<!-- Indicador vertical entre listas en Desktop -->
+							<div
+								aria-hidden="true"
+								class={cn(
+									'pointer-events-none hidden sm:flex flex-col items-center absolute inset-y-1 z-30 w-0.5 rounded-full bg-primary opacity-60',
+									listDropTarget.side === 'before'
+										? isPaper
+											? '-left-[11px]'
+											: '-left-[7px]'
+										: isPaper
+											? '-right-[11px]'
+											: '-right-[7px]'
+								)}
+							>
+								<span class="-mt-1 size-2 shrink-0 rounded-full bg-primary"></span>
+							</div>
+							<!-- Indicador horizontal entre listas en Mobile -->
+							<div
+								aria-hidden="true"
+								class={cn(
+									'pointer-events-none sm:hidden flex items-center absolute inset-x-1 z-30 h-0.5 rounded-full bg-primary opacity-45',
+									listDropTarget.side === 'before'
+										? isPaper
+											? '-top-3'
+											: '-top-1.5'
+										: isPaper
+											? '-bottom-3'
+											: '-bottom-1.5'
+								)}
+							>
+								<span class="-ml-1 size-2 shrink-0 rounded-full bg-primary"></span>
+							</div>
+						{/if}
 						<div class="flex min-h-0 flex-1 flex-col">
 							<header
 								class={cn(

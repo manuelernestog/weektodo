@@ -52,19 +52,22 @@
 	{#each plannerStore.weekDays as day (day.dateKey)}
 		{@const rootTasks = plannerStore.getRootTasksForDay(day.dateKey)}
 		{@const completedCount = rootTasks.filter((t) => t.completed).length}
+		{@const draggedTaskInThisDay = Boolean(
+			uiStore.draggingTaskId && rootTasks.some((t) => t.id === uiStore.draggingTaskId)
+		)}
 		<article
 			aria-label={`${day.weekdayLabel} ${day.dayNumber}`}
 			ondragenter={(e) => {
 				if (!uiStore.draggingTaskId) return;
 				e.preventDefault();
 				if (e.dataTransfer) e.dataTransfer.dropEffect = 'move';
-				dragOverDay = day.dateKey;
+				dragOverDay = draggedTaskInThisDay ? null : day.dateKey;
 			}}
 			ondragover={(e) => {
 				if (!uiStore.draggingTaskId) return;
 				e.preventDefault();
 				if (e.dataTransfer) e.dataTransfer.dropEffect = 'move';
-				dragOverDay = day.dateKey;
+				dragOverDay = draggedTaskInThisDay ? null : day.dateKey;
 			}}
 			ondragleave={(e) => {
 				if (

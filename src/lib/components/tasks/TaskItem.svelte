@@ -23,9 +23,11 @@
 
 	let { task, subtasks = [], compact = false }: Props = $props();
 
+	type DropMode = 'before' | 'inside' | 'after';
+
 	let isEditing = $state(false);
 	let editTitle = $state('');
-	let isDropTarget = $state(false);
+	let dropPosition = $state<DropMode | null>(null);
 
 	const isRoot = $derived(task.parentId === null);
 	const isPaper = $derived(uiStore.uiStyle === 'paper');
@@ -75,6 +77,35 @@
 		return true;
 	}
 
+	function canReorderHere(draggedId: string | null): boolean {
+		return Boolean(
+			isRoot &&
+				draggedId &&
+				draggedId !== task.id &&
+				(task.listId !== null || task.scheduledDate !== null)
+		);
+	}
+
+	function resolveDropMode(event: DragEvent, draggedId: string | null): DropMode | null {
+		if (!isRoot || !draggedId || draggedId === task.id) return null;
+		const allowNest = canAcceptAsSubtask(draggedId);
+		const allowReorder = canReorderHere(draggedId);
+		if (!allowNest && !allowReorder) return null;
+		if (!allowReorder) return 'inside';
+
+		const el = event.currentTarget;
+		if (!(el instanceof HTMLElement)) return allowNest ? 'inside' : 'after';
+		const rect = el.getBoundingClientRect();
+		const ratioY = (event.clientY - rect.top) / Math.max(1, rect.height);
+
+		if (allowNest) {
+			if (ratioY < 0.34) return 'before';
+			if (ratioY > 0.66) return 'after';
+			return 'inside';
+		}
+		return ratioY < 0.5 ? 'before' : 'after';
+	}
+
 	function handleDragStart(event: DragEvent) {
 		if (isEditing) {
 			event.preventDefault();
@@ -110,17 +141,21 @@
 
 	function handleDragEnd() {
 		uiStore.setDraggingTask(null);
-		isDropTarget = false;
+		dropPosition = null;
 	}
 
 	function handleDragOver(event: DragEvent) {
-		if (!canAcceptAsSubtask(uiStore.draggingTaskId)) return;
+		const mode = resolveDropMode(event, uiStore.draggingTaskId);
+		if (!mode) {
+			dropPosition = null;
+			return;
+		}
 		event.preventDefault();
 		event.stopPropagation();
 		if (event.dataTransfer) {
 			event.dataTransfer.dropEffect = 'move';
 		}
-		isDropTarget = true;
+		dropPosition = mode;
 	}
 
 	function handleDragLeave(event: DragEvent) {
@@ -130,18 +165,23 @@
 		) {
 			return;
 		}
-		isDropTarget = false;
+		dropPosition = null;
 	}
 
 	async function handleDrop(event: DragEvent) {
 		const draggedId =
 			event.dataTransfer?.getData('text/plain') || uiStore.draggingTaskId;
-		isDropTarget = false;
-		if (!canAcceptAsSubtask(draggedId) || !draggedId) return;
+		const mode = resolveDropMode(event, draggedId) ?? dropPosition;
+		dropPosition = null;
+		if (!mode || !draggedId) return;
 		event.preventDefault();
 		event.stopPropagation();
 		uiStore.setDraggingTask(null);
-		await plannerStore.moveTaskToSubtask(draggedId, task.id);
+		if (mode === 'inside') {
+			await plannerStore.moveTaskToSubtask(draggedId, task.id);
+		} else {
+			await plannerStore.moveTaskRelativeTo(draggedId, task.id, mode);
+		}
 	}
 
 	function handleLinkedBadgeClick(event: MouseEvent) {
@@ -246,9 +286,26 @@
 			'group/task relative',
 			isFloatingCompact && (compact && !isPaper ? 'h-6' : 'h-7'),
 			isPaper && !compact && 'border-b border-(--paper-line)',
-			isDropTarget && 'rounded-md bg-primary/10 ring-1 ring-inset ring-primary/50'
+			dropPosition === 'inside' && 'rounded-md bg-primary/10 ring-1 ring-inset ring-primary/50'
 		)}
 	>
+		{#if dropPosition === 'before'}
+			<div
+				aria-hidden="true"
+				class="pointer-events-none absolute -top-[1px] inset-x-0.5 z-40 flex items-center opacity-60"
+			>
+				<span class="-ml-0.5 size-1.5 shrink-0 rounded-full bg-primary"></span>
+				<span class="h-[2px] flex-1 rounded-full bg-primary"></span>
+			</div>
+		{:else if dropPosition === 'after'}
+			<div
+				aria-hidden="true"
+				class="pointer-events-none absolute -bottom-[1px] inset-x-0.5 z-40 flex items-center opacity-60"
+			>
+				<span class="-ml-0.5 size-1.5 shrink-0 rounded-full bg-primary"></span>
+				<span class="h-[2px] flex-1 rounded-full bg-primary"></span>
+			</div>
+		{/if}
 		<div
 			draggable={!isEditing}
 			ondragstart={handleDragStart}

@@ -800,6 +800,109 @@ class PlannerStore {
 		});
 	}
 
+	async moveTaskRelativeTo(
+		draggedTaskId: string,
+		anchorTaskId: string,
+		position: 'before' | 'after'
+	): Promise<void> {
+		if (draggedTaskId === anchorTaskId) return;
+		await this.runAction(async () => {
+			const anchor = this.getTaskByIdFromCache(anchorTaskId);
+			if (!anchor || anchor.parentId !== null) return;
+
+			const siblings = anchor.listId
+				? this.getRootTasksForList(anchor.listId)
+				: anchor.scheduledDate
+					? this.getRootTasksForDay(anchor.scheduledDate)
+					: [];
+			if (siblings.length === 0) return;
+
+			const others = siblings.filter((t) => t.id !== draggedTaskId);
+			const anchorIdx = others.findIndex((t) => t.id === anchor.id);
+			if (anchorIdx === -1) return;
+
+			const insertIdx = position === 'before' ? anchorIdx : anchorIdx + 1;
+			const prev = insertIdx > 0 ? others[insertIdx - 1] : null;
+			const next = insertIdx < others.length ? others[insertIdx] : null;
+
+			let nextSortOrder: number;
+			let needsNormalize = false;
+			if (!prev && !next) {
+				nextSortOrder = 1000;
+			} else if (!prev && next) {
+				nextSortOrder = isVirtualTaskId(next.id) ? 1000 : next.sortOrder - 1000;
+			} else if (prev && !next) {
+				nextSortOrder = prev.sortOrder + 1000;
+			} else if (prev && next) {
+				if (next.sortOrder - prev.sortOrder > 0.0001) {
+					nextSortOrder = (prev.sortOrder + next.sortOrder) / 2;
+				} else {
+					nextSortOrder = (insertIdx + 1) * 1000;
+					needsNormalize = true;
+				}
+			} else {
+				nextSortOrder = 1000;
+			}
+
+			const cachedDragged = await this.resolveTask(draggedTaskId);
+			const virtualParsed = parseVirtualTaskId(draggedTaskId);
+			const ruleId = virtualParsed?.ruleId ?? cachedDragged?.recurrenceId ?? null;
+			const occurrenceDate =
+				virtualParsed?.occurrenceDate ??
+				cachedDragged?.occurrenceDate ??
+				cachedDragged?.scheduledDate ??
+				null;
+
+			const materialized = await this.ensureMaterialized(draggedTaskId);
+			const realId = materialized ? materialized.id : draggedTaskId;
+			const dragged = materialized ?? cachedDragged;
+
+			const sameContainer =
+				dragged !== null &&
+				dragged.parentId === null &&
+				((anchor.listId !== null && dragged.listId === anchor.listId) ||
+					(anchor.scheduledDate !== null && dragged.scheduledDate === anchor.scheduledDate));
+
+			if (sameContainer && !isVirtualTaskId(draggedTaskId)) {
+				await commands.updateTask(realId, { sortOrder: nextSortOrder });
+			} else if (anchor.listId) {
+				await commands.moveTask(realId, {
+					type: 'list',
+					listId: anchor.listId,
+					sortOrder: nextSortOrder
+				});
+				if (ruleId && occurrenceDate) {
+					await commands.materializeRecurrenceOccurrence(ruleId, occurrenceDate, {
+						isSkipped: true
+					});
+				}
+			} else if (anchor.scheduledDate) {
+				await commands.moveTask(realId, {
+					type: 'day',
+					scheduledDate: anchor.scheduledDate,
+					sortOrder: nextSortOrder
+				});
+			} else {
+				return;
+			}
+
+			if (needsNormalize) {
+				const orderedRealIds = [
+					...others.slice(0, insertIdx).filter((t) => !isVirtualTaskId(t.id)).map((t) => t.id),
+					realId,
+					...others.slice(insertIdx).filter((t) => !isVirtualTaskId(t.id)).map((t) => t.id)
+				];
+				await Promise.all(
+					orderedRealIds.map((id, idx) =>
+						commands.updateTask(id, { sortOrder: (idx + 1) * 1000 })
+					)
+				);
+			}
+
+			await this.refreshAllTaskViews();
+		});
+	}
+
 	async deleteTask(id: string): Promise<void> {
 		await this.runAction(async () => {
 			const virtualSub = parseVirtualSubtaskId(id);
@@ -1082,11 +1185,15 @@ class PlannerStore {
 	}
 
 	getRootTasksForDay(dateKey: string): Task[] {
-		return this.weekTasks.filter((t) => t.parentId === null && t.scheduledDate === dateKey);
+		return this.weekTasks
+			.filter((t) => t.parentId === null && t.scheduledDate === dateKey)
+			.sort((a, b) => a.sortOrder - b.sortOrder || a.id.localeCompare(b.id));
 	}
 
 	getRootTasksForList(listId: string): Task[] {
-		return this.listTasks.filter((t) => t.parentId === null && t.listId === listId);
+		return this.listTasks
+			.filter((t) => t.parentId === null && t.listId === listId)
+			.sort((a, b) => a.sortOrder - b.sortOrder || a.id.localeCompare(b.id));
 	}
 
 	getListTitleById(listId: string | null): string | null {
