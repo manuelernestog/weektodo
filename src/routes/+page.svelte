@@ -7,12 +7,18 @@
 	import ChevronLeft from 'lucide-svelte/icons/chevron-left';
 	import ChevronRight from 'lucide-svelte/icons/chevron-right';
 	import Columns3 from 'lucide-svelte/icons/columns-3';
+	import Kanban from 'lucide-svelte/icons/kanban';
 	import ListChecks from 'lucide-svelte/icons/list-checks';
 	import ListTodo from 'lucide-svelte/icons/list-todo';
+	import Pencil from 'lucide-svelte/icons/pencil';
+	import Plus from 'lucide-svelte/icons/plus';
 	import RotateCcw from 'lucide-svelte/icons/rotate-ccw';
+	import Rows2 from 'lucide-svelte/icons/rows-2';
 	import Search from 'lucide-svelte/icons/search';
 	import Settings from 'lucide-svelte/icons/settings';
 	import Sparkles from 'lucide-svelte/icons/sparkles';
+	import Trash2 from 'lucide-svelte/icons/trash-2';
+	import X from 'lucide-svelte/icons/x';
 	import { onMount } from 'svelte';
 	import { mcpStore } from '$lib/ai/mcp.svelte';
 	import AiAssistantDrawer from '$lib/components/ai/AiAssistantDrawer.svelte';
@@ -28,25 +34,38 @@
 	import WeekPanel from '$lib/components/week/WeekPanel.svelte';
 	import { isTauriRuntime } from '$lib/db';
 	import { todayDateKey } from '$lib/domain/dates';
+	import type { Space } from '$lib/domain/types';
 	import { checkDueReminders, sendTaskReminder } from '$lib/domain/notifications';
 	import { t } from '$lib/i18n';
 	import { plannerStore } from '$lib/stores/planner.svelte';
 	import { syncStore } from '$lib/stores/sync.svelte';
 	import { uiStore } from '$lib/stores/ui.svelte';
-	import { cn } from '$lib/utils';
+	import { cn, focusOnMount } from '$lib/utils';
 
 	const isMacDesktop =
 		typeof navigator !== 'undefined' &&
 		isTauriRuntime() &&
 		/Mac/i.test(navigator.platform || navigator.userAgent);
-	const pillClass =
-		'inline-flex items-center rounded-full border border-border/40 bg-background shadow-[0_3px_14px_rgba(0,0,0,0.08),0_1px_3px_rgba(0,0,0,0.04)] dark:border-border/55 dark:bg-card dark:shadow-[0_4px_18px_rgba(0,0,0,0.45),0_1px_3px_rgba(0,0,0,0.25)]';
+	const pillClass = 'inline-flex items-center rounded-full border border-border/80 bg-card';
 
 	let splitContainer = $state<HTMLElement | null>(null);
 	let isResizing = $state(false);
 	let plannerMenuOpen = $state(false);
-	let plannerMenuContainer = $state<HTMLElement | null>(null);
+	let boardMenuOpen = $state(false);
+	let tablistContainer = $state<HTMLElement | null>(null);
+	let creatingSpace = $state(false);
+	let newSpaceTitle = $state('');
+	let editingSpaceId = $state<string | null>(null);
+	let editingSpaceTitle = $state('');
 	const notifiedReminderKeys = new Set<string>();
+
+	const activeSpaceLabel = $derived.by(() => {
+		if (uiStore.activeSpaceId === null) return t('principalSpace');
+		return (
+			plannerStore.spaces.find((s) => s.id === uiStore.activeSpaceId)?.title ??
+			t('principalSpace')
+		);
+	});
 
 	function dismissAppSplash() {
 		const splash = document.getElementById('app-splash');
@@ -179,14 +198,48 @@
 		isResizing = false;
 	}
 
-	function handleWindowClick(event: MouseEvent) {
+	function closeTopMenus() {
+		plannerMenuOpen = false;
+		boardMenuOpen = false;
+		creatingSpace = false;
+		newSpaceTitle = '';
+		editingSpaceId = null;
+		editingSpaceTitle = '';
+	}
+
+	function handleWindowPointerDown(event: PointerEvent) {
 		if (
-			plannerMenuOpen &&
-			plannerMenuContainer &&
-			!plannerMenuContainer.contains(event.target as Node | null)
+			(plannerMenuOpen || boardMenuOpen) &&
+			tablistContainer &&
+			!tablistContainer.contains(event.target as Node | null)
 		) {
-			plannerMenuOpen = false;
+			closeTopMenus();
 		}
+	}
+
+	async function handleCreateSpace(event: SubmitEvent) {
+		event.preventDefault();
+		const title = newSpaceTitle.trim();
+		if (!title) return;
+		newSpaceTitle = '';
+		creatingSpace = false;
+		await plannerStore.createSpace(title);
+		boardMenuOpen = false;
+	}
+
+	function startEditSpace(space: Space) {
+		creatingSpace = false;
+		editingSpaceId = space.id;
+		editingSpaceTitle = space.title;
+	}
+
+	async function handleSaveSpaceEdit(event: SubmitEvent, spaceId: string) {
+		event.preventDefault();
+		const title = editingSpaceTitle.trim();
+		if (!title) return;
+		editingSpaceId = null;
+		editingSpaceTitle = '';
+		await plannerStore.updateSpace(spaceId, title);
 	}
 
 	function handleHeaderMouseDown(e: MouseEvent) {
@@ -266,8 +319,19 @@
 
 <svelte:window
 	onkeydown={(e) => {
-		if (e.key === 'Escape' && plannerMenuOpen) {
-			plannerMenuOpen = false;
+		if (e.key === 'Escape' && (plannerMenuOpen || boardMenuOpen)) {
+			if (editingSpaceId !== null) {
+				editingSpaceId = null;
+				editingSpaceTitle = '';
+				return;
+			}
+			if (creatingSpace) {
+				creatingSpace = false;
+				newSpaceTitle = '';
+				return;
+			}
+			closeTopMenus();
+			return;
 		}
 		handleGlobalKeydown(e);
 	}}
@@ -276,7 +340,7 @@
 			void syncStore.syncNow();
 		}
 	}}
-	onclick={handleWindowClick}
+	onpointerdown={handleWindowPointerDown}
 	onpointermove={handlePointerMove}
 	onpointerup={stopSplitResize}
 />
@@ -286,40 +350,40 @@
 	<header
 		onmousedown={handleHeaderMouseDown}
 		class={cn(
-			'flex h-12 shrink-0 items-center justify-between gap-2 border-b border-border/35 bg-background sm:grid sm:h-[52px] sm:grid-cols-[1fr_auto_1fr]',
+			'flex h-12 shrink-0 items-center justify-between gap-2 border-b border-border/60 bg-background/95 sm:grid sm:h-[52px] sm:grid-cols-[1fr_auto_1fr]',
 			isMacDesktop ? 'pl-[86px] pr-3.5' : 'px-3 sm:px-4'
 		)}
 	>
-		<!-- Izquierda: Marca (no macOS) + Navegación de semana (< | Hoy | >) + Mini calendario en pills -->
-		<div class="flex min-w-0 items-center gap-1.5">
+		<!-- Izquierda: Marca (no macOS) + Navegación de semana (< | Hoy | >) + Selector de fecha -->
+		<div class="flex min-w-0 items-center gap-2">
 			{#if !isMacDesktop}
-				<span class="mr-1 text-sm font-semibold tracking-tight">{t('appName')}</span>
+				<span class="mr-0.5 hidden text-sm font-semibold tracking-tight lg:inline">
+					{t('appName')}
+				</span>
 			{/if}
 
-			<div data-no-drag class={cn(pillClass, 'p-0.5')}>
+			<div data-no-drag class={cn(pillClass, 'h-8 gap-0.5 px-1')}>
 				<Button
 					variant="ghost"
 					size="icon"
-					class="size-7 rounded-full text-foreground/80 hover:bg-muted/70 hover:text-foreground"
+					class="size-6 rounded-full text-muted-foreground hover:bg-muted/70 hover:text-foreground"
 					aria-label={t('prevWeek')}
 					onclick={() => void plannerStore.prevWeek()}
 				>
 					<ChevronLeft class="size-3.5" />
 				</Button>
-				<span class="hidden h-3.5 w-px bg-border/50 md:block"></span>
 				<Button
 					variant="ghost"
 					size="sm"
-					class="hidden h-7 rounded-full px-2.5 text-xs font-medium text-foreground/85 hover:bg-muted/70 hover:text-foreground md:inline-flex"
+					class="hidden h-6 rounded-full px-2.5 text-xs font-medium text-foreground/90 hover:bg-muted/70 hover:text-foreground md:inline-flex"
 					onclick={() => void plannerStore.goToToday()}
 				>
 					{t('today')}
 				</Button>
-				<span class="h-3.5 w-px bg-border/50"></span>
 				<Button
 					variant="ghost"
 					size="icon"
-					class="size-7 rounded-full text-foreground/80 hover:bg-muted/70 hover:text-foreground"
+					class="size-6 rounded-full text-muted-foreground hover:bg-muted/70 hover:text-foreground"
 					aria-label={t('nextWeek')}
 					onclick={() => void plannerStore.nextWeek()}
 				>
@@ -327,134 +391,349 @@
 				</Button>
 			</div>
 
-			<div data-no-drag class={cn(pillClass, 'p-0.5')}>
+			<div data-no-drag>
 				<WeekDatePicker />
 			</div>
 		</div>
 
-		<!-- Centro (Desktop): Planificador (con dropdown Lista/Bloques) + Tablero en pill flotante -->
-		<div data-no-drag class={cn(pillClass, 'hidden justify-self-center gap-0.5 p-0.5 sm:inline-flex')}>
-			<div bind:this={plannerMenuContainer} class="relative inline-flex items-center">
+		<!-- Centro (Desktop): Selector segmentado Planificador ▾ | Dividido | Tablero · Espacio ▾ -->
+		<div bind:this={tablistContainer} data-no-drag class="relative hidden justify-self-center sm:block">
+			<div
+				role="tablist"
+				aria-label={t('viewModeLabel')}
+				class="inline-flex h-8 items-center gap-0.5 rounded-full border border-border/80 bg-muted/70 p-0.5"
+			>
+				<!-- Tab: Planificador + Submodo -->
 				<div
 					class={cn(
-						'inline-flex items-center rounded-full transition-colors',
-						uiStore.showPlanner
-							? 'bg-muted text-foreground'
-							: 'text-muted-foreground hover:bg-muted/55 hover:text-foreground'
+						'inline-flex h-7 items-center rounded-full transition-colors',
+						uiStore.layoutMode === 'week'
+							? 'bg-card text-foreground shadow-xs'
+							: 'text-muted-foreground hover:text-foreground'
 					)}
 				>
-					<Button
-						variant="ghost"
-						size="sm"
-						class={cn(
-							'h-7 gap-1.5 rounded-l-full rounded-r-none px-2.5 text-xs hover:bg-transparent',
-							uiStore.showPlanner
-								? 'font-medium text-foreground hover:text-foreground'
-								: 'text-muted-foreground hover:text-foreground'
-						)}
-						onclick={() => uiStore.togglePlanner()}
+					<button
+						type="button"
+						role="tab"
+						aria-selected={uiStore.layoutMode === 'week'}
+						onclick={() => {
+							boardMenuOpen = false;
+							if (uiStore.layoutMode === 'week') {
+								plannerMenuOpen = !plannerMenuOpen;
+							} else {
+								uiStore.setLayoutMode('week');
+								plannerMenuOpen = false;
+							}
+						}}
+						class="inline-flex h-7 items-center gap-1.5 rounded-l-full pl-2.5 pr-1 text-xs font-medium cursor-pointer"
 					>
-						<CalendarDays class="size-3.5" />
-						{t('layoutWeek')}
-					</Button>
-					<span
-						class={cn(
-							'h-3.5 w-px',
-							uiStore.showPlanner ? 'bg-border/70' : 'bg-border/45'
-						)}
-					></span>
-					<Button
-						variant="ghost"
-						size="sm"
+						{#if uiStore.weekViewMode === 'blocks'}
+							<Columns3 class="size-3.5" />
+							<span>{t('layoutWeek')} · {t('viewBlocks')}</span>
+						{:else}
+							<CalendarDays class="size-3.5" />
+							<span>{t('layoutWeek')}</span>
+						{/if}
+					</button>
+					<button
+						type="button"
 						aria-label={t('plannerView')}
 						aria-expanded={plannerMenuOpen}
-						class={cn(
-							'h-7 rounded-l-none rounded-r-full px-1.5 text-xs hover:bg-transparent',
-							uiStore.showPlanner
-								? 'font-medium text-foreground hover:text-foreground'
-								: 'text-muted-foreground hover:text-foreground'
-						)}
 						onclick={(e) => {
 							e.stopPropagation();
+							boardMenuOpen = false;
 							plannerMenuOpen = !plannerMenuOpen;
 						}}
+						class="inline-flex h-7 items-center justify-center rounded-r-full pl-0.5 pr-2 text-muted-foreground hover:text-foreground cursor-pointer"
 					>
 						<ChevronDown class="size-3 opacity-75" />
-					</Button>
+					</button>
 				</div>
 
-				{#if plannerMenuOpen}
-					<div
-						role="menu"
-						class="absolute left-0 top-full z-40 mt-2 w-36 rounded-xl border bg-popover p-1 text-popover-foreground shadow-lg"
+				<!-- Tab: Dividido -->
+				<button
+					type="button"
+					role="tab"
+					aria-selected={uiStore.layoutMode === 'split'}
+					onclick={() => {
+						closeTopMenus();
+						uiStore.setLayoutMode('split');
+					}}
+					class={cn(
+						'inline-flex h-7 items-center gap-1.5 rounded-full px-3 text-xs font-medium transition-colors cursor-pointer',
+						uiStore.layoutMode === 'split'
+							? 'bg-card text-foreground shadow-xs'
+							: 'text-muted-foreground hover:text-foreground'
+					)}
+				>
+					<Rows2 class="size-3.5" />
+					<span>{t('layoutSplit')}</span>
+				</button>
+
+				<!-- Tab: Tablero + Selector y gestión de Espacios -->
+				<div
+					class={cn(
+						'inline-flex h-7 items-center rounded-full transition-colors',
+						uiStore.layoutMode === 'lists'
+							? 'bg-card text-foreground shadow-xs'
+							: 'text-muted-foreground hover:text-foreground'
+					)}
+				>
+					<button
+						type="button"
+						role="tab"
+						aria-selected={uiStore.layoutMode === 'lists'}
+						onclick={() => {
+							plannerMenuOpen = false;
+							if (uiStore.layoutMode === 'lists') {
+								boardMenuOpen = !boardMenuOpen;
+							} else {
+								uiStore.setLayoutMode('lists');
+								boardMenuOpen = false;
+							}
+						}}
+						class="inline-flex h-7 items-center gap-1.5 rounded-l-full pl-2.5 pr-1 text-xs font-medium cursor-pointer"
 					>
-						<button
-							type="button"
-							role="menuitem"
-							onclick={() => {
-								uiStore.setWeekViewMode('list');
-								plannerMenuOpen = false;
-							}}
-							class={cn(
-								'flex w-full items-center justify-between gap-2 rounded-lg px-2 py-1.5 text-xs transition-colors hover:bg-accent cursor-pointer',
-								uiStore.weekViewMode === 'list' && 'font-medium'
-							)}
-						>
-							<span class="flex items-center gap-2">
-								<ListTodo class="size-3.5 text-muted-foreground" />
-								{t('viewList')}
-							</span>
-							{#if uiStore.weekViewMode === 'list'}
-								<Check class="size-3.5 text-primary" />
-							{/if}
-						</button>
-						<button
-							type="button"
-							role="menuitem"
-							onclick={() => {
-								uiStore.setWeekViewMode('blocks');
-								plannerMenuOpen = false;
-							}}
-							class={cn(
-								'flex w-full items-center justify-between gap-2 rounded-lg px-2 py-1.5 text-xs transition-colors hover:bg-accent cursor-pointer',
-								uiStore.weekViewMode === 'blocks' && 'font-medium'
-							)}
-						>
-							<span class="flex items-center gap-2">
-								<Columns3 class="size-3.5 text-muted-foreground" />
-								{t('viewBlocks')}
-							</span>
-							{#if uiStore.weekViewMode === 'blocks'}
-								<Check class="size-3.5 text-primary" />
-							{/if}
-						</button>
-					</div>
-				{/if}
+						<Kanban class="size-3.5" />
+						<span class="max-w-[140px] truncate">{t('layoutLists')} · {activeSpaceLabel}</span>
+					</button>
+					<button
+						type="button"
+						aria-label={t('spaceLabel')}
+						aria-expanded={boardMenuOpen}
+						onclick={(e) => {
+							e.stopPropagation();
+							plannerMenuOpen = false;
+							boardMenuOpen = !boardMenuOpen;
+						}}
+						class="inline-flex h-7 items-center justify-center rounded-r-full pl-0.5 pr-2 text-muted-foreground hover:text-foreground cursor-pointer"
+					>
+						<ChevronDown class="size-3 opacity-75" />
+					</button>
+				</div>
 			</div>
 
-			<Button
-				variant="ghost"
-				size="sm"
-				class={cn(
-					'h-7 gap-1.5 rounded-full px-2.5 text-xs',
-					uiStore.showBoard
-						? 'bg-muted font-medium text-foreground hover:bg-muted/85 hover:text-foreground'
-						: 'text-muted-foreground hover:bg-muted/55 hover:text-foreground'
-				)}
-				onclick={() => uiStore.toggleBoard()}
-			>
-				<ListChecks class="size-3.5" />
-				{t('layoutLists')}
-			</Button>
+			{#if plannerMenuOpen}
+				<div
+					role="menu"
+					tabindex="-1"
+					class="absolute left-0 top-full z-40 mt-1.5 w-48 rounded-xl border bg-popover p-1 text-popover-foreground shadow-md"
+				>
+					<button
+						type="button"
+						role="menuitem"
+						onclick={() => {
+							uiStore.setWeekViewMode('list');
+							plannerMenuOpen = false;
+						}}
+						class={cn(
+							'flex w-full items-center justify-between gap-2 rounded-lg px-2.5 py-1.5 text-xs transition-colors hover:bg-accent cursor-pointer',
+							uiStore.weekViewMode === 'list' && 'bg-accent/60 font-medium'
+						)}
+					>
+						<span class="flex items-center gap-2">
+							<ListTodo class="size-3.5 text-muted-foreground" />
+							<span>{t('viewListFull')}</span>
+						</span>
+						{#if uiStore.weekViewMode === 'list'}
+							<Check class="size-3.5 text-primary" />
+						{/if}
+					</button>
+					<button
+						type="button"
+						role="menuitem"
+						onclick={() => {
+							uiStore.setWeekViewMode('blocks');
+							plannerMenuOpen = false;
+						}}
+						class={cn(
+							'flex w-full items-center justify-between gap-2 rounded-lg px-2.5 py-1.5 text-xs transition-colors hover:bg-accent cursor-pointer',
+							uiStore.weekViewMode === 'blocks' && 'bg-accent/60 font-medium'
+						)}
+					>
+						<span class="flex items-center gap-2">
+							<Columns3 class="size-3.5 text-muted-foreground" />
+							<span>{t('viewBlocksFull')}</span>
+						</span>
+						{#if uiStore.weekViewMode === 'blocks'}
+							<Check class="size-3.5 text-primary" />
+						{/if}
+					</button>
+				</div>
+			{/if}
+
+			{#if boardMenuOpen}
+				<div
+					role="menu"
+					tabindex="-1"
+					class="absolute right-0 top-full z-40 mt-1.5 w-64 rounded-xl border bg-popover p-1.5 text-popover-foreground shadow-md"
+				>
+					<!-- Tablero Principal -->
+					<button
+						type="button"
+						role="menuitem"
+						onclick={() => {
+							void plannerStore.setActiveSpace(null);
+							closeTopMenus();
+						}}
+						class={cn(
+							'flex w-full items-center justify-between gap-2 rounded-lg px-2.5 py-1.5 text-xs transition-colors hover:bg-accent cursor-pointer',
+							uiStore.activeSpaceId === null && 'bg-accent/60 font-medium'
+						)}
+					>
+						<span class="truncate">{t('principalSpace')}</span>
+						{#if uiStore.activeSpaceId === null}
+							<Check class="size-3.5 shrink-0 text-primary" />
+						{/if}
+					</button>
+
+					<!-- Tableros personalizados con renombrar y eliminar -->
+					{#each plannerStore.spaces as space (space.id)}
+						{#if editingSpaceId === space.id}
+							<form
+								onsubmit={(e) => void handleSaveSpaceEdit(e, space.id)}
+								class="my-0.5 flex items-center gap-1 rounded-lg bg-accent/40 px-1.5 py-1"
+							>
+								<input
+									type="text"
+									bind:value={editingSpaceTitle}
+									placeholder={t('newSpacePlaceholder')}
+									use:focusOnMount
+									onkeydown={(e) => {
+										if (e.key === 'Escape') {
+											e.stopPropagation();
+											editingSpaceId = null;
+											editingSpaceTitle = '';
+										}
+									}}
+									class="h-6 min-w-0 flex-1 rounded border border-input bg-background px-2 text-xs outline-none focus:ring-1 focus:ring-ring"
+								/>
+								<button
+									type="submit"
+									aria-label={t('saveSpace')}
+									class="inline-flex size-6 shrink-0 items-center justify-center rounded text-foreground hover:bg-accent cursor-pointer"
+								>
+									<Check class="size-3.5" />
+								</button>
+								<button
+									type="button"
+									aria-label={t('cancel')}
+									onclick={() => {
+										editingSpaceId = null;
+										editingSpaceTitle = '';
+									}}
+									class="inline-flex size-6 shrink-0 items-center justify-center rounded text-muted-foreground hover:bg-accent hover:text-foreground cursor-pointer"
+								>
+									<X class="size-3.5" />
+								</button>
+							</form>
+						{:else}
+							<div
+								class={cn(
+									'group/space flex items-center gap-1 rounded-lg px-1 transition-colors hover:bg-accent',
+									uiStore.activeSpaceId === space.id && 'bg-accent/60 font-medium'
+								)}
+							>
+								<button
+									type="button"
+									role="menuitem"
+									onclick={() => {
+										void plannerStore.setActiveSpace(space.id);
+										closeTopMenus();
+									}}
+									class="flex min-w-0 flex-1 items-center justify-between gap-2 py-1.5 pl-1.5 text-left text-xs cursor-pointer"
+								>
+									<span class="truncate">{space.title}</span>
+									{#if uiStore.activeSpaceId === space.id}
+										<Check class="size-3.5 shrink-0 text-primary" />
+									{/if}
+								</button>
+								<div class="flex shrink-0 items-center gap-0.5 opacity-60 transition-opacity group-hover/space:opacity-100 focus-within:opacity-100">
+									<button
+										type="button"
+										title={t('renameSpace')}
+										aria-label={t('renameSpace')}
+										onclick={() => startEditSpace(space)}
+										class="inline-flex size-6 items-center justify-center rounded text-muted-foreground hover:bg-background/80 hover:text-foreground cursor-pointer"
+									>
+										<Pencil class="size-3" />
+									</button>
+									<button
+										type="button"
+										title={t('deleteSpace')}
+										aria-label={t('deleteSpace')}
+										onclick={() => void plannerStore.deleteSpace(space.id)}
+										class="inline-flex size-6 items-center justify-center rounded text-muted-foreground hover:bg-destructive/15 hover:text-destructive cursor-pointer"
+									>
+										<Trash2 class="size-3" />
+									</button>
+								</div>
+							</div>
+						{/if}
+					{/each}
+
+					<div class="my-1 border-t border-border/60"></div>
+
+					{#if creatingSpace}
+						<form onsubmit={(e) => void handleCreateSpace(e)} class="flex items-center gap-1 px-1 py-0.5">
+							<input
+								type="text"
+								bind:value={newSpaceTitle}
+								placeholder={t('newSpacePlaceholder')}
+								use:focusOnMount
+								onkeydown={(e) => {
+									if (e.key === 'Escape') {
+										e.stopPropagation();
+										creatingSpace = false;
+										newSpaceTitle = '';
+									}
+								}}
+								class="h-7 min-w-0 flex-1 rounded-md border border-input bg-background px-2 text-xs outline-none focus:ring-1 focus:ring-ring"
+							/>
+							<button
+								type="submit"
+								aria-label={t('saveSpace')}
+								class="inline-flex size-7 shrink-0 items-center justify-center rounded-md bg-secondary text-secondary-foreground hover:bg-secondary/80 cursor-pointer"
+							>
+								<Check class="size-3.5" />
+							</button>
+							<button
+								type="button"
+								aria-label={t('cancel')}
+								onclick={() => {
+									creatingSpace = false;
+									newSpaceTitle = '';
+								}}
+								class="inline-flex size-7 shrink-0 items-center justify-center rounded-md text-muted-foreground hover:bg-accent hover:text-foreground cursor-pointer"
+							>
+								<X class="size-3.5" />
+							</button>
+						</form>
+					{:else}
+						<button
+							type="button"
+							onclick={() => {
+								editingSpaceId = null;
+								creatingSpace = true;
+								newSpaceTitle = '';
+							}}
+							class="flex w-full items-center gap-1.5 rounded-lg px-2.5 py-1.5 text-xs text-muted-foreground transition-colors hover:bg-accent hover:text-foreground cursor-pointer"
+						>
+							<Plus class="size-3.5" />
+							<span>{t('newSpaceButton')}</span>
+						</button>
+					{/if}
+				</div>
+			{/if}
 		</div>
 
-		<!-- Derecha: Rollover + Toggle vista Mobile + Buscador/IA/Ajustes en pill flotante -->
+		<!-- Derecha: Rollover + Toggle vista Mobile + Buscador/IA/Ajustes en pill limpio -->
 		<div class="flex items-center gap-1.5 justify-self-end">
 			{#if plannerStore.overdueCount > 0}
 				<Button
 					variant="ghost"
 					size="sm"
-					class={cn(pillClass, 'h-8 px-2.5 text-xs hover:bg-muted/70')}
+					class={cn(pillClass, 'h-8 px-2.5 text-xs hover:bg-muted/60')}
 					title={t('rolloverTitle')}
 					onclick={() => void plannerStore.rolloverOverdue()}
 				>
@@ -468,7 +747,7 @@
 				<Button
 					variant="ghost"
 					size="sm"
-					class={cn(pillClass, 'h-8 px-2.5 text-xs hover:bg-muted/70 sm:hidden')}
+					class={cn(pillClass, 'h-8 px-2.5 text-xs hover:bg-muted/60 sm:hidden')}
 					aria-label={t('plannerView')}
 					onclick={() =>
 						uiStore.setWeekViewMode(uiStore.weekViewMode === 'list' ? 'blocks' : 'list')}
@@ -483,11 +762,11 @@
 				</Button>
 			{/if}
 
-			<div data-no-drag class={cn(pillClass, 'gap-0.5 p-0.5')}>
+			<div data-no-drag class={cn(pillClass, 'h-8 gap-0.5 px-1')}>
 				<Button
 					variant="ghost"
 					size="icon"
-					class="size-7 rounded-full text-foreground/80 hover:bg-muted/70 hover:text-foreground"
+					class="size-6 rounded-full text-muted-foreground hover:bg-muted/70 hover:text-foreground"
 					aria-label={t('search')}
 					title={`${t('search')} (⌘K)`}
 					onclick={() => uiStore.openSearch()}
@@ -498,7 +777,7 @@
 				<Button
 					variant="ghost"
 					size="icon"
-					class="size-7 rounded-full text-foreground/80 hover:bg-muted/70 hover:text-foreground"
+					class="size-6 rounded-full text-muted-foreground hover:bg-muted/70 hover:text-foreground"
 					aria-label={t('aiAssistant')}
 					title={`${t('aiAssistant')} (⌘J)`}
 					onclick={() => uiStore.toggleAi()}
@@ -509,7 +788,7 @@
 				<Button
 					variant="ghost"
 					size="icon"
-					class="size-7 rounded-full text-foreground/80 hover:bg-muted/70 hover:text-foreground"
+					class="size-6 rounded-full text-muted-foreground hover:bg-muted/70 hover:text-foreground"
 					aria-label={t('settings')}
 					title={t('settings')}
 					onclick={() => uiStore.openSettings()}

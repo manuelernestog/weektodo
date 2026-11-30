@@ -352,6 +352,14 @@ class PlannerStore {
 		});
 	}
 
+	async updateSpace(id: string, title: string): Promise<Space> {
+		return this.runAction(async () => {
+			const updated = await commands.updateSpace(id, { title });
+			await Promise.all([this.refreshSpaces(), this.refreshLinkedTasks()]);
+			return updated;
+		});
+	}
+
 	async deleteSpace(id: string): Promise<void> {
 		await this.runAction(async () => {
 			const affectedListIds = this.allLists.filter((l) => l.spaceId === id).map((l) => l.id);

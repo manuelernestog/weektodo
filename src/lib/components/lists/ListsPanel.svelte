@@ -109,7 +109,8 @@
 </script>
 
 <section class="flex h-full min-h-0 flex-col bg-muted/15">
-	<div class="flex flex-wrap items-center justify-between gap-2 border-b px-4 py-2">
+	<!-- Barra compacta solo en móvil hasta la fase de adaptación móvil -->
+	<div class="flex flex-wrap items-center justify-between gap-2 border-b px-4 py-2 sm:hidden">
 		<div class="flex items-center gap-2">
 			<span class="text-xs font-medium text-muted-foreground">{t('spaceLabel')}</span>
 			{#if creatingSpace}
@@ -172,44 +173,6 @@
 				{/if}
 			{/if}
 		</div>
-
-		{#if creatingList}
-			<form onsubmit={handleCreateList} class="flex items-center gap-1">
-				<input
-					type="text"
-					bind:value={newListTitle}
-					placeholder={t('newListPlaceholder')}
-					use:focusOnMount
-					onkeydown={(e) => {
-						if (e.key === 'Escape') {
-							creatingList = false;
-							newListTitle = '';
-						}
-					}}
-					class="h-8 w-44 rounded-md border border-input bg-background px-2.5 text-xs outline-none focus:ring-2 focus:ring-ring"
-				/>
-				<Button type="submit" variant="secondary" size="sm" class="h-8 text-xs">
-					{t('create')}
-				</Button>
-				<Button
-					variant="ghost"
-					size="icon"
-					class="size-8"
-					aria-label={t('cancel')}
-					onclick={() => {
-						creatingList = false;
-						newListTitle = '';
-					}}
-				>
-					<X class="size-3.5" />
-				</Button>
-			</form>
-		{:else}
-			<Button variant="ghost" size="sm" onclick={() => (creatingList = true)}>
-				<Plus class="size-3.5" />
-				{t('newList')}
-			</Button>
-		{/if}
 	</div>
 
 	<div class="flex flex-1 gap-3 overflow-x-auto p-3">
@@ -329,6 +292,53 @@
 					</form>
 				</article>
 			{/each}
+
+			{#if creatingList}
+				<div class="flex w-72 shrink-0 flex-col justify-between rounded-lg border border-dashed border-border bg-card/80 p-3">
+					<form onsubmit={handleCreateList} class="flex flex-col gap-2">
+						<input
+							type="text"
+							bind:value={newListTitle}
+							placeholder={t('newListPlaceholder')}
+							use:focusOnMount
+							onkeydown={(e) => {
+								if (e.key === 'Escape') {
+									creatingList = false;
+									newListTitle = '';
+								}
+							}}
+							class="h-8 w-full rounded-md border border-input bg-background px-2.5 text-xs outline-none focus:ring-2 focus:ring-ring"
+						/>
+						<div class="flex items-center gap-1.5">
+							<Button type="submit" variant="secondary" size="sm" class="h-7 flex-1 text-xs">
+								{t('create')}
+							</Button>
+							<Button
+								type="button"
+								variant="ghost"
+								size="icon"
+								class="size-7"
+								aria-label={t('cancel')}
+								onclick={() => {
+									creatingList = false;
+									newListTitle = '';
+								}}
+							>
+								<X class="size-3.5" />
+							</Button>
+						</div>
+					</form>
+				</div>
+			{:else}
+				<button
+					type="button"
+					onclick={() => (creatingList = true)}
+					class="flex w-72 shrink-0 flex-col items-center justify-center gap-1.5 rounded-lg border border-dashed border-border/80 bg-card/40 p-6 text-muted-foreground transition-colors hover:border-foreground/30 hover:bg-card/80 hover:text-foreground cursor-pointer"
+				>
+					<Plus class="size-4" />
+					<span class="text-xs font-medium">{t('newList')}</span>
+				</button>
+			{/if}
 		{/if}
 	</div>
 </section>

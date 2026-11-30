@@ -76,15 +76,15 @@
 	<Button
 		variant="ghost"
 		size="sm"
-		class="h-7 gap-1.5 rounded-full px-2.5 text-xs font-medium text-foreground/85 hover:bg-muted/70 hover:text-foreground"
+		class="h-8 gap-1.5 rounded-full border border-border/80 bg-card px-3 text-xs font-medium text-foreground/90 hover:bg-muted/60 hover:text-foreground"
 		title={t('jumpToDate')}
 		aria-label={t('jumpToDate')}
 		aria-expanded={open}
 		onclick={togglePopover}
 	>
 		<Calendar class="size-3.5 sm:hidden" />
-		<span class="hidden sm:inline">{plannerStore.weekRangeLabel}</span>
-		<ChevronDown class="size-3.5 opacity-70" />
+		<span class="hidden tabular-nums sm:inline">{plannerStore.weekRangeLabel}</span>
+		<ChevronDown class="size-3.5 opacity-60" />
 	</Button>
 
 	{#if open}
