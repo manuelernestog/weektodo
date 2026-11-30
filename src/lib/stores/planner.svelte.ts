@@ -428,6 +428,32 @@ class PlannerStore {
 		});
 	}
 
+	async clearList(id: string): Promise<void> {
+		await this.runAction(async () => {
+			const tasksInList = await commands.listTasksForLists([id]);
+			const rootIds = tasksInList.filter((task) => task.parentId === null).map((task) => task.id);
+			if (rootIds.length === 0) return;
+
+			const allIds = new Set(tasksInList.map((task) => task.id));
+			if (uiStore.selectedTaskId && allIds.has(uiStore.selectedTaskId)) {
+				uiStore.closeTaskDetail();
+			}
+			if (uiStore.focusTaskId && allIds.has(uiStore.focusTaskId)) {
+				uiStore.closeFocusDrawer();
+			}
+
+			await Promise.all(rootIds.map((taskId) => commands.deleteTask(taskId)));
+			await this.refreshAllTaskViews();
+			toastStore.show(t('listCleared'), {
+				undoLabel: t('undo'),
+				onUndo: async () => {
+					await Promise.all(rootIds.map((taskId) => commands.restoreTask(taskId)));
+					await this.refreshAllTaskViews();
+				}
+			});
+		});
+	}
+
 	async createTaskInDay(scheduledDate: string, title: string): Promise<Task> {
 		return this.runAction(async () => {
 			const created = await commands.createTask({ title, scheduledDate });

@@ -540,9 +540,7 @@
 							class={cn(
 								'flex shrink-0 items-center justify-between gap-1.5 border-b pb-2',
 								isPaper
-									? day.isToday
-										? 'border-foreground'
-										: 'border-(--paper-line)'
+									? cn('px-1.5', day.isToday ? 'border-foreground' : 'border-(--paper-line)')
 									: 'mb-2 border-border/50'
 							)}
 						>
@@ -550,22 +548,25 @@
 								{#if day.isToday}
 									<span class="size-1.5 shrink-0 rounded-full bg-primary" title={t('today')}></span>
 								{/if}
-								<h2
-									class={cn(
-										'truncate text-xs font-semibold',
-										day.isToday ? 'text-foreground' : 'text-foreground/90'
-									)}
-								>
-									{day.weekdayLabel}
-								</h2>
-								<span
-									class={cn(
-										'shrink-0 text-xs',
-										day.isToday ? 'font-medium text-foreground/85' : 'text-muted-foreground'
-									)}
-								>
-									{day.dayNumber} {day.monthShort}
-								</span>
+								<div class="flex min-w-0 items-baseline gap-1.5">
+									<h2
+										class={cn(
+											'truncate font-semibold',
+											isPaper ? 'text-base' : 'text-sm',
+											day.isToday ? 'text-foreground' : 'text-foreground/90'
+										)}
+									>
+										{day.weekdayLabel}
+									</h2>
+									<span
+										class={cn(
+											'shrink-0 text-xs',
+											day.isToday ? 'font-medium text-foreground/85' : 'text-muted-foreground'
+										)}
+									>
+										{day.dayNumber} {day.monthShort}
+									</span>
+								</div>
 							</div>
 							<span
 								class={cn(
@@ -692,6 +693,7 @@
 						<div
 							class={cn(
 								'flex items-center justify-between border-b pb-2',
+								isPaper && 'px-1.5',
 								mDay.isToday ? 'border-foreground' : 'border-(--paper-line)'
 							)}
 						>
@@ -699,8 +701,12 @@
 								{#if mDay.isToday}
 									<span class="size-1.5 shrink-0 rounded-full bg-primary" title={t('today')}></span>
 								{/if}
-								<h2 class="text-sm font-semibold text-foreground">{mDay.weekdayLabel}</h2>
-								<span class="text-xs text-muted-foreground">{mDay.dayNumber} {mDay.monthShort}</span>
+								<div class="flex items-baseline gap-1.5">
+									<h2 class={cn('font-semibold text-foreground', isPaper ? 'text-base' : 'text-sm')}>
+										{mDay.weekdayLabel}
+									</h2>
+									<span class="text-xs text-muted-foreground">{mDay.dayNumber} {mDay.monthShort}</span>
+								</div>
 							</div>
 							<span class="font-mono text-xs text-muted-foreground tabular-nums">
 								{mCompleted}/{mRootTasks.length}
@@ -830,7 +836,7 @@
 							class={cn(
 								'flex items-center justify-between gap-1',
 								isPaper
-									? cn('border-b pb-2', day.isToday ? 'border-foreground' : 'border-(--paper-line)')
+									? cn('border-b px-1.5 pb-2', day.isToday ? 'border-foreground' : 'border-(--paper-line)')
 									: cn(
 											'border-l border-border/40 px-2.5 py-2 first:border-l-0',
 											day.isToday && 'bg-muted/35'
@@ -841,23 +847,25 @@
 								{#if isPaper && day.isToday}
 									<span class="size-1.5 shrink-0 rounded-full bg-primary" title={t('today')}></span>
 								{/if}
-								<span class="truncate text-xs font-semibold text-foreground">
-									{day.weekdayLabel}
-								</span>
-								{#if day.isToday && !isPaper}
-									<span class="shrink-0 rounded-full bg-primary px-1.5 py-0.5 text-[11px] font-medium leading-none text-primary-foreground">
-										{day.dayNumber} {day.monthShort}
+								<div class="flex min-w-0 items-baseline gap-1.5">
+									<span class={cn('truncate font-semibold text-foreground', isPaper ? 'text-base' : 'text-sm')}>
+										{day.weekdayLabel}
 									</span>
-								{:else}
-									<span
-										class={cn(
-											'shrink-0 text-xs',
-											day.isToday ? 'font-medium text-foreground' : 'text-muted-foreground'
-										)}
-									>
-										{day.dayNumber} {day.monthShort}
-									</span>
-								{/if}
+									{#if day.isToday && !isPaper}
+										<span class="shrink-0 rounded-full bg-primary px-1.5 py-0.5 text-[11px] font-medium leading-none text-primary-foreground">
+											{day.dayNumber} {day.monthShort}
+										</span>
+									{:else}
+										<span
+											class={cn(
+												'shrink-0 text-xs',
+												day.isToday ? 'font-medium text-foreground' : 'text-muted-foreground'
+											)}
+										>
+											{day.dayNumber} {day.monthShort}
+										</span>
+									{/if}
+								</div>
 							</div>
 							<span
 								class={cn(

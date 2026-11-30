@@ -1,10 +1,15 @@
 <script lang="ts">
-	import GripVertical from 'lucide-svelte/icons/grip-vertical';
+	import { DropdownMenu } from 'bits-ui';
+	import Check from 'lucide-svelte/icons/check';
+	import EllipsisVertical from 'lucide-svelte/icons/ellipsis-vertical';
+	import Eraser from 'lucide-svelte/icons/eraser';
+	import Pencil from 'lucide-svelte/icons/pencil';
 	import Plus from 'lucide-svelte/icons/plus';
 	import Trash2 from 'lucide-svelte/icons/trash-2';
 	import X from 'lucide-svelte/icons/x';
 	import { Button } from '$lib/components/ui/button';
 	import TaskItem from '$lib/components/tasks/TaskItem.svelte';
+	import type { TaskList } from '$lib/domain/types';
 	import { t } from '$lib/i18n';
 	import { plannerStore } from '$lib/stores/planner.svelte';
 	import { uiStore } from '$lib/stores/ui.svelte';
@@ -12,6 +17,9 @@
 
 	let creatingList = $state(false);
 	let newListTitle = $state('');
+	let editingListId = $state<string | null>(null);
+	let editingListTitle = $state('');
+	let openMenuListId = $state<string | null>(null);
 	let draftByList = $state<Record<string, string>>({});
 	let listInputRefs = $state<Record<string, HTMLInputElement | null>>({});
 	let dragOverTaskListId = $state<string | null>(null);
@@ -37,6 +45,25 @@
 		newListTitle = '';
 		creatingList = false;
 		await plannerStore.createList(title, uiStore.activeSpaceId);
+	}
+
+	function startEditList(list: TaskList) {
+		editingListId = list.id;
+		editingListTitle = list.title;
+	}
+
+	function cancelEditList() {
+		editingListId = null;
+		editingListTitle = '';
+	}
+
+	async function handleSaveListEdit(event: SubmitEvent, listId: string) {
+		event.preventDefault();
+		const title = editingListTitle.trim();
+		const current = plannerStore.lists.find((l) => l.id === listId);
+		cancelEditList();
+		if (!title || title === current?.title) return;
+		await plannerStore.updateListTitle(listId, title);
 	}
 
 	async function handleAddTask(event: SubmitEvent, listId: string) {
@@ -175,35 +202,122 @@
 							<header
 								class={cn(
 									'flex shrink-0 items-center justify-between gap-1.5 border-b pb-2',
-									isPaper ? 'border-(--paper-line)' : 'mb-2 border-border/50'
+									isPaper ? 'border-(--paper-line) px-1.5' : 'mb-2 border-border/50'
 								)}
 							>
-								<div
-									role="button"
-									tabindex="0"
-									draggable="true"
-									title={t('dragListToReorder')}
-									ondragstart={(e) => handleListDragStart(e, list.id)}
-									ondragend={handleListDragEnd}
-									class="flex min-w-0 flex-1 cursor-grab items-center gap-1 active:cursor-grabbing"
-								>
-									<GripVertical class="size-3.5 shrink-0 text-muted-foreground/50 opacity-0 transition-opacity group-hover/list:opacity-100" />
-									<h3 class="truncate text-xs font-semibold text-foreground">{list.title}</h3>
-								</div>
-								<div class="flex shrink-0 items-center gap-1">
-									<span class="font-mono text-[11px] text-muted-foreground tabular-nums">
-										{completedCount}/{rootTasks.length}
-									</span>
-									<button
-										type="button"
-										title={t('deleteList')}
-										aria-label={t('deleteList')}
-										onclick={() => void plannerStore.deleteList(list.id)}
-										class="hidden rounded p-0.5 text-muted-foreground hover:bg-destructive/15 hover:text-destructive group-hover/list:inline-flex cursor-pointer"
+								{#if editingListId === list.id}
+									<form
+										onsubmit={(e) => void handleSaveListEdit(e, list.id)}
+										class="flex w-full items-center gap-1"
 									>
-										<Trash2 class="size-3" />
-									</button>
-								</div>
+										<input
+											type="text"
+											bind:value={editingListTitle}
+											placeholder={t('newListPlaceholder')}
+											use:focusOnMount
+											onkeydown={(e) => {
+												if (e.key === 'Escape') {
+													e.stopPropagation();
+													cancelEditList();
+												}
+											}}
+											class="h-7 min-w-0 flex-1 rounded-md border border-input bg-background px-2 text-xs font-medium outline-none focus:ring-1 focus:ring-ring"
+										/>
+										<button
+											type="submit"
+											aria-label={t('renameList')}
+											class="inline-flex size-6 shrink-0 items-center justify-center rounded-md text-foreground hover:bg-accent cursor-pointer"
+										>
+											<Check class="size-3.5" />
+										</button>
+										<button
+											type="button"
+											aria-label={t('cancel')}
+											onclick={cancelEditList}
+											class="inline-flex size-6 shrink-0 items-center justify-center rounded-md text-muted-foreground hover:bg-accent hover:text-foreground cursor-pointer"
+										>
+											<X class="size-3.5" />
+										</button>
+									</form>
+								{:else}
+									<div
+										role="button"
+										tabindex="0"
+										draggable="true"
+										title={t('dragListToReorder')}
+										ondragstart={(e) => handleListDragStart(e, list.id)}
+										ondragend={handleListDragEnd}
+										class="flex min-w-0 flex-1 cursor-grab items-center active:cursor-grabbing"
+									>
+										<h3
+											class={cn(
+												'truncate font-semibold text-foreground',
+												isPaper ? 'text-base' : 'text-sm'
+											)}
+										>
+											{list.title}
+										</h3>
+									</div>
+									<div class="flex shrink-0 items-center gap-1">
+										<span class="font-mono text-[11px] text-muted-foreground tabular-nums">
+											{completedCount}/{rootTasks.length}
+										</span>
+										<DropdownMenu.Root
+											open={openMenuListId === list.id}
+											onOpenChange={(open) => {
+												openMenuListId = open ? list.id : openMenuListId === list.id ? null : openMenuListId;
+											}}
+										>
+											<DropdownMenu.Trigger
+												title={t('listActions')}
+												aria-label={t('listActions')}
+												class={cn(
+													'inline-flex size-6 shrink-0 items-center justify-center rounded-md text-muted-foreground transition-colors hover:bg-accent hover:text-foreground cursor-pointer',
+													openMenuListId === list.id
+														? 'bg-accent text-foreground'
+														: 'sm:hidden sm:group-hover/list:inline-flex sm:group-focus-within/list:inline-flex'
+												)}
+											>
+												<EllipsisVertical class="size-4" />
+											</DropdownMenu.Trigger>
+											<DropdownMenu.Portal>
+												<DropdownMenu.Content
+													align="end"
+													sideOffset={4}
+													collisionPadding={8}
+													onCloseAutoFocus={(e) => {
+														if (editingListId !== null) e.preventDefault();
+													}}
+													class="z-50 min-w-[11rem] rounded-xl border bg-popover p-1 text-popover-foreground shadow-md outline-none"
+												>
+													<DropdownMenu.Item
+														onSelect={() => startEditList(list)}
+														class="flex cursor-pointer items-center gap-2 rounded-lg px-2.5 py-1.5 text-xs outline-none data-[highlighted]:bg-accent"
+													>
+														<Pencil class="size-3.5 text-muted-foreground" />
+														<span>{t('renameList')}</span>
+													</DropdownMenu.Item>
+													<DropdownMenu.Item
+														disabled={rootTasks.length === 0}
+														onSelect={() => void plannerStore.clearList(list.id)}
+														class="flex cursor-pointer items-center gap-2 rounded-lg px-2.5 py-1.5 text-xs outline-none data-[highlighted]:bg-accent data-[disabled]:pointer-events-none data-[disabled]:opacity-45"
+													>
+														<Eraser class="size-3.5 text-muted-foreground" />
+														<span>{t('clearList')}</span>
+													</DropdownMenu.Item>
+													<DropdownMenu.Separator class="my-1 h-px bg-border/60" />
+													<DropdownMenu.Item
+														onSelect={() => void plannerStore.deleteList(list.id)}
+														class="flex cursor-pointer items-center gap-2 rounded-lg px-2.5 py-1.5 text-xs text-destructive outline-none data-[highlighted]:bg-destructive/15"
+													>
+														<Trash2 class="size-3.5" />
+														<span>{t('deleteList')}</span>
+													</DropdownMenu.Item>
+												</DropdownMenu.Content>
+											</DropdownMenu.Portal>
+										</DropdownMenu.Root>
+									</div>
+								{/if}
 							</header>
 
 							<div class="relative flex min-h-0 flex-1 flex-col">
