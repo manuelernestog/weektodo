@@ -372,7 +372,8 @@
 												title={t('listActions')}
 												aria-label={t('listActions')}
 												class={cn(
-													'inline-flex size-6 shrink-0 items-center justify-center rounded-md text-muted-foreground transition-colors hover:bg-accent hover:text-foreground cursor-pointer',
+													'inline-flex shrink-0 items-center justify-center rounded-md text-muted-foreground transition-colors hover:bg-accent hover:text-foreground cursor-pointer',
+													isPaper ? 'size-6' : 'size-6 sm:size-5',
 													openMenuListId === list.id
 														? 'bg-accent text-foreground'
 														: 'sm:hidden sm:group-hover/list:inline-flex sm:group-focus-within/list:inline-flex'
