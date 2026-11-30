@@ -21,10 +21,10 @@
 	import PlannerMenuContent from './PlannerMenuContent.svelte';
 	import SpaceMenuContent from './SpaceMenuContent.svelte';
 
-	const isMacDesktop =
-		typeof navigator !== 'undefined' &&
-		isTauriRuntime() &&
-		/Mac/i.test(navigator.platform || navigator.userAgent);
+	const isMac =
+		typeof navigator !== 'undefined' && /Mac|iPhone|iPad/i.test(navigator.platform || navigator.userAgent);
+	const isMacDesktop = isTauriRuntime() && isMac;
+	const modPrefix = isMac ? '⌘' : 'Ctrl+';
 
 	let plannerMenuOpen = $state(false);
 	let boardMenuOpen = $state(false);
@@ -275,7 +275,7 @@
 				size="icon"
 				class="size-7 rounded-full text-muted-foreground hover:bg-muted/70 hover:text-foreground sm:size-6"
 				aria-label={t('search')}
-				title={`${t('search')} (⌘K)`}
+				title={`${t('search')} (${modPrefix}K)`}
 				onclick={() => uiStore.openSearch()}
 			>
 				<Search class="size-3.5" />
@@ -286,7 +286,7 @@
 				size="icon"
 				class="size-7 rounded-full text-muted-foreground hover:bg-muted/70 hover:text-foreground sm:size-6"
 				aria-label={t('aiAssistant')}
-				title={`${t('aiAssistant')} (⌘J)`}
+				title={`${t('aiAssistant')} (${modPrefix}J)`}
 				onclick={() => uiStore.toggleAi()}
 			>
 				<Sparkles class="size-3.5" />
@@ -297,7 +297,7 @@
 				size="icon"
 				class="size-7 rounded-full text-muted-foreground hover:bg-muted/70 hover:text-foreground sm:size-6"
 				aria-label={t('settings')}
-				title={t('settings')}
+				title={`${t('settings')} (${modPrefix},)`}
 				onclick={() => uiStore.openSettings()}
 			>
 				<Settings class="size-3.5" />

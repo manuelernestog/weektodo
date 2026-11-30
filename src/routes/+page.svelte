@@ -72,12 +72,42 @@
 				void syncStore.syncNow();
 			}
 		}, 120_000);
+		const handleBoardTabCapture = (event: KeyboardEvent) => {
+			if (!event.ctrlKey || event.metaKey || event.altKey || event.key !== 'Tab') return;
+			if (
+				uiStore.selectedTaskId !== null ||
+				uiStore.settingsOpen ||
+				uiStore.searchOpen ||
+				uiStore.aiOpen ||
+				uiStore.focusTaskId !== null ||
+				uiStore.pendingRecurringDeleteTaskId !== null
+			) {
+				return;
+			}
+			event.preventDefault();
+			event.stopPropagation();
+			cycleBoard(event.shiftKey ? -1 : 1);
+		};
+		window.addEventListener('keydown', handleBoardTabCapture, { capture: true });
 		return () => {
 			clearInterval(timer);
 			clearInterval(syncTimer);
+			window.removeEventListener('keydown', handleBoardTabCapture, { capture: true });
 			mcpStore.destroy();
 		};
 	});
+
+	function cycleBoard(step: 1 | -1) {
+		const boardIds: (string | null)[] = [null, ...plannerStore.spaces.map((s) => s.id)];
+		if (boardIds.length <= 1) return;
+		const currentIdx = boardIds.indexOf(uiStore.activeSpaceId);
+		const baseIdx = currentIdx >= 0 ? currentIdx : 0;
+		const nextIdx = (baseIdx + step + boardIds.length) % boardIds.length;
+		const nextId = boardIds[nextIdx] ?? null;
+		if (nextId !== uiStore.activeSpaceId) {
+			void plannerStore.setActiveSpace(nextId);
+		}
+	}
 
 	function isEditableElement(target: EventTarget | null): boolean {
 		if (!(target instanceof HTMLElement)) return false;
@@ -99,6 +129,11 @@
 		if ((event.metaKey || event.ctrlKey) && event.key.toLowerCase() === 'j') {
 			event.preventDefault();
 			uiStore.toggleAi();
+			return;
+		}
+		if ((event.metaKey || event.ctrlKey) && event.key === ',') {
+			event.preventDefault();
+			uiStore.toggleSettings();
 			return;
 		}
 		if (event.ctrlKey || event.metaKey) return;

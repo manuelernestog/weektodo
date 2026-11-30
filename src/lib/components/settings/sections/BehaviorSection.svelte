@@ -93,9 +93,4 @@
 			<p class="mt-2 text-[11px] text-muted-foreground">{notifMessage}</p>
 		{/if}
 	</div>
-
-	<div class="rounded-lg border bg-card p-3.5">
-		<div class="text-xs font-medium">{t('shortcutsTitle')}</div>
-		<p class="mt-1 text-[11px] text-muted-foreground">{t('shortcutsHint')}</p>
-	</div>
 </div>

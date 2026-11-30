@@ -3,6 +3,7 @@
 	import Database from 'lucide-svelte/icons/database';
 	import Eye from 'lucide-svelte/icons/eye';
 	import Info from 'lucide-svelte/icons/info';
+	import Keyboard from 'lucide-svelte/icons/keyboard';
 	import SlidersHorizontal from 'lucide-svelte/icons/sliders-horizontal';
 	import Sparkles from 'lucide-svelte/icons/sparkles';
 	import Workflow from 'lucide-svelte/icons/workflow';
@@ -12,7 +13,7 @@
 	import { APP_INFO } from '$lib/domain/app-info';
 	import { t, type TranslationKey } from '$lib/i18n';
 	import { plannerStore } from '$lib/stores/planner.svelte';
-	import { uiStore } from '$lib/stores/ui.svelte';
+	import { uiStore, type SettingsSectionId } from '$lib/stores/ui.svelte';
 	import { cn } from '$lib/utils';
 	import AboutSection from './sections/AboutSection.svelte';
 	import AiSection from './sections/AiSection.svelte';
@@ -21,14 +22,14 @@
 	import DataSection from './sections/DataSection.svelte';
 	import GeneralSection from './sections/GeneralSection.svelte';
 	import PlusSection from './sections/PlusSection.svelte';
+	import ShortcutsSection from './sections/ShortcutsSection.svelte';
 	import SyncSection from './sections/SyncSection.svelte';
 
-	type SectionId = 'general' | 'appearance' | 'behavior' | 'sync' | 'ai' | 'data' | 'plus' | 'about';
-
-	const SECTIONS: { id: SectionId; labelKey: TranslationKey; icon: typeof SlidersHorizontal }[] = [
+	const SECTIONS: { id: SettingsSectionId; labelKey: TranslationKey; icon: typeof SlidersHorizontal }[] = [
 		{ id: 'general', labelKey: 'sectionGeneral', icon: SlidersHorizontal },
 		{ id: 'appearance', labelKey: 'sectionAppearance', icon: Eye },
 		{ id: 'behavior', labelKey: 'sectionBehavior', icon: Workflow },
+		{ id: 'shortcuts', labelKey: 'sectionShortcuts', icon: Keyboard },
 		{ id: 'sync', labelKey: 'sectionSync', icon: Cloud },
 		{ id: 'ai', labelKey: 'sectionAi', icon: Sparkles },
 		{ id: 'data', labelKey: 'sectionData', icon: Database },
@@ -36,7 +37,6 @@
 		{ id: 'about', labelKey: 'sectionAbout', icon: Info }
 	];
 
-	let activeSection = $state<SectionId>('general');
 	let statusMessage = $state<string | null>(null);
 	let statusIsError = $state(false);
 	let confirmClearAllOpen = $state(false);
@@ -112,10 +112,10 @@
 					{@const Icon = section.icon}
 					<button
 						type="button"
-						onclick={() => (activeSection = section.id)}
+						onclick={() => uiStore.setSettingsSection(section.id)}
 						class={cn(
 							'inline-flex shrink-0 items-center gap-1.5 rounded-md px-2.5 py-1.5 text-xs font-medium transition-colors cursor-pointer',
-							activeSection === section.id
+							uiStore.settingsSection === section.id
 								? 'bg-secondary text-foreground'
 								: 'text-muted-foreground hover:text-foreground'
 						)}
@@ -129,14 +129,14 @@
 			<div class="flex min-h-0 flex-1">
 				<!-- Desktop: menú lateral de secciones -->
 				<aside class="hidden w-48 shrink-0 flex-col gap-1 border-r bg-muted/20 p-2.5 sm:flex">
-					{#each SECTIONS.slice(0, 6) as section (section.id)}
+					{#each SECTIONS.slice(0, 7) as section (section.id)}
 						{@const Icon = section.icon}
 						<button
 							type="button"
-							onclick={() => (activeSection = section.id)}
+							onclick={() => uiStore.setSettingsSection(section.id)}
 							class={cn(
 								'flex items-center gap-2.5 rounded-md px-3 py-2 text-left text-xs font-medium transition-colors cursor-pointer',
-								activeSection === section.id
+								uiStore.settingsSection === section.id
 									? 'bg-primary text-primary-foreground shadow-xs'
 									: 'text-muted-foreground hover:bg-accent hover:text-foreground'
 							)}
@@ -147,14 +147,14 @@
 					{/each}
 
 					<div class="mt-auto space-y-1 border-t pt-2">
-						{#each SECTIONS.slice(6) as section (section.id)}
+						{#each SECTIONS.slice(7) as section (section.id)}
 							{@const Icon = section.icon}
 							<button
 								type="button"
-								onclick={() => (activeSection = section.id)}
+								onclick={() => uiStore.setSettingsSection(section.id)}
 								class={cn(
 									'flex w-full items-center gap-2.5 rounded-md px-3 py-2 text-left text-xs font-medium transition-colors cursor-pointer',
-									activeSection === section.id
+									uiStore.settingsSection === section.id
 										? 'bg-primary text-primary-foreground shadow-xs'
 										: 'text-muted-foreground hover:bg-accent hover:text-foreground'
 								)}
@@ -165,7 +165,7 @@
 									<span
 										class={cn(
 											'shrink-0 text-[10px] font-normal',
-											activeSection === section.id
+											uiStore.settingsSection === section.id
 												? 'text-primary-foreground/80'
 												: 'text-muted-foreground/70'
 										)}
@@ -180,20 +180,22 @@
 
 				<!-- Contenido de la sección activa -->
 				<div class="flex-1 overflow-y-auto p-4 sm:p-5">
-					{#if activeSection === 'general'}
+					{#if uiStore.settingsSection === 'general'}
 						<GeneralSection />
-					{:else if activeSection === 'appearance'}
+					{:else if uiStore.settingsSection === 'appearance'}
 						<AppearanceSection />
-					{:else if activeSection === 'behavior'}
+					{:else if uiStore.settingsSection === 'behavior'}
 						<BehaviorSection />
-					{:else if activeSection === 'sync'}
-						<SyncSection onOpenPlus={() => (activeSection = 'plus')} />
-					{:else if activeSection === 'ai'}
-						<AiSection onOpenPlus={() => (activeSection = 'plus')} />
-					{:else if activeSection === 'plus'}
+					{:else if uiStore.settingsSection === 'shortcuts'}
+						<ShortcutsSection />
+					{:else if uiStore.settingsSection === 'sync'}
+						<SyncSection onOpenPlus={() => uiStore.setSettingsSection('plus')} />
+					{:else if uiStore.settingsSection === 'ai'}
+						<AiSection onOpenPlus={() => uiStore.setSettingsSection('plus')} />
+					{:else if uiStore.settingsSection === 'plus'}
 						<PlusSection />
-					{:else if activeSection === 'about'}
-						<AboutSection onOpenPlus={() => (activeSection = 'plus')} />
+					{:else if uiStore.settingsSection === 'about'}
+						<AboutSection onOpenPlus={() => uiStore.setSettingsSection('plus')} />
 					{:else}
 						<DataSection
 							{statusMessage}

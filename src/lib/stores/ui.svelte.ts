@@ -6,6 +6,16 @@ import type { Locale } from '$lib/i18n';
 export type MobileTab = 'week' | 'lists';
 export type BoardColumnsMode = 'match_days' | 'custom';
 export type UiStyle = 'paper' | 'cards';
+export type SettingsSectionId =
+	| 'general'
+	| 'appearance'
+	| 'behavior'
+	| 'shortcuts'
+	| 'sync'
+	| 'ai'
+	| 'data'
+	| 'plus'
+	| 'about';
 
 export interface AppPreferencesPayload {
 	version: 1;
@@ -180,6 +190,7 @@ class UiStore {
 	timeFormat = $state<TimeFormat>(loadTimeFormat());
 	splitRatio = $state<number>(loadSplitRatio());
 	settingsOpen = $state<boolean>(false);
+	settingsSection = $state<SettingsSectionId>('general');
 	searchOpen = $state<boolean>(false);
 	aiOpen = $state<boolean>(false);
 
@@ -263,12 +274,32 @@ class UiStore {
 		this.draggingTaskId = taskId;
 	}
 
-	openSettings() {
+	openSettings(section?: SettingsSectionId) {
+		if (section) {
+			this.settingsSection = section;
+		}
 		this.settingsOpen = true;
 	}
 
 	closeSettings() {
 		this.settingsOpen = false;
+	}
+
+	setSettingsSection(section: SettingsSectionId) {
+		this.settingsSection = section;
+	}
+
+	toggleSettings(section?: SettingsSectionId) {
+		if (section) {
+			if (this.settingsOpen && this.settingsSection === section) {
+				this.settingsOpen = false;
+			} else {
+				this.settingsSection = section;
+				this.settingsOpen = true;
+			}
+			return;
+		}
+		this.settingsOpen = !this.settingsOpen;
 	}
 
 	openSearch() {
