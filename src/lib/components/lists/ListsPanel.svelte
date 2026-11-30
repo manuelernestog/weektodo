@@ -14,13 +14,14 @@
 		NEW_SPACE_OPTION,
 		uiStore
 	} from '$lib/stores/ui.svelte';
-	import { cn, focusOnMount } from '$lib/utils';
+	import { cn, focusOnMount, scrollFade } from '$lib/utils';
 
 	let creatingSpace = $state(false);
 	let newSpaceTitle = $state('');
 	let creatingList = $state(false);
 	let newListTitle = $state('');
 	let draftByList = $state<Record<string, string>>({});
+	let listInputRefs = $state<Record<string, HTMLInputElement | null>>({});
 	let dragOverTaskListId = $state<string | null>(null);
 	let draggingListId = $state<string | null>(null);
 	let dragOverReorderListId = $state<string | null>(null);
@@ -36,6 +37,7 @@
 			? Math.max(1, plannerStore.weekDays.length)
 			: uiStore.boardColumnsCount
 	);
+	const isPaper = $derived(uiStore.uiStyle === 'paper');
 
 	function handleSpaceChange(value: string) {
 		if (value === NEW_SPACE_OPTION) {
@@ -116,9 +118,13 @@
 <section
 	class={cn(
 		'flex h-full min-h-0 flex-col bg-transparent',
-		uiStore.layoutMode === 'split'
-			? 'px-3 pb-3 pt-1 sm:px-4 sm:pb-4 sm:pt-1.5'
-			: 'p-3 sm:p-4'
+		isPaper
+			? uiStore.layoutMode === 'split'
+				? 'px-4 pb-4 pt-2 sm:px-6 sm:pb-5 sm:pt-3'
+				: 'px-4 py-4 sm:px-6 sm:py-5'
+			: uiStore.layoutMode === 'split'
+				? 'px-3 pb-3 pt-1 sm:px-4 sm:pb-4 sm:pt-1.5'
+				: 'p-3 sm:p-4'
 	)}
 >
 	<!-- Barra compacta solo en móvil hasta la fase de adaptación móvil -->
@@ -187,7 +193,7 @@
 		</div>
 	</div>
 
-	<div class="flex flex-1 min-h-0 flex-col overflow-x-auto overflow-y-hidden">
+	<div class="hover-scrollbar flex flex-1 min-h-0 flex-col overflow-x-auto overflow-y-hidden">
 		{#if plannerStore.lists.length === 0 && !creatingList}
 			<div class="flex flex-1 flex-col items-center justify-center rounded-xl border border-dashed border-border/80 bg-card/50 p-6 text-center">
 				<p class="text-sm text-muted-foreground">
@@ -200,8 +206,8 @@
 			</div>
 		{:else}
 			<div
-				style="grid-auto-columns: max(156px, calc((100% - ({boardCols} - 1) * 0.75rem) / {boardCols}));"
-				class="grid flex-1 min-h-0 grid-flow-col gap-3"
+				style="grid-auto-columns: max(156px, calc((100% - ({boardCols} - 1) * {isPaper ? '1.25rem' : '0.75rem'}) / {boardCols}));"
+				class={cn('grid flex-1 min-h-0 grid-flow-col grid-rows-[minmax(0,1fr)]', isPaper ? 'gap-5' : 'gap-3')}
 			>
 				{#each plannerStore.lists as list (list.id)}
 					{@const rootTasks = plannerStore.getRootTasksForList(list.id)}
@@ -244,14 +250,28 @@
 						}}
 						ondrop={(e) => void handleDropOnList(e, list.id)}
 						class={cn(
-							'group/list flex min-h-[180px] min-w-0 flex-col justify-between rounded-xl border border-border/80 bg-card p-3 shadow-xs transition-colors',
-							draggingListId === list.id && 'opacity-50',
-							dragOverTaskListId === list.id && 'border-primary/60 bg-primary/5 ring-1 ring-inset ring-primary/30',
-							dragOverReorderListId === list.id && 'border-primary ring-2 ring-primary/30'
+							'group/list flex h-full min-h-[120px] min-w-0 flex-col transition-colors',
+							isPaper
+								? cn(
+										draggingListId === list.id && 'opacity-50',
+										dragOverTaskListId === list.id && 'rounded-md bg-primary/5 ring-1 ring-inset ring-primary/30',
+										dragOverReorderListId === list.id && 'rounded-md ring-2 ring-primary/40'
+									)
+								: cn(
+										'justify-between rounded-xl border border-border/80 bg-card p-3 shadow-xs',
+										draggingListId === list.id && 'opacity-50',
+										dragOverTaskListId === list.id && 'border-primary/60 bg-primary/5 ring-1 ring-inset ring-primary/30',
+										dragOverReorderListId === list.id && 'border-primary ring-2 ring-primary/30'
+									)
 						)}
 					>
 						<div class="flex min-h-0 flex-1 flex-col">
-							<header class="mb-2 flex items-center justify-between gap-1.5 border-b border-border/50 pb-2">
+							<header
+								class={cn(
+									'flex shrink-0 items-center justify-between gap-1.5 border-b pb-2',
+									isPaper ? 'border-(--paper-line)' : 'mb-2 border-border/50'
+								)}
+							>
 								<div
 									role="button"
 									tabindex="0"
@@ -280,8 +300,8 @@
 								</div>
 							</header>
 
-							{#if rootTasks.length > 0}
-								<div class="mb-2 h-[2px] w-full overflow-hidden rounded-full bg-secondary">
+							{#if rootTasks.length > 0 && !isPaper}
+								<div class="mb-2 h-[2px] shrink-0 w-full overflow-hidden rounded-full bg-secondary">
 									<div
 										class="h-full bg-primary/75 transition-all"
 										style="width: {progressPct}%"
@@ -289,32 +309,90 @@
 								</div>
 							{/if}
 
-							<div class="flex-1 min-h-0 space-y-0.5 overflow-y-auto pr-0.5">
-								{#each rootTasks as task (task.id)}
-									<TaskItem
-										{task}
-										subtasks={plannerStore.getSubtasksFor(task.id, plannerStore.listTasks)}
-									/>
-								{/each}
+							<div class="relative flex min-h-0 flex-1 flex-col">
+								<div
+									use:scrollFade
+									class={cn(
+										'hover-scrollbar flex-1 min-h-0 overflow-y-auto overflow-x-hidden',
+										isPaper ? 'flex flex-col' : 'space-y-0.5 pb-2 pr-0.5'
+									)}
+								>
+									{#each rootTasks as task (task.id)}
+										<TaskItem
+											{task}
+											subtasks={plannerStore.getSubtasksFor(task.id, plannerStore.listTasks)}
+										/>
+									{/each}
+
+									{#if isPaper}
+										<form
+											onsubmit={(e) => void handleAddTask(e, list.id)}
+											class="flex h-7 shrink-0 items-center border-b border-(--paper-line) px-1"
+										>
+											<div
+												class={cn(
+													'flex w-full items-center gap-1.5 text-muted-foreground transition-opacity',
+													(draftByList[list.id] ?? '').length > 0
+														? 'opacity-100'
+														: 'opacity-0 group-hover/list:opacity-100 focus-within:opacity-100'
+												)}
+											>
+												<Plus class="size-3.5 shrink-0" />
+												<input
+													type="text"
+													bind:this={listInputRefs[list.id]}
+													bind:value={draftByList[list.id]}
+													placeholder={t('addTaskPlaceholder')}
+													class="w-full bg-transparent text-xs text-foreground outline-none placeholder:text-muted-foreground/75"
+												/>
+											</div>
+										</form>
+
+										<!-- svelte-ignore a11y_click_events_have_key_events, a11y_no_static_element_interactions -->
+										<div
+											onclick={() => listInputRefs[list.id]?.focus()}
+											class="flex-1 basis-0 min-h-0 cursor-text overflow-hidden"
+										>
+											{#each Array.from({ length: 40 }, (_, i) => i) as idx (idx)}
+												<div class="h-7 border-b border-(--paper-line)"></div>
+											{/each}
+										</div>
+									{/if}
+								</div>
+
+								<div
+									aria-hidden="true"
+									class={cn(
+										'fade-bottom-overlay pointer-events-none absolute inset-x-0 bottom-0 h-8 bg-gradient-to-t to-transparent',
+										isPaper ? 'from-background via-background/80' : 'from-card via-card/80'
+									)}
+								></div>
 							</div>
 						</div>
 
-						<form onsubmit={(e) => void handleAddTask(e, list.id)} class="mt-2 border-t border-border/40 pt-2">
-							<div class="flex items-center gap-1.5 rounded-md px-1 py-1 text-muted-foreground transition-colors focus-within:bg-muted/60 focus-within:text-foreground">
-								<Plus class="size-3.5 shrink-0" />
-								<input
-									type="text"
-									bind:value={draftByList[list.id]}
-									placeholder={t('addTaskPlaceholder')}
-									class="w-full bg-transparent text-xs outline-none placeholder:text-muted-foreground/70"
-								/>
-							</div>
-						</form>
+						{#if !isPaper}
+							<form onsubmit={(e) => void handleAddTask(e, list.id)} class="mt-2 border-t border-border/40 pt-2">
+								<div class="flex items-center gap-1.5 rounded-md px-1 py-1 text-muted-foreground transition-colors focus-within:bg-muted/60 focus-within:text-foreground">
+									<Plus class="size-3.5 shrink-0" />
+									<input
+										type="text"
+										bind:value={draftByList[list.id]}
+										placeholder={t('addTaskPlaceholder')}
+										class="w-full bg-transparent text-xs outline-none placeholder:text-muted-foreground/70"
+									/>
+								</div>
+							</form>
+						{/if}
 					</article>
 				{/each}
 
 				{#if creatingList}
-					<div class="flex min-h-[180px] min-w-0 flex-col justify-between rounded-xl border border-dashed border-border bg-card/80 p-3">
+					<div
+						class={cn(
+							'flex h-full min-h-[120px] min-w-0 flex-col',
+							!isPaper && 'justify-between rounded-xl border border-dashed border-border bg-card/80 p-3'
+						)}
+					>
 						<form onsubmit={handleCreateList} class="flex flex-col gap-2">
 							<input
 								type="text"
@@ -349,11 +427,27 @@
 							</div>
 						</form>
 					</div>
+				{:else if isPaper}
+					<button
+						type="button"
+						onclick={() => (creatingList = true)}
+						class="group/newlist flex h-full min-h-[120px] min-w-0 flex-col text-left cursor-pointer"
+					>
+						<span class="flex w-full shrink-0 items-center gap-1.5 border-b border-dashed border-(--paper-line) pb-2 text-xs font-semibold text-muted-foreground transition-colors group-hover/newlist:text-foreground">
+							<Plus class="size-3.5 shrink-0" />
+							<span>{t('newList')}</span>
+						</span>
+						<span class="block w-full flex-1 basis-0 min-h-0 overflow-hidden opacity-45 transition-opacity group-hover/newlist:opacity-100">
+							{#each Array.from({ length: 40 }, (_, i) => i) as idx (idx)}
+								<span class="block h-7 border-b border-dashed border-(--paper-line)"></span>
+							{/each}
+						</span>
+					</button>
 				{:else}
 					<button
 						type="button"
 						onclick={() => (creatingList = true)}
-						class="flex min-h-[180px] min-w-0 flex-col items-center justify-center gap-1.5 rounded-xl border border-dashed border-border/80 bg-card/50 p-4 text-muted-foreground transition-colors hover:border-foreground/30 hover:bg-card hover:text-foreground cursor-pointer"
+						class="flex h-full min-h-[120px] min-w-0 flex-col items-center justify-center gap-1.5 rounded-xl border border-dashed border-border/80 bg-card/50 p-4 text-muted-foreground transition-colors hover:border-foreground/30 hover:bg-card hover:text-foreground cursor-pointer"
 					>
 						<Plus class="size-4" />
 						<span class="text-xs font-medium">{t('newList')}</span>

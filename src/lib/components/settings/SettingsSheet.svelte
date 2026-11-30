@@ -501,6 +501,39 @@
               </h3>
               <div class="divide-y rounded-lg border bg-card">
                 <div class="flex items-center justify-between gap-3 p-3.5">
+                  <span class="text-xs font-medium">{t("uiStyle")}</span>
+                  <div class="inline-flex rounded-md border bg-muted/40 p-0.5">
+                    <Button
+                      variant={uiStore.uiStyle === "paper" ? "secondary" : "ghost"}
+                      size="sm"
+                      class="h-7 px-2.5 text-xs"
+                      onclick={() => uiStore.setUiStyle("paper")}
+                    >
+                      {t("uiStylePaper")}
+                    </Button>
+                    <Button
+                      variant={uiStore.uiStyle === "cards" ? "secondary" : "ghost"}
+                      size="sm"
+                      class="h-7 px-2.5 text-xs"
+                      onclick={() => uiStore.setUiStyle("cards")}
+                    >
+                      {t("uiStyleCards")}
+                    </Button>
+                  </div>
+                </div>
+
+                <div class="flex items-center justify-between gap-3 p-3.5">
+                  <div class="space-y-0.5">
+                    <span class="text-xs font-medium">{t("compactTasks")}</span>
+                    <p class="text-[11px] text-muted-foreground">{t("compactTasksDesc")}</p>
+                  </div>
+                  <Switch
+                    checked={uiStore.compactTasks}
+                    onCheckedChange={(val) => uiStore.setCompactTasks(Boolean(val))}
+                  />
+                </div>
+
+                <div class="flex items-center justify-between gap-3 p-3.5">
                   <span class="text-xs font-medium">{t("theme")}</span>
                   <div class="inline-flex rounded-md border bg-muted/40 p-0.5">
                     <Button

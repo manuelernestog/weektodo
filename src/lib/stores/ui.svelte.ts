@@ -5,6 +5,7 @@ import type { Locale } from '$lib/i18n';
 
 export type MobileTab = 'week' | 'lists';
 export type BoardColumnsMode = 'match_days' | 'custom';
+export type UiStyle = 'paper' | 'cards';
 
 export interface AppPreferencesPayload {
 	version: 1;
@@ -13,6 +14,8 @@ export interface AppPreferencesPayload {
 	locale: Locale;
 	darkMode: boolean;
 	accentColor?: AccentColorId;
+	uiStyle?: UiStyle;
+	compactTasks?: boolean;
 	weekStartsOn: 0 | 1;
 	visibleDays: number[];
 	weekViewMode: WeekViewMode;
@@ -33,6 +36,8 @@ const KEYS = {
 	autoRollover: 'weektodo_auto_rollover',
 	darkMode: 'weektodo_dark_mode',
 	accentColor: 'weektodo_accent_color',
+	uiStyle: 'weektodo_ui_style',
+	compactTasks: 'weektodo_compact_tasks',
 	weekStartsOn: 'weektodo_week_starts_on',
 	hideWeekends: 'weektodo_hide_weekends',
 	visibleDays: 'weektodo_visible_days',
@@ -88,6 +93,10 @@ function applyAccentColorAttribute(color: AccentColorId): void {
 
 function loadWeekViewMode(): WeekViewMode {
 	return readStorage(KEYS.weekViewMode) === 'blocks' ? 'blocks' : 'list';
+}
+
+function loadUiStyle(): UiStyle {
+	return readStorage(KEYS.uiStyle) === 'paper' ? 'paper' : 'cards';
 }
 
 function loadBoardColumnsMode(): BoardColumnsMode {
@@ -146,6 +155,8 @@ class UiStore {
 	activeSpaceId = $state<string | null>(null);
 	darkMode = $state<boolean>(loadBoolean(KEYS.darkMode, false));
 	accentColor = $state<AccentColorId>(loadAccentColor());
+	uiStyle = $state<UiStyle>(loadUiStyle());
+	compactTasks = $state<boolean>(loadBoolean(KEYS.compactTasks, true));
 	selectedTaskId = $state<string | null>(null);
 	focusTaskId = $state<string | null>(null);
 	pendingRecurringDeleteTaskId = $state<string | null>(null);
@@ -296,6 +307,16 @@ class UiStore {
 		applyAccentColorAttribute(color);
 	}
 
+	setUiStyle(style: UiStyle) {
+		this.uiStyle = style;
+		writeStorage(KEYS.uiStyle, style);
+	}
+
+	setCompactTasks(enabled: boolean) {
+		this.compactTasks = enabled;
+		writeStorage(KEYS.compactTasks, String(enabled));
+	}
+
 	setAutoRollover(enabled: boolean) {
 		this.autoRollover = enabled;
 		writeStorage(KEYS.autoRollover, String(enabled));
@@ -375,6 +396,8 @@ class UiStore {
 			locale,
 			darkMode: this.darkMode,
 			accentColor: this.accentColor,
+			uiStyle: this.uiStyle,
+			compactTasks: this.compactTasks,
 			weekStartsOn: this.weekStartsOn,
 			visibleDays: [...this.visibleDays],
 			weekViewMode: this.weekViewMode,
@@ -404,6 +427,8 @@ class UiStore {
 		}
 		if (typeof parsed.darkMode === 'boolean') this.setDarkMode(parsed.darkMode);
 		if (isAccentColorId(parsed.accentColor)) this.setAccentColor(parsed.accentColor);
+		if (parsed.uiStyle === 'paper' || parsed.uiStyle === 'cards') this.setUiStyle(parsed.uiStyle);
+		if (typeof parsed.compactTasks === 'boolean') this.setCompactTasks(parsed.compactTasks);
 		if (parsed.weekStartsOn === 0 || parsed.weekStartsOn === 1) {
 			this.setWeekStartsOn(parsed.weekStartsOn);
 		}

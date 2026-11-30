@@ -801,7 +801,13 @@
 	</header>
 
 	<!-- Desktop: 3 modos de layout -->
-	<main bind:this={splitContainer} class="hidden min-h-0 flex-1 flex-col bg-muted/35 dark:bg-background sm:flex">
+	<main
+		bind:this={splitContainer}
+		class={cn(
+			'hidden min-h-0 flex-1 flex-col sm:flex',
+			uiStore.uiStyle === 'paper' ? 'bg-background' : 'bg-muted/35 dark:bg-background'
+		)}
+	>
 		{#if uiStore.layoutMode === 'week'}
 			<div class="min-h-0 flex-1">
 				<WeekPanel mode={uiStore.weekViewMode} />
@@ -819,14 +825,26 @@
 				aria-orientation="horizontal"
 				aria-label="Redimensionar paneles"
 				onpointerdown={startSplitResize}
-				class="group flex h-2.5 shrink-0 cursor-row-resize items-center justify-center bg-transparent"
+				class={cn(
+					'group flex shrink-0 cursor-row-resize items-center justify-center bg-transparent',
+					uiStore.uiStyle === 'paper' ? 'mx-4 h-2.5 sm:mx-6' : 'h-2.5'
+				)}
 			>
-				<span
-					class={cn(
-						'h-1 w-12 rounded-full bg-border/80 transition-colors group-hover:bg-foreground/35',
-						isResizing && 'bg-primary/60'
-					)}
-				></span>
+				{#if uiStore.uiStyle === 'paper'}
+					<span
+						class={cn(
+							'h-px w-full bg-border/80 transition-colors group-hover:h-[2px] group-hover:bg-foreground/35',
+							isResizing && 'h-[2px] bg-primary/60'
+						)}
+					></span>
+				{:else}
+					<span
+						class={cn(
+							'h-1 w-12 rounded-full bg-border/80 transition-colors group-hover:bg-foreground/35',
+							isResizing && 'bg-primary/60'
+						)}
+					></span>
+				{/if}
 			</div>
 			<div class="min-h-0 flex-1">
 				<ListsPanel />

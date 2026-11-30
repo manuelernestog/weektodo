@@ -20,6 +20,7 @@
 	--destructive: oklch(0.58 0.22 27);
 	--destructive-foreground: oklch(0.985 0 0);
 	--border: oklch(0.91 0.005 240);
+	--paper-line: oklch(0.90 0.004 240);
 	--input: oklch(0.91 0.005 240);
 	--ring: oklch(0.65 0.02 250);
 	--radius: 0.5rem;
@@ -43,6 +44,7 @@
 	--destructive: oklch(0.65 0.2 25);
 	--destructive-foreground: oklch(0.985 0 0);
 	--border: oklch(0.27 0.01 250);
+	--paper-line: oklch(0.25 0.008 250);
 	--input: oklch(0.27 0.01 250);
 	--ring: oklch(0.55 0.02 250);
 }
@@ -140,4 +142,42 @@
 		@apply bg-background text-foreground;
 		font-feature-settings: "rlig" 1, "calt" 1;
 	}
+}
+
+.fade-bottom-overlay {
+	opacity: 0;
+	transition: opacity 150ms ease;
+}
+
+[data-fade-bottom] > .fade-bottom-overlay {
+	opacity: 1;
+}
+
+.hover-scrollbar {
+	scrollbar-width: thin;
+	scrollbar-color: transparent transparent;
+}
+
+.hover-scrollbar:hover,
+.hover-scrollbar:focus-within {
+	scrollbar-color: color-mix(in oklch, var(--muted-foreground) 35%, transparent) transparent;
+}
+
+.hover-scrollbar::-webkit-scrollbar {
+	width: 5px;
+	height: 5px;
+}
+
+.hover-scrollbar::-webkit-scrollbar-track {
+	background: transparent;
+}
+
+.hover-scrollbar::-webkit-scrollbar-thumb {
+	background: transparent;
+	border-radius: 9999px;
+}
+
+.hover-scrollbar:hover::-webkit-scrollbar-thumb,
+.hover-scrollbar:focus-within::-webkit-scrollbar-thumb {
+	background: color-mix(in oklch, var(--muted-foreground) 35%, transparent);
 }
