@@ -211,9 +211,9 @@ export function formatMinutes(minutes: number, timeFormat: TimeFormat = '24h'): 
 	if (timeFormat === '24h') {
 		return `${String(hours24).padStart(2, '0')}:${mm}`;
 	}
-	const suffix = hours24 >= 12 ? 'p' : 'a';
+	const suffix = hours24 >= 12 ? 'PM' : 'AM';
 	const h12 = hours24 % 12 === 0 ? 12 : hours24 % 12;
-	return `${h12}:${mm}${suffix}`;
+	return `${h12}:${mm} ${suffix}`;
 }
 
 export function formatMinutes24Input(minutes: number): string {
