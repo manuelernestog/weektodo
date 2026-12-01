@@ -272,11 +272,11 @@
 			/>
 
 			<div class="flex-1 space-y-3.5 overflow-y-auto px-5 py-4">
-				<div class="flex items-start gap-3">
+				<div class="flex items-start gap-2 ml-1">
 					<Checkbox
 						checked={task.completed}
 						onCheckedChange={(val) => void plannerStore.toggleTask(task.id, Boolean(val))}
-						class="mt-1.5"
+						class="mt-1.5 border-foreground/35 hover:border-foreground/55"
 					/>
 					<div
 						class="title-grow-wrap min-w-0 flex-1 text-base font-semibold leading-snug"
