@@ -28,6 +28,7 @@
 		editScope: 'single' | 'future' | 'all';
 		draftDate: string;
 		draftStartTime: string;
+		placement?: 'header' | 'inline';
 		onClosePanel: () => void;
 	}
 
@@ -39,8 +40,15 @@
 		editScope,
 		draftDate,
 		draftStartTime,
+		placement = 'header',
 		onClosePanel
 	}: Props = $props();
+
+	const panelContainerClass = $derived(
+		placement === 'inline'
+			? 'rounded-lg border bg-muted/25 p-3'
+			: 'border-b bg-muted/25 px-4 py-3'
+	);
 
 	const DURATION_PRESETS = [30, 60, 90, 120];
 	const WEEKDAY_CHIPS = [
@@ -235,8 +243,8 @@
 	}
 </script>
 
-{#if activePanel === 'move'}
-	<div class="space-y-2.5 border-b bg-muted/25 px-4 py-3">
+{#if placement === 'header' && activePanel === 'move'}
+	<div class={cn('space-y-2.5', panelContainerClass)}>
 		<div class="flex flex-wrap items-center gap-2">
 			<Button
 				variant="outline"
@@ -269,8 +277,8 @@
 			</div>
 		{/if}
 	</div>
-{:else if activePanel === 'time' && isRoot}
-	<div class="space-y-2.5 border-b bg-muted/25 px-4 py-3">
+{:else if placement === 'inline' && activePanel === 'time' && isRoot}
+	<div class={cn('space-y-2.5', panelContainerClass)}>
 		{#if task.scheduledDate}
 			<div class="flex items-center gap-2">
 				<input
@@ -314,8 +322,8 @@
 			{/if}
 		</div>
 	</div>
-{:else if activePanel === 'reminder' && isRoot && task.scheduledDate}
-	<div class="space-y-2.5 border-b bg-muted/25 px-4 py-3">
+{:else if placement === 'inline' && activePanel === 'reminder' && isRoot && task.scheduledDate}
+	<div class={cn('space-y-2.5', panelContainerClass)}>
 		<div class="flex items-center justify-between">
 			<span class="text-xs font-medium text-muted-foreground">{t('reminder')}</span>
 			{#if task.reminderAt !== null}
@@ -366,8 +374,8 @@
 			{/if}
 		</div>
 	</div>
-{:else if activePanel === 'repeat' && isRoot && task.scheduledDate}
-	<div class="space-y-2.5 border-b bg-muted/25 px-4 py-3">
+{:else if placement === 'inline' && activePanel === 'repeat' && isRoot && task.scheduledDate}
+	<div class={cn('space-y-2.5', panelContainerClass)}>
 		<div class="flex items-center justify-between">
 			<span class="text-xs font-medium text-muted-foreground">
 				{activeRule ? formatRecurrenceSummary(activeRule.rrule, i18n.locale) : t('repeatNone')}
@@ -507,8 +515,8 @@
 			</div>
 		{/if}
 	</div>
-{:else if activePanel === 'link' && isRoot && task.scheduledDate}
-	<div class="space-y-2.5 border-b bg-muted/25 px-4 py-3">
+{:else if placement === 'inline' && activePanel === 'link' && isRoot && task.scheduledDate}
+	<div class={cn('space-y-2.5', panelContainerClass)}>
 		<div class="flex items-center justify-between">
 			<span class="text-xs font-medium text-muted-foreground">{t('linkListOrSpace')}</span>
 			{#if task.linkedListId || task.linkedSpaceId}
@@ -560,8 +568,8 @@
 			</div>
 		{/if}
 	</div>
-{:else if activePanel === 'color'}
-	<div class="flex flex-wrap items-center gap-2 border-b bg-muted/25 px-4 py-3">
+{:else if placement === 'inline' && activePanel === 'color'}
+	<div class={cn('flex flex-wrap items-center gap-2', panelContainerClass)}>
 		<button
 			type="button"
 			title={t('noColor')}

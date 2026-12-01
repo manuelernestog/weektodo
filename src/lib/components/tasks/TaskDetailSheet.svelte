@@ -32,6 +32,7 @@
 	);
 	const showSubtasksSection = $derived(isRoot && (!hasLink || subtasks.length > 0));
 	const activeRule = $derived(task ? plannerStore.getRecurrenceRuleForTask(task) : null);
+	const hasReminder = $derived(Boolean(task && task.reminderAt !== null));
 
 	const containerLabel = $derived.by(() => {
 		if (!task) return '';
@@ -45,6 +46,31 @@
 		const d = new Date(task.reminderAt);
 		return formatMinutes(d.getHours() * 60 + d.getMinutes(), uiStore.timeFormat);
 	});
+
+	const timeChipLabel = $derived.by(() => {
+		if (!task) return null;
+		if (task.startMinute !== null) {
+			return formatTimeRange(task.startMinute, task.durationMinutes, uiStore.timeFormat);
+		}
+		if (task.durationMinutes) return `${task.durationMinutes}m`;
+		return null;
+	});
+
+	const linkedTargetLabel = $derived.by(() => {
+		if (!task) return null;
+		if (task.linkedListId) return plannerStore.getListTitleById(task.linkedListId);
+		if (task.linkedSpaceId) return plannerStore.getSpaceTitleById(task.linkedSpaceId);
+		return null;
+	});
+
+	function chipClass(isOpen: boolean): string {
+		return cn(
+			'inline-flex h-7 max-w-full items-center gap-1.5 rounded-md border px-2.5 text-xs font-medium transition-colors cursor-pointer',
+			isOpen
+				? 'border-foreground/30 bg-secondary text-foreground'
+				: 'border-border bg-background text-foreground/85 hover:bg-accent hover:text-foreground'
+		);
+	}
 
 	let draftTitle = $state('');
 	let draftNotes = $state('');
@@ -107,11 +133,12 @@
 
 	async function saveTitle() {
 		if (!task) return;
-		const trimmed = draftTitle.trim();
+		const trimmed = draftTitle.replace(/[\r\n]+/g, ' ').trim();
 		if (!trimmed) {
 			draftTitle = task.title;
 			return;
 		}
+		draftTitle = trimmed;
 		if (trimmed !== task.title) {
 			await plannerStore.updateTask(task.id, { title: trimmed }, editScope);
 		}
@@ -160,7 +187,10 @@
 					<button
 						type="button"
 						onclick={() => togglePanel('move')}
-						class="inline-flex min-w-0 items-center gap-1.5 rounded-md px-2 py-1 text-xs font-medium text-muted-foreground transition-colors hover:bg-accent hover:text-foreground cursor-pointer"
+						class={cn(
+							'inline-flex min-w-0 items-center gap-1.5 rounded-md px-2 py-1 text-xs font-medium text-muted-foreground transition-colors hover:bg-accent hover:text-foreground cursor-pointer',
+							activePanel === 'move' && 'bg-secondary text-foreground'
+						)}
 					>
 						{#if task.scheduledDate}
 							<Calendar class="size-3.5 shrink-0" />
@@ -173,92 +203,6 @@
 				</div>
 
 				<div class="flex items-center gap-0.5 sm:gap-1">
-					{#if isRoot && task.scheduledDate}
-						<button
-							type="button"
-							title={t('linkListOrSpace')}
-							aria-label={t('linkListOrSpace')}
-							onclick={() => togglePanel('link')}
-							class={cn(
-								'flex size-7 items-center justify-center rounded-md text-muted-foreground transition-colors hover:bg-accent hover:text-foreground cursor-pointer',
-								(activePanel === 'link' || task.linkedListId || task.linkedSpaceId) &&
-									'bg-secondary text-foreground'
-							)}
-						>
-							<Link2 class="size-3.5" />
-						</button>
-
-						<button
-							type="button"
-							title={t('reminder')}
-							aria-label={t('reminder')}
-							onclick={() => togglePanel('reminder')}
-							class={cn(
-								'inline-flex h-7 items-center gap-1 rounded-md px-1.5 text-xs text-muted-foreground transition-colors hover:bg-accent hover:text-foreground cursor-pointer',
-								(activePanel === 'reminder' || task.reminderAt !== null) &&
-									'bg-secondary text-foreground'
-							)}
-						>
-							<Bell class="size-3.5" />
-							{#if task.reminderAt !== null}
-								<span class="hidden font-mono text-[10px] sm:inline">{reminderTimeLabel}</span>
-							{/if}
-						</button>
-
-						<button
-							type="button"
-							title={t('repeat')}
-							aria-label={t('repeat')}
-							onclick={() => togglePanel('repeat')}
-							class={cn(
-								'flex size-7 items-center justify-center rounded-md text-muted-foreground transition-colors hover:bg-accent hover:text-foreground cursor-pointer',
-								(activePanel === 'repeat' || activeRule !== null) &&
-									'bg-secondary text-foreground'
-							)}
-						>
-							<Repeat class="size-3.5" />
-						</button>
-					{/if}
-
-					{#if isRoot}
-						<button
-							type="button"
-							title={t('setSchedule')}
-							aria-label={t('setSchedule')}
-							onclick={() => togglePanel('time')}
-							class={cn(
-								'inline-flex h-7 items-center gap-1 rounded-md px-1.5 text-xs text-muted-foreground transition-colors hover:bg-accent hover:text-foreground cursor-pointer',
-								(activePanel === 'time' || task.startMinute !== null || task.durationMinutes !== null) &&
-									'bg-secondary text-foreground'
-							)}
-						>
-							<Clock class="size-3.5" />
-							{#if task.startMinute !== null}
-								<span class="hidden font-mono text-[10px] sm:inline">
-									{formatTimeRange(task.startMinute, task.durationMinutes, uiStore.timeFormat)}
-								</span>
-							{:else if task.durationMinutes}
-								<span class="hidden font-mono text-[10px] sm:inline">{task.durationMinutes}m</span>
-							{/if}
-						</button>
-					{/if}
-
-					<button
-						type="button"
-						title={t('color')}
-						aria-label={t('color')}
-						onclick={() => togglePanel('color')}
-						class={cn(
-							'flex size-7 items-center justify-center rounded-md transition-colors hover:bg-accent cursor-pointer',
-							activePanel === 'color' && 'bg-secondary'
-						)}
-					>
-						<span
-							class="size-3.5 rounded-full border border-border"
-							style={task.color ? `background-color: ${task.color}; border-color: ${task.color};` : undefined}
-						></span>
-					</button>
-
 					<button
 						type="button"
 						title={t('delete')}
@@ -324,43 +268,137 @@
 				{editScope}
 				{draftDate}
 				{draftStartTime}
+				placement="header"
 				onClosePanel={() => (activePanel = null)}
 			/>
 
-			<!-- Cuerpo limpio sin ruido -->
-			<div class="flex-1 space-y-4 overflow-y-auto px-5 py-4">
+			<div class="flex-1 space-y-3.5 overflow-y-auto px-5 py-4">
 				<div class="flex items-start gap-3">
 					<Checkbox
 						checked={task.completed}
 						onCheckedChange={(val) => void plannerStore.toggleTask(task.id, Boolean(val))}
 						class="mt-1.5"
 					/>
-					<div class="min-w-0 flex-1 space-y-1.5">
-						<input
-							type="text"
+					<div
+						class="title-grow-wrap min-w-0 flex-1 text-base font-semibold leading-snug"
+						data-replicated-value={draftTitle}
+					>
+						<textarea
+							rows="1"
+							aria-label={t('taskLabel')}
 							bind:value={draftTitle}
 							onblur={() => void saveTitle()}
 							onkeydown={(e) => {
 								if (e.key === 'Enter') {
 									e.preventDefault();
-									(e.currentTarget as HTMLInputElement).blur();
+									if (e.isComposing || e.keyCode === 229) return;
+									(e.currentTarget as HTMLTextAreaElement).blur();
 								}
 							}}
 							class={cn(
-								'w-full rounded-md border border-transparent bg-transparent px-1 py-0.5 text-base font-semibold outline-none hover:border-border/60 focus:border-input focus:bg-background',
+								'title-grow-input w-full resize-none rounded-md border border-transparent bg-transparent px-1 py-0.5 text-base font-semibold leading-snug outline-none hover:border-border/60 focus:border-input focus:bg-background',
 								task.completed && 'line-through opacity-60'
 							)}
-						/>
-
-						<textarea
-							rows="2"
-							bind:value={draftNotes}
-							onblur={() => void saveNotes()}
-							placeholder={t('notesPlaceholder')}
-							class="w-full resize-none rounded-md border border-transparent bg-transparent px-1 py-0.5 text-sm text-muted-foreground placeholder:text-muted-foreground/60 outline-none hover:border-border/60 focus:border-input focus:bg-background focus:text-foreground"
 						></textarea>
 					</div>
 				</div>
+
+				<!-- Atributos debajo del título -->
+				<div class="flex flex-wrap items-center gap-1.5">
+					{#if isRoot}
+						<button
+							type="button"
+							title={t('setSchedule')}
+							aria-label={t('setSchedule')}
+							onclick={() => togglePanel('time')}
+							class={chipClass(activePanel === 'time')}
+						>
+							<Clock class="size-3.5 shrink-0 text-foreground/70" />
+							<span class={cn(timeChipLabel && 'font-mono text-[11px]')}>
+								{timeChipLabel ?? t('setSchedule')}
+							</span>
+						</button>
+					{/if}
+
+					{#if isRoot && task.scheduledDate}
+						<button
+							type="button"
+							title={t('reminder')}
+							aria-label={t('reminder')}
+							onclick={() => togglePanel('reminder')}
+							class={chipClass(activePanel === 'reminder')}
+						>
+							<Bell class="size-3.5 shrink-0 text-foreground/70" />
+							{#if hasReminder}
+								<span class="font-mono text-[11px]">{reminderTimeLabel}</span>
+							{:else}
+								<span>{t('reminder')}</span>
+							{/if}
+						</button>
+
+						<button
+							type="button"
+							title={t('repeat')}
+							aria-label={t('repeat')}
+							onclick={() => togglePanel('repeat')}
+							class={chipClass(activePanel === 'repeat')}
+						>
+							<Repeat class="size-3.5 shrink-0 text-foreground/70" />
+							<span class="max-w-36 truncate">
+								{activeRule ? formatRecurrenceSummary(activeRule.rrule, i18n.locale) : t('repeat')}
+							</span>
+						</button>
+
+						<button
+							type="button"
+							title={t('linkListOrSpace')}
+							aria-label={t('linkListOrSpace')}
+							onclick={() => togglePanel('link')}
+							class={chipClass(activePanel === 'link')}
+						>
+							<Link2 class="size-3.5 shrink-0 text-foreground/70" />
+							<span class="max-w-32 truncate">
+								{linkedTargetLabel ?? t('link')}
+							</span>
+						</button>
+					{/if}
+
+					<button
+						type="button"
+						title={t('color')}
+						aria-label={t('color')}
+						onclick={() => togglePanel('color')}
+						class={chipClass(activePanel === 'color')}
+					>
+						<span
+							class="size-3 shrink-0 rounded-full border border-foreground/55"
+							style={task.color ? `background-color: ${task.color}; border-color: ${task.color};` : undefined}
+						></span>
+						<span>{t('color')}</span>
+					</button>
+				</div>
+
+				{#if activePanel && activePanel !== 'move'}
+					<TaskInspectorPanels
+						{task}
+						{isRoot}
+						{activePanel}
+						{activeRule}
+						{editScope}
+						{draftDate}
+						{draftStartTime}
+						placement="inline"
+						onClosePanel={() => (activePanel = null)}
+					/>
+				{/if}
+
+				<textarea
+					rows="4"
+					bind:value={draftNotes}
+					onblur={() => void saveNotes()}
+					placeholder={t('notesPlaceholder')}
+					class="w-full resize-none rounded-md border border-transparent bg-transparent px-1 py-0.5 text-sm text-muted-foreground placeholder:text-muted-foreground/60 outline-none hover:border-border/60 focus:border-input focus:bg-background focus:text-foreground"
+				></textarea>
 
 				{#if showSubtasksSection}
 					<TaskSubtasksSection
@@ -378,3 +416,41 @@
 		</div>
 	</div>
 {/if}
+
+<style>
+	.title-grow-input {
+		field-sizing: content;
+		height: auto;
+		min-block-size: 1lh;
+		max-block-size: 8lh;
+		overflow-y: auto;
+		overflow-wrap: anywhere;
+	}
+
+	@supports not (field-sizing: content) {
+		.title-grow-wrap {
+			display: grid;
+		}
+
+		.title-grow-wrap::after,
+		.title-grow-input {
+			grid-area: 1 / 1 / 2 / 2;
+			font: inherit;
+			letter-spacing: inherit;
+			overflow-wrap: anywhere;
+		}
+
+		.title-grow-wrap::after {
+			content: attr(data-replicated-value) ' ';
+			white-space: pre-wrap;
+			visibility: hidden;
+			padding: 0.125rem 0.25rem;
+			border: 1px solid transparent;
+			pointer-events: none;
+		}
+
+		.title-grow-input {
+			overflow: hidden;
+		}
+	}
+</style>
