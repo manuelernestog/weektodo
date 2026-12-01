@@ -172,6 +172,7 @@ class UiStore {
 	compactBlocks = $state<boolean>(loadBoolean(KEYS.compactBlocks, true));
 	selectedTaskId = $state<string | null>(null);
 	taskDetailFocusSubtasks = $state<boolean>(false);
+	taskDetailHistory = $state<string[]>([]);
 	pendingRecurringDeleteTaskId = $state<string | null>(null);
 	draggingTaskId = $state<string | null>(null);
 	autoRollover = $state<boolean>(loadBoolean(KEYS.autoRollover, false));
@@ -243,14 +244,47 @@ class UiStore {
 		this.activeSpaceId = spaceId;
 	}
 
+	get canGoBackTaskDetail(): boolean {
+		return this.taskDetailHistory.length > 0;
+	}
+
 	openTaskDetail(taskId: string, focusSubtasks = false) {
+		this.taskDetailHistory = [];
 		this.selectedTaskId = taskId;
 		this.taskDetailFocusSubtasks = focusSubtasks;
+	}
+
+	openLinkedTaskDetail(taskId: string, focusSubtasks = false) {
+		if (this.selectedTaskId && this.selectedTaskId !== taskId) {
+			this.taskDetailHistory = [...this.taskDetailHistory, this.selectedTaskId];
+		}
+		this.selectedTaskId = taskId;
+		this.taskDetailFocusSubtasks = focusSubtasks;
+	}
+
+	goBackTaskDetail() {
+		if (this.taskDetailHistory.length === 0) return;
+		const previousId = this.taskDetailHistory[this.taskDetailHistory.length - 1];
+		this.taskDetailHistory = this.taskDetailHistory.slice(0, -1);
+		this.selectedTaskId = previousId;
+		this.taskDetailFocusSubtasks = false;
+	}
+
+	replaceSelectedTaskId(previousId: string, nextId: string) {
+		if (this.selectedTaskId === previousId) {
+			this.selectedTaskId = nextId;
+		}
+		if (this.taskDetailHistory.includes(previousId)) {
+			this.taskDetailHistory = this.taskDetailHistory.map((id) =>
+				id === previousId ? nextId : id
+			);
+		}
 	}
 
 	closeTaskDetail() {
 		this.selectedTaskId = null;
 		this.taskDetailFocusSubtasks = false;
+		this.taskDetailHistory = [];
 	}
 
 	requestRecurringDelete(taskId: string) {

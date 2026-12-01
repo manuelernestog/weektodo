@@ -272,7 +272,7 @@ class PlannerStore {
 			overrides
 		);
 		if (uiStore.selectedTaskId === taskId) {
-			uiStore.openTaskDetail(materialized.id);
+			uiStore.replaceSelectedTaskId(taskId, materialized.id);
 		}
 		return materialized;
 	}
@@ -685,7 +685,7 @@ class PlannerStore {
 				const nextVirtualId = makeVirtualTaskId(newRule.id, occurrenceDate);
 				if (occurrenceDate >= cutoffDate) {
 					if (uiStore.selectedTaskId === id) {
-						uiStore.openTaskDetail(nextVirtualId);
+						uiStore.replaceSelectedTaskId(id, nextVirtualId);
 					}
 				}
 				await this.refreshAllTaskViews();
@@ -920,7 +920,11 @@ class PlannerStore {
 			}
 
 			if (uiStore.selectedTaskId === id) {
-				uiStore.closeTaskDetail();
+				if (uiStore.canGoBackTaskDetail) {
+					uiStore.goBackTaskDetail();
+				} else {
+					uiStore.closeTaskDetail();
+				}
 			}
 			await commands.deleteTask(id);
 			await this.refreshAllTaskViews();

@@ -20,9 +20,18 @@
     task: Task;
     subtasks?: Task[];
     compact?: boolean;
+    onOpenDetail?: (taskId: string, focusSubtasks?: boolean) => void;
   }
 
-  let { task, subtasks = [], compact = false }: Props = $props();
+  let { task, subtasks = [], compact = false, onOpenDetail }: Props = $props();
+
+  function openTask(focusSubtasks = false) {
+    if (onOpenDetail) {
+      onOpenDetail(task.id, focusSubtasks);
+      return;
+    }
+    uiStore.openTaskDetail(task.id, focusSubtasks);
+  }
 
   type DropMode = "before" | "inside" | "after";
 
@@ -236,7 +245,7 @@
     {:else}
       <button
         type="button"
-        onclick={() => uiStore.openTaskDetail(task.id)}
+        onclick={() => openTask()}
         class={cn(
           "min-w-0 flex-1 truncate text-left leading-snug cursor-pointer",
           task.completed && "line-through opacity-75",
@@ -340,7 +349,7 @@
             <button
               type="button"
               data-task-title
-              onclick={() => uiStore.openTaskDetail(task.id)}
+              onclick={() => openTask()}
               class={cn(
                 "min-w-0 flex-1 text-left leading-snug cursor-pointer",
                 isFloatingCompact
@@ -413,7 +422,7 @@
               <button
                 type="button"
                 title={t("subtasks")}
-                onclick={() => uiStore.openTaskDetail(task.id, true)}
+                onclick={() => openTask(true)}
                 class="inline-flex shrink-0 items-center gap-1 rounded px-1 py-0.2 hover:bg-muted hover:text-foreground cursor-pointer"
               >
                 <ListChecks class="size-3" />
@@ -433,7 +442,7 @@
             type="button"
             title={t("addSubtask")}
             aria-label={t("addSubtask")}
-            onclick={() => uiStore.openTaskDetail(task.id, true)}
+            onclick={() => openTask(true)}
             class="rounded p-0.5 text-muted-foreground hover:bg-muted hover:text-foreground cursor-pointer"
           >
             <Plus class="size-3" />

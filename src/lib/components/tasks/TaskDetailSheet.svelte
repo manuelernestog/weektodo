@@ -1,4 +1,5 @@
 <script lang="ts">
+	import ArrowLeft from 'lucide-svelte/icons/arrow-left';
 	import Bell from 'lucide-svelte/icons/bell';
 	import Calendar from 'lucide-svelte/icons/calendar';
 	import ChevronDown from 'lucide-svelte/icons/chevron-down';
@@ -131,19 +132,32 @@
 		>
 			<!-- Cabecera compacta estilo WeekToDo -->
 			<header class="flex items-center justify-between gap-2 border-b px-4 py-2.5">
-				<button
-					type="button"
-					onclick={() => togglePanel('move')}
-					class="inline-flex items-center gap-1.5 rounded-md px-2 py-1 text-xs font-medium text-muted-foreground transition-colors hover:bg-accent hover:text-foreground cursor-pointer"
-				>
-					{#if task.scheduledDate}
-						<Calendar class="size-3.5" />
-					{:else}
-						<ListChecks class="size-3.5" />
+				<div class="flex min-w-0 items-center gap-1">
+					{#if uiStore.canGoBackTaskDetail}
+						<button
+							type="button"
+							title={t('back')}
+							aria-label={t('back')}
+							onclick={() => uiStore.goBackTaskDetail()}
+							class="flex size-7 shrink-0 items-center justify-center rounded-md text-muted-foreground transition-colors hover:bg-accent hover:text-foreground cursor-pointer"
+						>
+							<ArrowLeft class="size-3.5" />
+						</button>
 					{/if}
-					<span class="max-w-32 truncate">{containerLabel}</span>
-					<ChevronDown class="size-3 opacity-70" />
-				</button>
+					<button
+						type="button"
+						onclick={() => togglePanel('move')}
+						class="inline-flex min-w-0 items-center gap-1.5 rounded-md px-2 py-1 text-xs font-medium text-muted-foreground transition-colors hover:bg-accent hover:text-foreground cursor-pointer"
+					>
+						{#if task.scheduledDate}
+							<Calendar class="size-3.5 shrink-0" />
+						{:else}
+							<ListChecks class="size-3.5 shrink-0" />
+						{/if}
+						<span class="max-w-32 truncate">{containerLabel}</span>
+						<ChevronDown class="size-3 shrink-0 opacity-70" />
+					</button>
+				</div>
 
 				<div class="flex items-center gap-0.5 sm:gap-1">
 					{#if isRoot && task.scheduledDate}

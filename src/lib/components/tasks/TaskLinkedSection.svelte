@@ -48,6 +48,10 @@
     await plannerStore.refreshLinkedTasks();
   }
 
+  function openLinkedItemDetail(taskId: string, focusSubtasks = false) {
+    uiStore.openLinkedTaskDetail(taskId, focusSubtasks);
+  }
+
   function openTargetInBoard() {
     const spaceId = targetSpaceId;
     uiStore.closeTaskDetail();
@@ -100,7 +104,11 @@
         {:else}
           <div class="space-y-0.5">
             {#each rootTasks as item (item.id)}
-              <TaskItem task={item} subtasks={plannerStore.getSubtasksForLinkedTask(item.id)} />
+              <TaskItem
+                task={item}
+                subtasks={plannerStore.getSubtasksForLinkedTask(item.id)}
+                onOpenDetail={openLinkedItemDetail}
+              />
             {/each}
           </div>
         {/if}
@@ -140,7 +148,11 @@
               {#if rootTasks.length > 0}
                 <div class="space-y-0.5">
                   {#each rootTasks as item (item.id)}
-                    <TaskItem task={item} subtasks={plannerStore.getSubtasksForLinkedTask(item.id)} />
+                    <TaskItem
+                      task={item}
+                      subtasks={plannerStore.getSubtasksForLinkedTask(item.id)}
+                      onOpenDetail={openLinkedItemDetail}
+                    />
                   {/each}
                 </div>
               {/if}
