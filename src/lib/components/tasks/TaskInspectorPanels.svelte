@@ -1,4 +1,6 @@
 <script lang="ts">
+	import Minus from 'lucide-svelte/icons/minus';
+	import Plus from 'lucide-svelte/icons/plus';
 	import { Button } from '$lib/components/ui/button';
 	import { TASK_COLORS } from '$lib/domain/colors';
 	import { formatMinutes24Input, parseDateKey, todayDateKey } from '$lib/domain/dates';
@@ -52,6 +54,32 @@
 	];
 
 	const parsedRule = $derived(activeRule ? parseRRule(activeRule.rrule) : null);
+	const isWeekdaysRule = $derived.by(() => {
+		if (!parsedRule || parsedRule.freq !== 'WEEKLY') return false;
+		const sorted = [...parsedRule.byDay].sort((a, b) => a - b);
+		return (
+			sorted.length === 5 &&
+			sorted[0] === 1 &&
+			sorted[1] === 2 &&
+			sorted[2] === 3 &&
+			sorted[3] === 4 &&
+			sorted[4] === 5
+		);
+	});
+	const repeatUnitLabel = $derived.by(() => {
+		if (!parsedRule) return '';
+		const plural = parsedRule.interval !== 1;
+		switch (parsedRule.freq) {
+			case 'DAILY':
+				return t(plural ? 'repeatUnitDays' : 'repeatUnitDay');
+			case 'WEEKLY':
+				return t(plural ? 'repeatUnitWeeks' : 'repeatUnitWeek');
+			case 'MONTHLY':
+				return t(plural ? 'repeatUnitMonths' : 'repeatUnitMonth');
+			case 'YEARLY':
+				return t(plural ? 'repeatUnitYears' : 'repeatUnitYear');
+		}
+	});
 	const reminderTimeInput = $derived.by(() => {
 		if (task.reminderAt === null) return '';
 		const d = new Date(task.reminderAt);
@@ -105,34 +133,53 @@
 		preset: 'none' | 'daily' | 'weekdays' | 'weekly' | 'monthly' | 'yearly'
 	) {
 		const endDate = activeRule?.endDate ?? null;
+		const interval = parsedRule?.interval ?? 1;
 		if (preset === 'none') {
 			await plannerStore.setTaskRecurrence(task.id, null);
 			return;
 		}
 		if (preset === 'daily') {
-			await plannerStore.setTaskRecurrence(task.id, 'FREQ=DAILY', endDate);
+			await plannerStore.setTaskRecurrence(
+				task.id,
+				buildRRule({ freq: 'DAILY', interval, byDay: [] }),
+				endDate
+			);
 			return;
 		}
 		if (preset === 'weekdays') {
-			await plannerStore.setTaskRecurrence(task.id, 'FREQ=WEEKLY;BYDAY=MO,TU,WE,TH,FR', endDate);
+			await plannerStore.setTaskRecurrence(
+				task.id,
+				buildRRule({ freq: 'WEEKLY', interval, byDay: [1, 2, 3, 4, 5] }),
+				endDate
+			);
 			return;
 		}
 		if (preset === 'weekly') {
 			const dow = task.scheduledDate ? parseDateKey(task.scheduledDate).getDay() : new Date().getDay();
 			const existing =
-				parsedRule?.freq === 'WEEKLY' && parsedRule.byDay.length > 0 ? parsedRule.byDay : [dow];
+				parsedRule?.freq === 'WEEKLY' && !isWeekdaysRule && parsedRule.byDay.length > 0
+					? parsedRule.byDay
+					: [dow];
 			await plannerStore.setTaskRecurrence(
 				task.id,
-				buildRRule({ freq: 'WEEKLY', interval: 1, byDay: existing }),
+				buildRRule({ freq: 'WEEKLY', interval, byDay: existing }),
 				endDate
 			);
 			return;
 		}
 		if (preset === 'monthly') {
-			await plannerStore.setTaskRecurrence(task.id, 'FREQ=MONTHLY', endDate);
+			await plannerStore.setTaskRecurrence(
+				task.id,
+				buildRRule({ freq: 'MONTHLY', interval, byDay: [] }),
+				endDate
+			);
 			return;
 		}
-		await plannerStore.setTaskRecurrence(task.id, 'FREQ=YEARLY', endDate);
+		await plannerStore.setTaskRecurrence(
+			task.id,
+			buildRRule({ freq: 'YEARLY', interval, byDay: [] }),
+			endDate
+		);
 	}
 
 	async function toggleWeeklyDay(dayNum: number) {
@@ -142,9 +189,32 @@
 		if (next.length === 0) return;
 		await plannerStore.setTaskRecurrence(
 			task.id,
-			buildRRule({ freq: 'WEEKLY', interval: 1, byDay: next }),
+			buildRRule({ freq: 'WEEKLY', interval: parsedRule?.interval ?? 1, byDay: next }),
 			activeRule?.endDate ?? null
 		);
+	}
+
+	function clampRepeatInterval(value: number): number {
+		if (!Number.isFinite(value) || value < 1) return 1;
+		return Math.min(999, Math.trunc(value));
+	}
+
+	async function setRepeatInterval(nextInterval: number) {
+		if (!parsedRule) return;
+		const interval = clampRepeatInterval(nextInterval);
+		if (interval === parsedRule.interval) return;
+		await plannerStore.setTaskRecurrence(
+			task.id,
+			buildRRule({ ...parsedRule, interval }),
+			activeRule?.endDate ?? null
+		);
+	}
+
+	function handleIntervalInputChange(event: Event) {
+		const input = event.currentTarget as HTMLInputElement;
+		const interval = clampRepeatInterval(Number(input.value));
+		input.value = String(interval);
+		void setRepeatInterval(interval);
 	}
 
 	async function setRepeatEndDate(endDate: string) {
@@ -335,9 +405,7 @@
 				{t('repeatDaily')}
 			</Button>
 			<Button
-				variant={activeRule?.rrule === 'FREQ=WEEKLY;BYDAY=MO,TU,WE,TH,FR'
-					? 'secondary'
-					: 'outline'}
+				variant={isWeekdaysRule ? 'secondary' : 'outline'}
 				size="sm"
 				class="h-7 px-2 text-xs"
 				onclick={() => void applyRecurrencePreset('weekdays')}
@@ -345,10 +413,7 @@
 				{t('repeatWeekdays')}
 			</Button>
 			<Button
-				variant={parsedRule?.freq === 'WEEKLY' &&
-				activeRule?.rrule !== 'FREQ=WEEKLY;BYDAY=MO,TU,WE,TH,FR'
-					? 'secondary'
-					: 'outline'}
+				variant={parsedRule?.freq === 'WEEKLY' && !isWeekdaysRule ? 'secondary' : 'outline'}
 				size="sm"
 				class="h-7 px-2 text-xs"
 				onclick={() => void applyRecurrencePreset('weekly')}
@@ -393,16 +458,52 @@
 			</div>
 		{/if}
 
-		{#if activeRule}
-			<div class="flex items-center gap-2 pt-0.5">
-				<span class="text-xs text-muted-foreground">{t('repeatUntil')}</span>
-				<input
-					type="date"
-					value={activeRule.endDate ?? ''}
-					onchange={(e) =>
-						void setRepeatEndDate((e.currentTarget as HTMLInputElement).value)}
-					class="h-7 rounded-md border border-input bg-background px-2 text-xs outline-none focus:border-foreground/45"
-				/>
+		{#if activeRule && parsedRule}
+			<div class="flex flex-wrap items-center justify-between gap-x-4 gap-y-2 pt-0.5">
+				<div class="flex items-center gap-2">
+					<span class="text-xs text-muted-foreground">{t('repeatEvery')}</span>
+					<div class="inline-flex h-7 items-center overflow-hidden rounded-md border border-input bg-background">
+						<button
+							type="button"
+							aria-label={t('repeatIntervalDecrease')}
+							disabled={parsedRule.interval <= 1}
+							onclick={() => void setRepeatInterval(parsedRule.interval - 1)}
+							class="flex h-full w-6 items-center justify-center text-muted-foreground transition-colors hover:bg-accent hover:text-foreground disabled:pointer-events-none disabled:opacity-35 cursor-pointer"
+						>
+							<Minus class="size-3" />
+						</button>
+						<input
+							type="number"
+							min="1"
+							max="999"
+							inputmode="numeric"
+							value={parsedRule.interval}
+							onchange={handleIntervalInputChange}
+							aria-label={t('repeatEvery')}
+							class="h-full w-9 border-x border-input bg-transparent text-center text-xs tabular-nums outline-none [appearance:textfield] focus:bg-muted/35 [&::-webkit-inner-spin-button]:appearance-none [&::-webkit-outer-spin-button]:appearance-none"
+						/>
+						<button
+							type="button"
+							aria-label={t('repeatIntervalIncrease')}
+							disabled={parsedRule.interval >= 999}
+							onclick={() => void setRepeatInterval(parsedRule.interval + 1)}
+							class="flex h-full w-6 items-center justify-center text-muted-foreground transition-colors hover:bg-accent hover:text-foreground disabled:pointer-events-none disabled:opacity-35 cursor-pointer"
+						>
+							<Plus class="size-3" />
+						</button>
+					</div>
+					<span class="text-xs text-muted-foreground">{repeatUnitLabel}</span>
+				</div>
+				<div class="flex items-center gap-2">
+					<span class="text-xs text-muted-foreground">{t('repeatUntil')}</span>
+					<input
+						type="date"
+						value={activeRule.endDate ?? ''}
+						onchange={(e) =>
+							void setRepeatEndDate((e.currentTarget as HTMLInputElement).value)}
+						class="h-7 rounded-md border border-input bg-background px-2 text-xs outline-none focus:border-foreground/45"
+					/>
+				</div>
 			</div>
 		{/if}
 	</div>

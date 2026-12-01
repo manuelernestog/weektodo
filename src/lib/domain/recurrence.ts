@@ -1,4 +1,4 @@
-import { addDays, parseDateKey, toDateKey } from './dates';
+import { addDays, getWeekStartKey, parseDateKey, toDateKey } from './dates';
 import type { RecurrenceRule } from './types';
 import type { Locale } from '$lib/i18n';
 
@@ -106,11 +106,13 @@ function matchesRuleOnDate(rule: RecurrenceRule, parsed: ParsedRRule, dateKey: s
 	}
 
 	if (parsed.freq === 'WEEKLY') {
-		const daysSinceStart = diffDays(rule.startDate, dateKey);
-		if (daysSinceStart < 0) return false;
-		const weekIndex = Math.floor(daysSinceStart / 7);
-		if (parsed.interval > 1 && weekIndex % parsed.interval !== 0) {
-			return false;
+		if (parsed.interval > 1) {
+			const startWeekKey = getWeekStartKey(rule.startDate, 1);
+			const targetWeekKey = getWeekStartKey(dateKey, 1);
+			const weekIndex = Math.round(diffDays(startWeekKey, targetWeekKey) / 7);
+			if (weekIndex < 0 || weekIndex % parsed.interval !== 0) {
+				return false;
+			}
 		}
 		const allowedDays = parsed.byDay.length > 0 ? parsed.byDay : [start.getDay()];
 		return allowedDays.includes(target.getDay());
@@ -175,29 +177,49 @@ const WEEKDAY_TINY: Record<Locale, string[]> = {
 
 export function formatRecurrenceSummary(rrule: string, locale: Locale = 'es'): string {
 	const parsed = parseRRule(rrule);
+	const n = parsed.interval;
 	if (parsed.freq === 'DAILY') {
+		if (n > 1) {
+			return locale === 'es' ? `Cada ${n} días` : `Every ${n} days`;
+		}
 		return locale === 'es' ? 'Cada día' : 'Daily';
 	}
 	if (parsed.freq === 'WEEKLY') {
 		const sorted = [...parsed.byDay].sort((a, b) => a - b);
-		if (
+		const isWeekdays =
 			sorted.length === 5 &&
 			sorted[0] === 1 &&
 			sorted[1] === 2 &&
 			sorted[2] === 3 &&
 			sorted[3] === 4 &&
-			sorted[4] === 5
-		) {
+			sorted[4] === 5;
+
+		if (isWeekdays) {
+			if (n > 1) {
+				return locale === 'es' ? `Cada ${n} semanas (Lun–Vie)` : `Every ${n} weeks (Weekdays)`;
+			}
 			return locale === 'es' ? 'Lun–Vie' : 'Weekdays';
 		}
 		if (sorted.length > 0) {
 			const labels = sorted.map((d) => WEEKDAY_TINY[locale][d]).join(', ');
+			if (n > 1) {
+				return locale === 'es' ? `Cada ${n} semanas (${labels})` : `Every ${n} weeks (${labels})`;
+			}
 			return locale === 'es' ? `Semanal (${labels})` : `Weekly (${labels})`;
+		}
+		if (n > 1) {
+			return locale === 'es' ? `Cada ${n} semanas` : `Every ${n} weeks`;
 		}
 		return locale === 'es' ? 'Cada semana' : 'Weekly';
 	}
 	if (parsed.freq === 'MONTHLY') {
+		if (n > 1) {
+			return locale === 'es' ? `Cada ${n} meses` : `Every ${n} months`;
+		}
 		return locale === 'es' ? 'Cada mes' : 'Monthly';
+	}
+	if (n > 1) {
+		return locale === 'es' ? `Cada ${n} años` : `Every ${n} years`;
 	}
 	return locale === 'es' ? 'Cada año' : 'Yearly';
 }
