@@ -153,10 +153,6 @@ export function findSpaceIdByRef(
 	return null;
 }
 
-/**
- * Resuelve reminderAt (epoch ms) y reminderOffsetMinutes a partir de
- * reminderMinute (0..1439) o reminderOffsetMinutes (>= 0 respecto a startMinute).
- */
 export function resolveReminderInput(params: {
 	reminderMinute?: number | null;
 	reminderOffsetMinutes?: number | null;
@@ -238,10 +234,6 @@ function mapScheduledTaskItem(
 	};
 }
 
-/**
- * Consulta las tareas programadas (reales + recurrencias virtuales y sus subtareas)
- * para cualquier rango de fechas YYYY-MM-DD, sin depender de la vista activa ni de visibleDays.
- */
 export async function queryScheduleRange(
 	rawStartDate: string,
 	rawEndDate: string,
@@ -391,9 +383,6 @@ export async function queryScheduleRange(
 	return { startDate, endDate, days, titles };
 }
 
-/**
- * Consulta las tareas pendientes programadas en fechas anteriores a today.
- */
 export async function queryOverdueTasks(
 	today = todayDateKey(),
 	preloadedLists?: TaskList[],
@@ -574,13 +563,6 @@ function collectSpaceTitles(spaces: Space[], titles: Record<string, string>) {
 	}
 }
 
-/**
- * Construye el contexto inicial ligero del planificador para la IA desde SQLite/commands:
- * - Ventana real de 2 semanas desde la semana de `today` (sin filtrar por visibleDays ni anchorDate).
- * - Conteo de vencidas (`overdueCount`; las tareas vencidas se consultan bajo demanda).
- * - Índice ligero de todas las listas y espacios (el detalle de tareas en listas se consulta bajo demanda).
- * - Semana de la vista activa si cae fuera de la ventana base (como dato auxiliar).
- */
 export async function buildFullPlannerContext(): Promise<{
 	contextJson: string;
 	titles: Record<string, string>;
@@ -682,9 +664,6 @@ export async function buildFullPlannerContext(): Promise<{
 	};
 }
 
-/**
- * Ejecuta una consulta de solo lectura solicitada por el asistente IA contra la BD real.
- */
 export async function executeAiContextQuery(query: AiContextQuery): Promise<{
 	resultJson: string;
 	titles: Record<string, string>;

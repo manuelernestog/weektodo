@@ -52,9 +52,6 @@ function createEmptyState(): LocalState {
 	};
 }
 
-/**
- * Repositorio de respaldo en localStorage para previsualizar en navegador sin runtime Tauri.
- */
 export class LocalRepository implements DbRepository {
 	private state: LocalState = createEmptyState();
 

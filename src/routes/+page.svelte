@@ -218,7 +218,6 @@
 <div class={cn('flex h-dvh flex-col overflow-hidden bg-background', isResizing && 'select-none')}>
 	<TopNavbar />
 
-	<!-- Desktop: 3 modos de layout -->
 	<main
 		bind:this={splitContainer}
 		class={cn(
@@ -278,7 +277,6 @@
 		{/if}
 	</main>
 
-	<!-- Mobile: pestaña única + selector flotante inferior -->
 	<main
 		class={cn(
 			'flex min-h-0 flex-1 flex-col sm:hidden',

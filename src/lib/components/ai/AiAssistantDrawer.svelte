@@ -84,7 +84,6 @@
 					recognition.stop();
 				}
 			} catch {
-				// Ignorar si ya estaba detenido
 			}
 			recognition = null;
 		}
@@ -188,7 +187,7 @@
 	});
 
 	$effect(() => {
-		// Fallback de auto-ajuste vertical para WebViews sin field-sizing: content
+		// Vertical auto-resize fallback for WebViews without field-sizing: content
 		const _text = promptInput;
 		const _open = uiStore.aiOpen;
 		if (!_open || !inputEl || supportsFieldSizing) return;
@@ -253,7 +252,6 @@
 			aria-label={t('aiAssistant')}
 			class="relative z-10 flex max-h-[85dvh] w-full flex-col overflow-hidden rounded-t-2xl border-t bg-background shadow-2xl sm:h-[600px] sm:max-h-[85dvh] sm:max-w-xl sm:rounded-xl sm:border"
 		>
-			<!-- Cabecera -->
 			<header class="flex shrink-0 items-center justify-between gap-2 border-b px-4 py-3">
 				<div class="flex min-w-0 items-center gap-2">
 					<Sparkles class="size-4 shrink-0 text-primary" />
@@ -301,7 +299,6 @@
 				</div>
 			</header>
 
-			<!-- Mensajes -->
 			<div bind:this={messagesContainer} class="min-h-0 flex-1 space-y-3 overflow-y-auto p-4">
 				{#if aiStore.messages.length === 0}
 					<div class="space-y-4 py-6">
@@ -429,7 +426,6 @@
 				{/if}
 			</div>
 
-			<!-- Entrada -->
 			<form
 				onsubmit={(e) => {
 					e.preventDefault();

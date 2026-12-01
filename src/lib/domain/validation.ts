@@ -18,9 +18,6 @@ export function normalizeTitle(title: string, label = 'título'): string {
 	return trimmed;
 }
 
-/**
- * Valida las reglas de integridad del dominio para una tarea o subtarea.
- */
 export function validateTaskInvariants(
 	shape: TaskInvariantShape,
 	parentTask?: Task | null

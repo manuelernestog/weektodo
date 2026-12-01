@@ -8,7 +8,7 @@ export type RecurrencePreset = 'none' | 'daily' | 'weekdays' | 'weekly' | 'month
 export interface ParsedRRule {
 	freq: RecurrenceFreq;
 	interval: number;
-	byDay: number[]; // 0=Dom..6=Sáb
+	byDay: number[]; // 0=Sun..6=Sat
 }
 
 const CODE_TO_DAY: Record<string, number> = {
@@ -133,7 +133,6 @@ function matchesRuleOnDate(rule: RecurrenceRule, parsed: ParsedRRule, dateKey: s
 		return target.getDate() === targetDay;
 	}
 
-	// YEARLY
 	const yearsDiff = target.getFullYear() - start.getFullYear();
 	if (yearsDiff < 0 || yearsDiff % parsed.interval !== 0) return false;
 	if (target.getMonth() !== start.getMonth()) return false;
@@ -165,8 +164,6 @@ export function expandRecurrenceInRange(
 		cursor = addDays(cursor, 1);
 	}
 
-	// Normalizar formato por si hiciera falta
-	void toDateKey;
 	return out;
 }
 

@@ -175,7 +175,6 @@
       <span class="absolute left-0 top-1 bottom-1 w-1 rounded-full bg-primary" aria-hidden="true"></span>
     {/if}
 
-    <!-- Tirador superior para redimensionar -->
     {@render resizeHandle("top")}
 
     <div
@@ -236,7 +235,6 @@
       </div>
     </div>
 
-    <!-- Tirador inferior para redimensionar -->
     {@render resizeHandle("bottom")}
   </div>
 {/if}

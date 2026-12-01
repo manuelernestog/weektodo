@@ -55,9 +55,6 @@ export async function sendTaskReminder(title: string, body?: string): Promise<bo
 	return false;
 }
 
-/**
- * Dispara notificaciones locales para recordatorios vencidos dentro de la última hora.
- */
 export async function checkDueReminders(
 	tasks: Task[],
 	notifiedKeys: Set<string>,

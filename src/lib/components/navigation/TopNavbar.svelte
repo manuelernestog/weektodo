@@ -68,7 +68,6 @@
 		isMacDesktop ? 'pl-[86px] pr-3.5' : 'px-3 sm:px-4'
 	)}
 >
-	<!-- Izquierda: Marca (no macOS) + Navegación de semana (< | Hoy >) + Selector de fecha -->
 	<div class="flex min-w-0 items-center gap-1 sm:gap-2">
 		{#if !isMacDesktop}
 			<span class="mr-0.5 hidden text-sm font-semibold tracking-tight lg:inline">
@@ -113,14 +112,12 @@
 		</div>
 	</div>
 
-	<!-- Centro (Desktop): Selector segmentado Planificador ▾ | Dividido | Tablero · Espacio ▾ -->
 	<div bind:this={tablistContainer} data-no-drag class="relative hidden justify-self-center sm:block">
 		<div
 			role="tablist"
 			aria-label={t('viewModeLabel')}
 			class="inline-flex h-8 items-center gap-0.5 rounded-full border border-border/80 bg-muted/70 p-0.5"
 		>
-			<!-- Tab: Planificador + Submodo -->
 			<div
 				class={cn(
 					'inline-flex h-7 items-center rounded-full transition-colors',
@@ -166,7 +163,6 @@
 				</button>
 			</div>
 
-			<!-- Tab: Dividido -->
 			<button
 				type="button"
 				role="tab"
@@ -186,7 +182,6 @@
 				<span>{t('layoutSplit')}</span>
 			</button>
 
-			<!-- Tab: Tablero + Selector y gestión de Espacios -->
 			<div
 				class={cn(
 					'inline-flex h-7 items-center rounded-full transition-colors',
@@ -250,7 +245,6 @@
 		{/if}
 	</div>
 
-	<!-- Derecha: Rollover + Buscador/IA/Ajustes -->
 	<div class="flex items-center gap-1 justify-self-end sm:gap-1.5">
 		{#if plannerStore.overdueCount > 0}
 			<Button

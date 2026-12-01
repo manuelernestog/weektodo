@@ -96,7 +96,6 @@ function extractApiError(status: number, text: string): string {
 		}
 		if (parsed.message) return `HTTP ${status}: ${parsed.message}`;
 	} catch {
-		// Ignorar si no es JSON
 	}
 	const trimmed = text.trim();
 	return trimmed ? `HTTP ${status}: ${trimmed.slice(0, 180)}` : `HTTP ${status}`;
@@ -214,7 +213,6 @@ function safeParseToolArgs(raw: unknown): Record<string, unknown> {
 				return parsed as Record<string, unknown>;
 			}
 		} catch {
-			// Ignorar argumentos inválidos
 		}
 	}
 	return {};
@@ -814,7 +812,6 @@ function parseAssistantQuery(rawText: string): AiContextQuery | null {
 				if (sanitized) return sanitized;
 			}
 		} catch {
-			// Probar siguiente candidato
 		}
 	}
 	return null;
@@ -837,7 +834,6 @@ function parseAssistantJson(rawText: string): { reply: string; actions: AiPropos
 				};
 			}
 		} catch {
-			// Probar siguiente candidato
 		}
 	}
 

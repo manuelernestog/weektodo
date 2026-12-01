@@ -1,6 +1,3 @@
-/**
- * Genera un UUIDv7 conforme a RFC 9562 (ordenable cronológicamente).
- */
 export function uuidv7(): string {
 	const bytes = new Uint8Array(16);
 	crypto.getRandomValues(bytes);
@@ -23,9 +20,6 @@ export function uuidv7(): string {
 	return `${hex.slice(0, 8)}-${hex.slice(8, 12)}-${hex.slice(12, 16)}-${hex.slice(16, 20)}-${hex.slice(20)}`;
 }
 
-/**
- * Timestamp actual en milisegundos epoch UTC.
- */
 export function nowUtcMs(): number {
 	return Date.now();
 }

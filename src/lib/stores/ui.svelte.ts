@@ -135,7 +135,6 @@ function loadVisibleDays(): number[] {
 				if (valid.length > 0) return valid;
 			}
 		} catch {
-			// Ignorar valor corrupto y usar valor por defecto
 		}
 	}
 	if (readStorage(KEYS.hideWeekends) === 'true') {

@@ -170,7 +170,6 @@
 			aria-label={t('taskLabel')}
 			class="relative z-10 flex max-h-[85dvh] w-full flex-col overflow-hidden rounded-t-2xl border-t bg-background shadow-2xl sm:max-w-xl sm:rounded-xl sm:border"
 		>
-			<!-- Cabecera compacta estilo WeekToDo -->
 			<header class="flex items-center justify-between gap-2 border-b px-4 py-2.5">
 				<div class="flex min-w-0 items-center gap-1">
 					{#if uiStore.canGoBackTaskDetail}
@@ -303,7 +302,6 @@
 					</div>
 				</div>
 
-				<!-- Atributos debajo del título -->
 				<div class="flex flex-wrap items-center gap-1.5">
 					{#if isRoot}
 						<button

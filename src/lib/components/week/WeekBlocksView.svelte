@@ -258,7 +258,6 @@
 	onblur={() => void finishResize()}
 />
 
-<!-- Móvil: selector compacto de día + grilla horaria de 1 día -->
 {#if selectedMobileDay}
 	{@const mDay = selectedMobileDay}
 	{@const mRootTasks = plannerStore.getRootTasksForDay(mDay.dateKey)}
@@ -425,7 +424,6 @@
 	</div>
 {/if}
 
-<!-- Desktop: grilla completa de la semana -->
 <div
 	class={cn(
 		'hover-scrollbar hidden flex-1 min-h-0 flex-col overflow-auto sm:flex',

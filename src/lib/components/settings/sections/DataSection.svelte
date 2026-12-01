@@ -98,7 +98,6 @@
 		{t('sectionData')}
 	</h3>
 
-	<!-- Respaldo de datos de usuario (v3 y v2) -->
 	<div class="space-y-3 rounded-lg border bg-card p-3.5">
 		<div>
 			<div class="text-xs font-medium">{t('portability')}</div>
@@ -134,7 +133,6 @@
 		{/if}
 	</div>
 
-	<!-- Exportar / importar preferencias de la aplicación -->
 	<div class="space-y-3 rounded-lg border bg-card p-3.5">
 		<div>
 			<div class="text-xs font-medium">{t('appConfigTitle')}</div>
@@ -170,7 +168,6 @@
 		{/if}
 	</div>
 
-	<!-- Zona de peligro: borrar todos los datos -->
 	<div class="flex flex-wrap items-center justify-between gap-3 rounded-lg border border-destructive/30 bg-card p-3.5">
 		<div class="min-w-0 flex-1 space-y-0.5">
 			<div class="text-xs font-medium text-destructive">{t('dangerZoneTitle')}</div>

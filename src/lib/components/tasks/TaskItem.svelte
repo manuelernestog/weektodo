@@ -212,7 +212,6 @@
 </script>
 
 {#if !isRoot}
-  <!-- Subtarea simple sin bordes, sombras ni tarjetas -->
   <div
     draggable={!isEditing}
     ondragstart={handleDragStart}
@@ -276,7 +275,6 @@
     {/if}
   </div>
 {:else}
-  <!-- Tarea raíz unificada (Planificador, Tablero y tira Sin hora) -->
   <div
     class={cn(
       "group/task relative",

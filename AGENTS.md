@@ -34,6 +34,7 @@ Mandatory instructions for any AI agent or contributor working in this repositor
 - **UI & Styling**: **Tailwind CSS v4** + `shadcn-svelte`-style components (`bits-ui`) in `src/lib/components/ui/`.
   - Keep the UI clean, spacious, responsive (Desktop + Mobile), and free of visual clutter.
   - **Focus styling**: Text inputs, textareas, and selects use subtle border emphasis (`focus:border-foreground/45` / `focus-within:border-foreground/30`) with `outline-none` rather than heavy `focus:ring-*` halos.
+  - **Code comments**: Avoid obvious or redundant comments; add comments only for genuinely non-obvious behavior or workarounds, and always write them in **English**.
 - **Runtime & Persistence**: **Tauri v2** (Rust) + **SQLite** (`@tauri-apps/plugin-sql`, migrations in `src-tauri/migrations/`).
 
 ### Folder Structure

@@ -62,7 +62,6 @@ export async function runSyncCycle(
 	let appliedSnapshot = false;
 	let pulledOps = 0;
 
-	// 1. Verificar snapshot remoto más reciente (ideal para dispositivos nuevos)
 	const remoteSnapshotBytes = await adapter.read(SNAPSHOT_PATH);
 	const hadRemoteSnapshot = remoteSnapshotBytes !== null;
 	if (remoteSnapshotBytes) {
@@ -76,7 +75,6 @@ export async function runSyncCycle(
 		}
 	}
 
-	// 2. Descargar y aplicar deltas nuevos de otros dispositivos
 	const remoteFiles = await adapter.list('deltas');
 	const pendingDeltaFiles = remoteFiles
 		.filter((path) => path.endsWith('.wtd') && !path.startsWith(`deltas/${deviceId}/`))
@@ -93,7 +91,6 @@ export async function runSyncCycle(
 		appliedSet.add(path);
 	}
 
-	// 3. Publicar operaciones locales pendientes como un delta compacto
 	const localPendingOps = await commands.listPendingSyncOps(500);
 	let pushedOps = 0;
 	if (localPendingOps.length > 0) {
@@ -115,7 +112,6 @@ export async function runSyncCycle(
 		deltasSinceSnapshot += 1;
 	}
 
-	// 4. Crear / compactar snapshot si no existía o tras varios deltas
 	if (!hadRemoteSnapshot || deltasSinceSnapshot >= COMPACT_EVERY_DELTAS) {
 		const snapshot = await commands.exportSyncSnapshot();
 		const encodedSnapshot = await encodeSyncPayload(snapshot, passphrase);

@@ -192,7 +192,6 @@ class SyncStore {
 		try {
 			this.pendingOps = await commands.countPendingSyncOps();
 		} catch {
-			// Ignorar si el repositorio aún no está inicializado
 		}
 	}
 

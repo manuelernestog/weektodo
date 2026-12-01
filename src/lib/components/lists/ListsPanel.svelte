@@ -265,7 +265,6 @@
 						)}
 					>
 						{#if listDropTarget?.listId === list.id}
-							<!-- Indicador vertical entre listas en Desktop -->
 							<div
 								aria-hidden="true"
 								class={cn(
@@ -281,7 +280,6 @@
 							>
 								<span class="-mt-1 size-2 shrink-0 rounded-full bg-primary"></span>
 							</div>
-							<!-- Indicador horizontal entre listas en Mobile -->
 							<div
 								aria-hidden="true"
 								class={cn(

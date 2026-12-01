@@ -239,7 +239,7 @@ function parseV2Backup(raw: Record<string, unknown>): BackupPayload | null {
 	const recurrenceIdMap = new Map<string, string>();
 	const v2ListIdMap = new Map<string, string>();
 
-	// Reglas recurrentes de WeekToDo v2 (.wtdb)
+	// WeekToDo v2 (.wtdb) recurrence rules
 	if (raw.repeating_events && typeof raw.repeating_events === 'object' && !Array.isArray(raw.repeating_events)) {
 		for (const [v2RuleId, rawRuleEntry] of Object.entries(
 			raw.repeating_events as Record<string, unknown>
@@ -303,7 +303,7 @@ function parseV2Backup(raw: Record<string, unknown>): BackupPayload | null {
 		}
 	}
 
-	// Listas personalizadas de .wtdb (`customTodoListIds`)
+	// .wtdb custom lists (`customTodoListIds`)
 	if (customListDefs) {
 		customListDefs.forEach((def) => {
 			const rawKey = typeof def.listId === 'string' ? def.listId.trim() : '';
@@ -336,7 +336,7 @@ function parseV2Backup(raw: Record<string, unknown>): BackupPayload | null {
 		});
 	}
 
-	// Formato legado alternativo (`cList` / `customLists`)
+	// Legacy alternate custom list format (`cList` / `customLists`)
 	if (rawCustomLists) {
 		rawCustomLists.forEach((entry) => {
 			if (!entry || typeof entry !== 'object') return;
@@ -374,7 +374,7 @@ function parseV2Backup(raw: Record<string, unknown>): BackupPayload | null {
 		});
 	}
 
-	// Formato real .wtdb (`todoLists`: combina fechas YYYYMMDD y custom lists por clave)
+	// .wtdb `todoLists` mixes YYYYMMDD date keys and custom list IDs
 	if (hasWtdbTodoLists) {
 		const todoLists = raw.todoLists as Record<string, unknown>;
 		for (const [rawKey, items] of Object.entries(todoLists)) {

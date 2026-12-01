@@ -83,10 +83,6 @@ export interface AppCommands {
 	applySyncSnapshot(snapshot: SyncSnapshotPayload): Promise<number>;
 }
 
-/**
- * Capa única de comandos (Tool-First).
- * Todas las mutaciones de UI, atajos, sincronización e IA futura pasan por aquí.
- */
 export function createCommandBus(ctx: CommandContext): AppCommands {
 	return {
 		init: async () => {

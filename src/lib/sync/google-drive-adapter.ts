@@ -81,7 +81,6 @@ function formatDriveApiError(action: string, status: number, bytes: Uint8Array):
 			return `${action} (HTTP ${status}): ${parsed.error.message}`;
 		}
 	} catch {
-		// Ignorar si la respuesta de error no es JSON
 	}
 	return `${action} (HTTP ${status}).`;
 }

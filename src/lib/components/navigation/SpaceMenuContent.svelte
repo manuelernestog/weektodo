@@ -62,7 +62,6 @@
 	}
 </script>
 
-<!-- Tablero Principal -->
 <button
 	type="button"
 	role="menuitem"
@@ -81,7 +80,6 @@
 	{/if}
 </button>
 
-<!-- Tableros personalizados con renombrar y eliminar -->
 {#each plannerStore.spaces as space (space.id)}
 	{#if editingSpaceId === space.id}
 		<form

@@ -133,7 +133,7 @@ class PlannerStore {
 		]);
 		this.recurrenceRules = rules;
 
-		// Registrar todas las ocurrencias ya materializadas (incluidas isSkipped)
+		// Track materialized occurrences (including skipped) so virtual projection omits them
 		const materializedKeys = new Set<string>();
 		const visibleRootIds = new Set<string>();
 		const visibleReal: Task[] = [];
@@ -155,7 +155,6 @@ class PlannerStore {
 			}
 		}
 
-		// Proyectar ocurrencias virtuales para fechas sin materializar
 		const virtualTasks: Task[] = [];
 		for (const rule of rules) {
 			const dates = expandRecurrenceInRange(rule, startDate, endDate);
@@ -698,7 +697,7 @@ class PlannerStore {
 					return (await this.resolveTask(id)) ?? cached ?? buildVirtualFallback(id, updatedRule);
 				}
 
-				// Dividir serie desde cutoffDate preservando siempre los días pasados (< today)
+				// Split series from cutoffDate while preserving past days (< today)
 				await commands.updateRecurrenceRule(rule.id, {
 					endDate: addDays(cutoffDate, -1)
 				});

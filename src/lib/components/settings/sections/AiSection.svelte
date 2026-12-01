@@ -245,7 +245,6 @@
 	</div>
 
 	{#if isDesktop}
-		<!-- Servidor MCP local para clientes externos -->
 		<div class="space-y-3 rounded-lg border bg-card p-3.5">
 			<div class="flex items-start justify-between gap-3">
 				<div>

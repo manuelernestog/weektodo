@@ -94,7 +94,6 @@
 		<p class="mt-1 text-[11px] text-muted-foreground">{t('syncDesc')}</p>
 	</div>
 
-	<!-- Estado actual -->
 	<div class="flex flex-wrap items-center justify-between gap-3 rounded-lg border bg-card p-3.5">
 		<div class="space-y-1">
 			<div class="flex items-center gap-2 text-xs font-medium">
@@ -142,7 +141,6 @@
 		{/if}
 	</div>
 
-	<!-- Selector de proveedor -->
 	<div class="inline-flex w-full rounded-lg border bg-muted/40 p-0.5">
 		{#each [
 			{ id: 'weektodo_cloud', labelKey: 'syncTabCloud' },
@@ -165,7 +163,6 @@
 		{/each}
 	</div>
 
-	<!-- Configuración del proveedor activo -->
 	{#if activeSyncProvider === 'weektodo_cloud'}
 		<div class="space-y-3 rounded-lg border bg-card p-4">
 			<div class="flex items-center justify-between gap-2">
@@ -337,7 +334,6 @@
 				</div>
 			{/if}
 
-			<!-- Contraseña E2EE compartida para cualquier proveedor -->
 			<div class="space-y-1.5 border-t pt-3">
 				<label class="block text-xs font-medium" for="sync-passphrase-input">
 					{t('syncPassphraseLabel')}

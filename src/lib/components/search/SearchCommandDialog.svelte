@@ -185,7 +185,6 @@
 			aria-label={t('search')}
 			class="relative z-10 flex max-h-[72dvh] w-full max-w-lg flex-col overflow-hidden rounded-xl border bg-background shadow-2xl"
 		>
-			<!-- Barra de búsqueda -->
 			<div class="flex items-center gap-2 border-b px-3.5 py-2.5">
 				<Search class="size-4 shrink-0 text-muted-foreground" />
 				<input
@@ -211,7 +210,6 @@
 				{/if}
 			</div>
 
-			<!-- Filtros rápidos -->
 			<div class="flex items-center justify-between gap-2 border-b bg-muted/20 px-3.5 py-1.5">
 				<div class="inline-flex rounded-md border bg-background p-0.5">
 					<button
@@ -254,7 +252,6 @@
 				<span class="hidden text-[10px] text-muted-foreground sm:inline">↑↓ · ↵ · Esc</span>
 			</div>
 
-			<!-- Resultados -->
 			<div class="min-h-0 flex-1 overflow-y-auto p-1.5">
 				{#if !hasQuery}
 					<p class="px-3 py-8 text-center text-xs text-muted-foreground">

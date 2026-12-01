@@ -13,7 +13,6 @@ export function focusOnMount(node: HTMLElement) {
 	queueMicrotask(() => node.focus());
 }
 
-/** Marca el contenedor padre con `data-fade-bottom` cuando queda contenido debajo al hacer scroll. */
 export function scrollFade(node: HTMLElement) {
 	const update = () => {
 		const hasMore = node.scrollHeight - node.scrollTop - node.clientHeight > 4;
