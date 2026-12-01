@@ -30,6 +30,13 @@
 		return monthShort ? `${monthShort} ${d.getFullYear()}` : String(d.getFullYear());
 	});
 	const activeWeekDateSet = $derived(new Set(plannerStore.weekDays.map((d) => d.dateKey)));
+	const weekRows = $derived.by(() => {
+		const rows = [];
+		for (let i = 0; i < cells.length; i += 7) {
+			rows.push(cells.slice(i, i + 7));
+		}
+		return rows;
+	});
 
 	async function loadDotsForGrid() {
 		if (cells.length === 0) return;
@@ -126,32 +133,62 @@
 				{/each}
 			</div>
 
-			<div class="grid grid-cols-7 gap-y-0.5 text-center">
-				{#each cells as cell (cell.dateKey)}
-					{@const inActiveWeek = activeWeekDateSet.has(cell.dateKey)}
-					{@const hasTasks = scheduledDates.has(cell.dateKey)}
-					<button
-						type="button"
-						onclick={() => void selectDate(cell.dateKey)}
+			<div class="space-y-0.5 text-center">
+				{#each weekRows as row (row[0]?.dateKey)}
+					{@const rowHasActive = row.some((c) => activeWeekDateSet.has(c.dateKey))}
+					{@const rowAllActive = row.every((c) => activeWeekDateSet.has(c.dateKey))}
+					<div
 						class={cn(
-							'relative flex h-8 flex-col items-center justify-center rounded-md text-xs transition-colors cursor-pointer hover:bg-accent',
-							!cell.inCurrentMonth && 'text-muted-foreground/45',
-							inActiveWeek && !cell.isToday && 'bg-accent/70 font-medium',
-							cell.isToday && 'bg-primary text-primary-foreground font-semibold hover:bg-primary/90'
+							'grid grid-cols-7 rounded-full transition-colors',
+							rowAllActive && 'bg-accent/75',
+							!rowHasActive && 'hover:bg-accent/45'
 						)}
 					>
-						<span class="leading-none">{cell.dayNumber}</span>
-						<span
-							class={cn(
-								'mt-0.5 size-1 rounded-full',
-								hasTasks
-									? cell.isToday
-										? 'bg-primary-foreground'
-										: 'bg-primary'
-									: 'bg-transparent'
-							)}
-						></span>
-					</button>
+						{#each row as cell, col (cell.dateKey)}
+							{@const inActiveWeek = activeWeekDateSet.has(cell.dateKey)}
+							{@const prevActive = col > 0 && activeWeekDateSet.has(row[col - 1].dateKey)}
+							{@const nextActive =
+								col < row.length - 1 && activeWeekDateSet.has(row[col + 1].dateKey)}
+							{@const hasTasks = scheduledDates.has(cell.dateKey)}
+							<button
+								type="button"
+								onclick={() => void selectDate(cell.dateKey)}
+								class={cn(
+									'group relative flex h-8 items-center justify-center text-xs transition-colors cursor-pointer focus-visible:outline-none',
+									!cell.inCurrentMonth && 'text-muted-foreground/45',
+									inActiveWeek && !cell.isToday && 'font-medium',
+									!rowAllActive && inActiveWeek && 'bg-accent/75',
+									!rowAllActive && inActiveWeek && !prevActive && 'rounded-l-full',
+									!rowAllActive && inActiveWeek && !nextActive && 'rounded-r-full'
+								)}
+							>
+								<span
+									class={cn(
+										'flex size-7 flex-col items-center justify-center rounded-full transition-colors group-focus-visible:ring-1 group-focus-visible:ring-foreground/35',
+										cell.isToday
+											? 'bg-primary font-semibold text-primary-foreground group-hover:bg-primary/90'
+											: inActiveWeek
+												? 'group-hover:bg-foreground/[0.05]'
+												: rowHasActive
+													? 'group-hover:bg-accent/70'
+													: 'group-hover:bg-foreground/[0.04]'
+									)}
+								>
+									<span class="leading-none">{cell.dayNumber}</span>
+									<span
+										class={cn(
+											'mt-0.5 size-1 rounded-full',
+											hasTasks
+												? cell.isToday
+													? 'bg-primary-foreground'
+													: 'bg-primary'
+												: 'bg-transparent'
+										)}
+									></span>
+								</span>
+							</button>
+						{/each}
+					</div>
 				{/each}
 			</div>
 
