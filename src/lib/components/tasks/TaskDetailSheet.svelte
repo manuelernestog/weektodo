@@ -127,7 +127,7 @@
 			role="dialog"
 			aria-modal="true"
 			aria-label={t('taskLabel')}
-			class="relative z-10 flex max-h-[85dvh] w-full flex-col overflow-hidden rounded-t-2xl border-t bg-background shadow-2xl sm:max-w-lg sm:rounded-xl sm:border"
+			class="relative z-10 flex max-h-[85dvh] w-full flex-col overflow-hidden rounded-t-2xl border-t bg-background shadow-2xl sm:max-w-xl sm:rounded-xl sm:border"
 		>
 			<!-- Cabecera compacta estilo WeekToDo -->
 			<header class="flex items-center justify-between gap-2 border-b px-4 py-2.5">
