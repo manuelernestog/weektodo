@@ -57,6 +57,8 @@ class PlannerStore {
 	weekTasks = $state<Task[]>([]);
 	listTasks = $state<Task[]>([]);
 	linkedTasks = $state<Task[]>([]);
+	offscreenTask = $state<Task | null>(null);
+	offscreenSubtasks = $state<Task[]>([]);
 	recurrenceRules = $state<RecurrenceRule[]>([]);
 	overdueCount = $state<number>(0);
 	initialized = $state<boolean>(false);
@@ -220,7 +222,8 @@ class PlannerStore {
 
 	async refreshLinkedTasks(): Promise<void> {
 		const listIds = new Set<string>();
-		for (const t of this.weekTasks) {
+		const sources = this.offscreenTask ? [...this.weekTasks, this.offscreenTask] : this.weekTasks;
+		for (const t of sources) {
 			if (t.parentId !== null) continue;
 			if (t.linkedListId) listIds.add(t.linkedListId);
 			if (t.linkedSpaceId) {
@@ -252,12 +255,44 @@ class PlannerStore {
 		this.overdueCount = await commands.countOverdueTasks(todayDateKey());
 	}
 
+	async refreshOffscreenSelectedTask(): Promise<void> {
+		const selectedId = uiStore.selectedTaskId;
+		if (!selectedId || isVirtualTaskId(selectedId)) {
+			this.offscreenTask = null;
+			this.offscreenSubtasks = [];
+			return;
+		}
+		if (this.findInPrimaryCaches(selectedId)) {
+			this.offscreenTask = null;
+			this.offscreenSubtasks = [];
+			return;
+		}
+		const fetched = await commands.getTaskById(selectedId);
+		if (!fetched || fetched.deletedAt !== null) {
+			this.offscreenTask = null;
+			this.offscreenSubtasks = [];
+			return;
+		}
+		let containerTasks: Task[] = [];
+		if (fetched.listId) {
+			containerTasks = await commands.listTasksForLists([fetched.listId]);
+		} else if (fetched.scheduledDate) {
+			containerTasks = await commands.listWeekTasks(fetched.scheduledDate, fetched.scheduledDate);
+		}
+		this.offscreenTask = fetched;
+		this.offscreenSubtasks = containerTasks.filter((t) => t.parentId === fetched.id);
+		if (fetched.linkedListId || fetched.linkedSpaceId) {
+			await this.refreshLinkedTasks();
+		}
+	}
+
 	async refreshAllTaskViews(): Promise<void> {
 		await Promise.all([
 			this.refreshWeek(),
 			this.refreshLists(uiStore.activeSpaceId),
 			this.refreshOverdueCount()
 		]);
+		await this.refreshOffscreenSelectedTask();
 	}
 
 	private async ensureMaterialized(
@@ -746,6 +781,10 @@ class PlannerStore {
 				startMinute,
 				durationMinutes
 			});
+			if (uiStore.selectedTaskId === realId) {
+				this.offscreenTask = moved;
+				this.offscreenSubtasks = this.getSubtasksFromCache(realId);
+			}
 			await this.refreshAllTaskViews();
 			return moved;
 		});
@@ -764,6 +803,10 @@ class PlannerStore {
 			const moved = await commands.moveTask(realId, { type: 'list', listId });
 			if (ruleId && occurrenceDate) {
 				await commands.materializeRecurrenceOccurrence(ruleId, occurrenceDate, { isSkipped: true });
+			}
+			if (uiStore.selectedTaskId === realId) {
+				this.offscreenTask = moved;
+				this.offscreenSubtasks = this.getSubtasksFromCache(realId);
 			}
 			await this.refreshAllTaskViews();
 			return moved;
@@ -1142,29 +1185,45 @@ class PlannerStore {
 			uiStore.closeTaskDetail();
 			uiStore.clearRecurringDelete();
 			uiStore.setActiveSpace(null);
+			this.offscreenTask = null;
+			this.offscreenSubtasks = [];
 			await commands.clearAllData();
 			await Promise.all([this.refreshSpaces(), this.refreshAllTaskViews()]);
 		});
 	}
 
-	getTaskByIdFromCache(id: string): Task | null {
+	private findInPrimaryCaches(id: string): Task | null {
 		return (
 			this.weekTasks.find((t) => t.id === id) ??
 			this.listTasks.find((t) => t.id === id) ??
+			this.linkedTasks.find((t) => t.id === id) ??
 			null
+		);
+	}
+
+	getTaskByIdFromCache(id: string): Task | null {
+		return (
+			this.findInPrimaryCaches(id) ??
+			(this.offscreenTask?.id === id ? this.offscreenTask : null)
 		);
 	}
 
 	getSubtasksFromCache(parentId: string): Task[] {
 		const fromWeek = this.weekTasks.filter((t) => t.parentId === parentId);
 		if (fromWeek.length > 0) return fromWeek;
-		return this.listTasks.filter((t) => t.parentId === parentId);
+		const fromList = this.listTasks.filter((t) => t.parentId === parentId);
+		if (fromList.length > 0) return fromList;
+		const fromLinked = this.linkedTasks.filter((t) => t.parentId === parentId);
+		if (fromLinked.length > 0) return fromLinked;
+		return this.offscreenSubtasks.filter((t) => t.parentId === parentId);
 	}
 
 	hasSubtasks(taskId: string): boolean {
 		return (
 			this.weekTasks.some((t) => t.parentId === taskId) ||
-			this.listTasks.some((t) => t.parentId === taskId)
+			this.listTasks.some((t) => t.parentId === taskId) ||
+			this.linkedTasks.some((t) => t.parentId === taskId) ||
+			this.offscreenSubtasks.some((t) => t.parentId === taskId)
 		);
 	}
 

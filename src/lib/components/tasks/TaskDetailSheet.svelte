@@ -54,6 +54,19 @@
 	let activePanel = $state<TaskInspectorPanel | null>(null);
 	let editScope = $state<'single' | 'future' | 'all'>('single');
 	let lastOpenedRuleId = $state<string | null>(null);
+	let lastOffscreenAttemptId = $state<string | null>(null);
+
+	$effect(() => {
+		const selectedId = uiStore.selectedTaskId;
+		if (!selectedId) {
+			lastOffscreenAttemptId = null;
+			return;
+		}
+		if (!task && lastOffscreenAttemptId !== selectedId) {
+			lastOffscreenAttemptId = selectedId;
+			void plannerStore.refreshOffscreenSelectedTask();
+		}
+	});
 
 	$effect(() => {
 		if (!task) {
