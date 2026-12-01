@@ -2,7 +2,6 @@
 	import { onMount } from 'svelte';
 	import { mcpStore } from '$lib/ai/mcp.svelte';
 	import AiAssistantDrawer from '$lib/components/ai/AiAssistantDrawer.svelte';
-	import FocusDrawer from '$lib/components/lists/FocusDrawer.svelte';
 	import ListsPanel from '$lib/components/lists/ListsPanel.svelte';
 	import MobileNavPill from '$lib/components/navigation/MobileNavPill.svelte';
 	import TopNavbar from '$lib/components/navigation/TopNavbar.svelte';
@@ -79,7 +78,6 @@
 				uiStore.settingsOpen ||
 				uiStore.searchOpen ||
 				uiStore.aiOpen ||
-				uiStore.focusTaskId !== null ||
 				uiStore.pendingRecurringDeleteTaskId !== null
 			) {
 				return;
@@ -302,7 +300,6 @@
 
 	<TaskDetailSheet />
 	<RecurringDeleteDialog />
-	<FocusDrawer />
 	<SearchCommandDialog />
 	<AiAssistantDrawer />
 	<SettingsSheet />

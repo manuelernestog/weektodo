@@ -10,9 +10,10 @@
 	interface Props {
 		parentId: string;
 		subtasks: Task[];
+		allowAdd?: boolean;
 	}
 
-	let { parentId, subtasks }: Props = $props();
+	let { parentId, subtasks, allowAdd = true }: Props = $props();
 
 	let newSubtaskTitle = $state('');
 	let subtaskInputEl = $state<HTMLInputElement | null>(null);
@@ -52,14 +53,16 @@
 		</div>
 	{/each}
 
-	<form onsubmit={handleAddSubtask} class="flex items-center gap-2 py-2">
-		<Plus class="size-3.5 shrink-0 text-muted-foreground" />
-		<input
-			type="text"
-			bind:this={subtaskInputEl}
-			bind:value={newSubtaskTitle}
-			placeholder={t('newSubtaskPlaceholder')}
-			class="w-full bg-transparent text-sm placeholder:text-muted-foreground/70 outline-none"
-		/>
-	</form>
+	{#if allowAdd}
+		<form onsubmit={handleAddSubtask} class="flex items-center gap-2 py-2">
+			<Plus class="size-3.5 shrink-0 text-muted-foreground" />
+			<input
+				type="text"
+				bind:this={subtaskInputEl}
+				bind:value={newSubtaskTitle}
+				placeholder={t('newSubtaskPlaceholder')}
+				class="w-full bg-transparent text-sm placeholder:text-muted-foreground/70 outline-none"
+			/>
+		</form>
+	{/if}
 </div>

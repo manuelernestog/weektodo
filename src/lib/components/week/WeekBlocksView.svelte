@@ -225,7 +225,7 @@
 	function handleOpenLinked(event: MouseEvent, block: Task) {
 		event.stopPropagation();
 		if (block.linkedListId) {
-			uiStore.openFocusDrawer(block.id);
+			uiStore.openTaskDetail(block.id);
 			return;
 		}
 		if (block.linkedSpaceId) {
@@ -236,7 +236,7 @@
 			) {
 				void plannerStore.setActiveSpace(block.linkedSpaceId);
 			} else {
-				uiStore.openFocusDrawer(block.id);
+				uiStore.openTaskDetail(block.id);
 			}
 		}
 	}

@@ -44,11 +44,11 @@ src/lib/
 ├── commands/     # Single mutation bus (Tool-First architecture)
 ├── components/
 │   ├── ai/       # AI Assistant drawer & voice input
-│   ├── lists/    # Board panel (ListsPanel) & linked FocusDrawer
+│   ├── lists/    # Board panel (ListsPanel)
 │   ├── navigation/ # TopNavbar, MobileNavPill & shared Planner/Space menus
 │   ├── search/   # Search command dialog (⌘K / /)
 │   ├── settings/ # SettingsSheet modal + per-tab components in sections/
-│   ├── tasks/    # TaskItem, TaskDetailSheet (+ inspector/subtask panels), PaperLinesFiller, RecurringDeleteDialog
+│   ├── tasks/    # TaskItem, TaskDetailSheet (+ inspector/subtask/linked panels), PaperLinesFiller, RecurringDeleteDialog
 │   ├── ui/       # Base bits-ui primitives (button, checkbox, input, select, switch, toast)
 │   └── week/     # WeekPanel, WeekListView, WeekBlocksView, TimeBlockCard, DayHeaderTitle, WeekDatePicker
 ├── db/           # SQLite & localStorage fallback repositories

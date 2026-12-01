@@ -172,7 +172,6 @@ class UiStore {
 	compactBlocks = $state<boolean>(loadBoolean(KEYS.compactBlocks, true));
 	selectedTaskId = $state<string | null>(null);
 	taskDetailFocusSubtasks = $state<boolean>(false);
-	focusTaskId = $state<string | null>(null);
 	pendingRecurringDeleteTaskId = $state<string | null>(null);
 	draggingTaskId = $state<string | null>(null);
 	autoRollover = $state<boolean>(loadBoolean(KEYS.autoRollover, false));
@@ -252,14 +251,6 @@ class UiStore {
 	closeTaskDetail() {
 		this.selectedTaskId = null;
 		this.taskDetailFocusSubtasks = false;
-	}
-
-	openFocusDrawer(taskId: string) {
-		this.focusTaskId = taskId;
-	}
-
-	closeFocusDrawer() {
-		this.focusTaskId = null;
 	}
 
 	requestRecurringDelete(taskId: string) {

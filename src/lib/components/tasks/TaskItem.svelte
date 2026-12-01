@@ -72,6 +72,7 @@
 
 	function canAcceptAsSubtask(draggedId: string | null): boolean {
 		if (!isRoot || !draggedId || draggedId === task.id) return false;
+		if (task.linkedListId || task.linkedSpaceId) return false;
 		if (plannerStore.hasSubtasks(draggedId)) return false;
 		if (subtasks.some((s) => s.id === draggedId)) return false;
 		return true;
@@ -190,7 +191,7 @@
 			void plannerStore.setActiveSpace(task.linkedSpaceId);
 			return;
 		}
-		uiStore.openFocusDrawer(task.id);
+		uiStore.openTaskDetail(task.id);
 	}
 
 	function startEditing() {
@@ -396,7 +397,7 @@
 						{#if linkedInfo}
 							<button
 								type="button"
-								title={t('focusMode')}
+								title={t('openLinked')}
 								onclick={handleLinkedBadgeClick}
 								class="inline-flex max-w-[130px] items-center gap-1 rounded bg-muted px-1.5 py-0.2 text-[11px] text-foreground/85 hover:bg-accent cursor-pointer"
 							>

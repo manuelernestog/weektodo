@@ -274,9 +274,6 @@ class PlannerStore {
 		if (uiStore.selectedTaskId === taskId) {
 			uiStore.openTaskDetail(materialized.id);
 		}
-		if (uiStore.focusTaskId === taskId) {
-			uiStore.openFocusDrawer(materialized.id);
-		}
 		return materialized;
 	}
 
@@ -437,9 +434,6 @@ class PlannerStore {
 			const allIds = new Set(tasksInList.map((task) => task.id));
 			if (uiStore.selectedTaskId && allIds.has(uiStore.selectedTaskId)) {
 				uiStore.closeTaskDetail();
-			}
-			if (uiStore.focusTaskId && allIds.has(uiStore.focusTaskId)) {
-				uiStore.closeFocusDrawer();
 			}
 
 			await Promise.all(rootIds.map((taskId) => commands.deleteTask(taskId)));
@@ -693,9 +687,6 @@ class PlannerStore {
 					if (uiStore.selectedTaskId === id) {
 						uiStore.openTaskDetail(nextVirtualId);
 					}
-					if (uiStore.focusTaskId === id) {
-						uiStore.openFocusDrawer(nextVirtualId);
-					}
 				}
 				await this.refreshAllTaskViews();
 				return (
@@ -931,9 +922,6 @@ class PlannerStore {
 			if (uiStore.selectedTaskId === id) {
 				uiStore.closeTaskDetail();
 			}
-			if (uiStore.focusTaskId === id) {
-				uiStore.closeFocusDrawer();
-			}
 			await commands.deleteTask(id);
 			await this.refreshAllTaskViews();
 			toastStore.show(t('taskDeleted'), {
@@ -959,9 +947,6 @@ class PlannerStore {
 
 			if (uiStore.selectedTaskId === taskId) {
 				uiStore.closeTaskDetail();
-			}
-			if (uiStore.focusTaskId === taskId) {
-				uiStore.closeFocusDrawer();
 			}
 			if (uiStore.pendingRecurringDeleteTaskId === taskId) {
 				uiStore.clearRecurringDelete();
@@ -1151,7 +1136,6 @@ class PlannerStore {
 	async clearAllData(): Promise<void> {
 		return this.runAction(async () => {
 			uiStore.closeTaskDetail();
-			uiStore.closeFocusDrawer();
 			uiStore.clearRecurringDelete();
 			uiStore.setActiveSpace(null);
 			await commands.clearAllData();
