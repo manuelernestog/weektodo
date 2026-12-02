@@ -367,6 +367,7 @@
 											}}
 										>
 											<DropdownMenu.Trigger
+												data-print-hide
 												title={t('listActions')}
 												aria-label={t('listActions')}
 												class={cn(

@@ -11,10 +11,10 @@
 	import RecurringDeleteDialog from '$lib/components/tasks/RecurringDeleteDialog.svelte';
 	import TaskDetailSheet from '$lib/components/tasks/TaskDetailSheet.svelte';
 	import ToastHost from '$lib/components/ui/toast/ToastHost.svelte';
+	import PrintPreviewDialog from '$lib/components/week/PrintPreviewDialog.svelte';
 	import WeekPanel from '$lib/components/week/WeekPanel.svelte';
 	import { todayDateKey } from '$lib/domain/dates';
 	import { checkDueReminders, sendTaskReminder } from '$lib/domain/notifications';
-	import { printCurrentView } from '$lib/domain/print';
 	import { t } from '$lib/i18n';
 	import { plannerStore } from '$lib/stores/planner.svelte';
 	import { syncStore } from '$lib/stores/sync.svelte';
@@ -154,7 +154,8 @@
 		}
 		if ((event.metaKey || event.ctrlKey) && (event.key === 'p' || event.key === 'P')) {
 			event.preventDefault();
-			void printCurrentView();
+			if (uiStore.printPreviewOpen) return;
+			uiStore.openPrintPreview();
 			return;
 		}
 		if (event.ctrlKey || event.metaKey) return;
@@ -238,24 +239,8 @@
 	onpointerup={stopSplitResize}
 />
 
-<div class={cn('flex h-dvh flex-col overflow-hidden bg-background', isResizing && 'select-none')}>
+<div class={cn('flex h-dvh flex-col overflow-hidden bg-background print:hidden', isResizing && 'select-none')}>
 	<TopNavbar />
-
-	<div class="hidden items-baseline justify-between border-b border-border/60 px-5 pt-2 pb-1.5 print:flex">
-		<div class="flex items-baseline gap-2.5">
-			<span class="text-sm font-semibold tracking-tight">{t('appName')}</span>
-			{#if uiStore.layoutMode !== 'lists'}
-				<span class="text-xs font-medium text-muted-foreground">{plannerStore.weekRangeLabel}</span>
-			{/if}
-		</div>
-		{#if uiStore.layoutMode !== 'week'}
-			<span class="text-xs text-muted-foreground">
-				{uiStore.activeSpaceId === null
-					? t('principalSpace')
-					: (plannerStore.spaces.find((s) => s.id === uiStore.activeSpaceId)?.title ?? t('principalSpace'))}
-			</span>
-		{/if}
-	</div>
 
 	<main
 		bind:this={splitContainer}
@@ -343,3 +328,5 @@
 	<SettingsSheet />
 	<ToastHost />
 </div>
+
+<PrintPreviewDialog />

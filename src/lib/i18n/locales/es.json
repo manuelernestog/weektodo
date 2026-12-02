@@ -369,5 +369,16 @@
 	"zoomReset": "Restablecer zoom",
 	"shortcutZoom": "Acercar / alejar / restablecer",
 	"print": "Imprimir",
-	"shortcutPrint": "Imprimir"
+	"shortcutPrint": "Imprimir",
+	"printPreviewTitle": "Vista previa de impresión",
+	"printPaperSize": "Papel",
+	"printPaperA4": "A4",
+	"printPaperLetter": "Carta",
+	"printOrientation": "Orientación",
+	"printLandscape": "Horizontal",
+	"printPortrait": "Vertical",
+	"printScale": "Escala",
+	"printIncludeWeek": "Semana",
+	"printIncludeBoard": "Tablero",
+	"printAction": "Imprimir"
 }

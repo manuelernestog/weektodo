@@ -229,6 +229,7 @@ class UiStore {
 	settingsSection = $state<SettingsSectionId>('general');
 	searchOpen = $state<boolean>(false);
 	aiOpen = $state<boolean>(false);
+	printPreviewOpen = $state<boolean>(false);
 
 	get showPlanner(): boolean {
 		return this.layoutMode !== 'lists';
@@ -397,6 +398,14 @@ class UiStore {
 
 	closeAi() {
 		this.aiOpen = false;
+	}
+
+	openPrintPreview() {
+		this.printPreviewOpen = true;
+	}
+
+	closePrintPreview() {
+		this.printPreviewOpen = false;
 	}
 
 	toggleAi() {

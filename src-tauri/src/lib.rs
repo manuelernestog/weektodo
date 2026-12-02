@@ -28,13 +28,19 @@ fn show_main_window(app: &tauri::AppHandle) {
 }
 
 #[tauri::command]
-fn prepare_print_landscape() {
+fn prepare_print_page(landscape: bool) {
     #[cfg(target_os = "macos")]
     {
         use objc2_app_kit::{NSPaperOrientation, NSPrintInfo};
         let info = NSPrintInfo::sharedPrintInfo();
-        info.setOrientation(NSPaperOrientation::Landscape);
+        info.setOrientation(if landscape {
+            NSPaperOrientation::Landscape
+        } else {
+            NSPaperOrientation::Portrait
+        });
     }
+    #[cfg(not(target_os = "macos"))]
+    let _ = landscape;
 }
 
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
@@ -156,7 +162,7 @@ pub fn run() {
             sync_http::sync_webdav_delete,
             sync_http::sync_http_request,
             sync_http::sync_oauth_loopback,
-            prepare_print_landscape
+            prepare_print_page
         ])
         .build(tauri::generate_context!())
         .expect("error while building tauri application");

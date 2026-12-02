@@ -19,7 +19,6 @@
 	import { Button } from '$lib/components/ui/button';
 	import WeekDatePicker from '$lib/components/week/WeekDatePicker.svelte';
 	import { isTauriRuntime } from '$lib/db';
-	import { printCurrentView } from '$lib/domain/print';
 	import { handleOverlayWindowDrag } from '$lib/domain/window-drag';
 	import { t } from '$lib/i18n';
 	import { plannerStore } from '$lib/stores/planner.svelte';
@@ -346,7 +345,7 @@
 						<DropdownMenu.Separator class="my-1 hidden h-px bg-border/60 sm:block" />
 						<DropdownMenu.Item
 							onSelect={() => {
-								setTimeout(() => void printCurrentView(), 50);
+								uiStore.openPrintPreview();
 							}}
 							class="hidden cursor-pointer items-center justify-between gap-3 rounded-lg px-2.5 py-1.5 text-xs outline-none data-[highlighted]:bg-accent sm:flex"
 						>

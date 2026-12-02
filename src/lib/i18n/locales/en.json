@@ -369,5 +369,16 @@
 	"zoomReset": "Reset zoom",
 	"shortcutZoom": "Zoom in / out / reset",
 	"print": "Print",
-	"shortcutPrint": "Print"
+	"shortcutPrint": "Print",
+	"printPreviewTitle": "Print preview",
+	"printPaperSize": "Paper",
+	"printPaperA4": "A4",
+	"printPaperLetter": "Letter",
+	"printOrientation": "Orientation",
+	"printLandscape": "Landscape",
+	"printPortrait": "Portrait",
+	"printScale": "Scale",
+	"printIncludeWeek": "Week",
+	"printIncludeBoard": "Board",
+	"printAction": "Print"
 }
