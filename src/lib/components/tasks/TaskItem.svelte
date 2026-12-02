@@ -9,7 +9,9 @@
   import Repeat from "lucide-svelte/icons/repeat";
   import Trash2 from "lucide-svelte/icons/trash-2";
   import { Checkbox } from "$lib/components/ui/checkbox";
+  import LinkifiedText from "$lib/components/ui/LinkifiedText.svelte";
   import { formatMinutes, formatTimeRange } from "$lib/domain/dates";
+  import { hasLinks } from "$lib/domain/links";
   import type { Task } from "$lib/domain/types";
   import { t } from "$lib/i18n";
   import { plannerStore } from "$lib/stores/planner.svelte";
@@ -349,20 +351,37 @@
           />
         {:else}
           <div class="flex items-start justify-between gap-1.5">
-            <button
-              type="button"
-              data-task-title
-              onclick={() => openTask()}
-              class={cn(
-                "min-w-0 flex-1 text-left leading-snug cursor-pointer",
-                isFloatingCompact
-                  ? "truncate group-hover/task:whitespace-normal group-hover/task:overflow-visible group-hover/task:break-words group-focus-within/task:whitespace-normal group-focus-within/task:overflow-visible group-focus-within/task:break-words"
-                  : "break-words",
-                task.completed && "line-through opacity-75",
-              )}
-            >
-              {task.title}
-            </button>
+            {#if hasLinks(task.title)}
+              <div
+                role="presentation"
+                data-task-title
+                onclick={() => openTask()}
+                class={cn(
+                  "min-w-0 flex-1 text-left leading-snug cursor-pointer",
+                  isFloatingCompact
+                    ? "truncate group-hover/task:whitespace-normal group-hover/task:overflow-visible group-hover/task:break-words group-focus-within/task:whitespace-normal group-focus-within/task:overflow-visible group-focus-within/task:break-words"
+                    : "break-words",
+                  task.completed && "line-through opacity-75",
+                )}
+              >
+                <LinkifiedText text={task.title} />
+              </div>
+            {:else}
+              <button
+                type="button"
+                data-task-title
+                onclick={() => openTask()}
+                class={cn(
+                  "min-w-0 flex-1 text-left leading-snug cursor-pointer",
+                  isFloatingCompact
+                    ? "truncate group-hover/task:whitespace-normal group-hover/task:overflow-visible group-hover/task:break-words group-focus-within/task:whitespace-normal group-focus-within/task:overflow-visible group-focus-within/task:break-words"
+                    : "break-words",
+                  task.completed && "line-through opacity-75",
+                )}
+              >
+                {task.title}
+              </button>
+            {/if}
             {#if isFloatingCompact && shortTimeLabel}
               <span
                 data-task-short-time

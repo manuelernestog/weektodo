@@ -15,6 +15,7 @@
     "sql:allow-select",
     "sql:allow-close",
     "notification:default",
+    "opener:default",
     "autostart:default",
     "dialog:allow-open"
   ]

@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { tick } from 'svelte';
 	import ArrowLeft from 'lucide-svelte/icons/arrow-left';
 	import Bell from 'lucide-svelte/icons/bell';
 	import Calendar from 'lucide-svelte/icons/calendar';
@@ -15,7 +16,9 @@
 	import Trash2 from 'lucide-svelte/icons/trash-2';
 	import X from 'lucide-svelte/icons/x';
 	import { Checkbox } from '$lib/components/ui/checkbox';
+	import LinkifiedText from '$lib/components/ui/LinkifiedText.svelte';
 	import { formatMinutes, formatMinutes24Input, formatTimeRange } from '$lib/domain/dates';
+	import { hasLinks } from '$lib/domain/links';
 	import { formatRecurrenceSummary } from '$lib/domain/recurrence';
 	import { i18n, t } from '$lib/i18n';
 	import { plannerStore } from '$lib/stores/planner.svelte';
@@ -84,6 +87,10 @@
 	let draftNotes = $state('');
 	let draftDate = $state('');
 	let draftStartTime = $state('');
+	let editingTitle = $state(false);
+	let editingNotes = $state(false);
+	let titleInputEl = $state<HTMLTextAreaElement | null>(null);
+	let notesInputEl = $state<HTMLTextAreaElement | null>(null);
 	let subtasksSection = $state<ReturnType<typeof TaskSubtasksSection> | null>(null);
 	let activePanel = $state<TaskInspectorPanel | null>(null);
 	let moreMenuOpen = $state(false);
@@ -112,6 +119,8 @@
 			return;
 		}
 		moreMenuOpen = false;
+		editingTitle = false;
+		editingNotes = false;
 		if (task.recurrenceId !== lastOpenedRuleId) {
 			editScope = 'single';
 			lastOpenedRuleId = task.recurrenceId;
@@ -173,7 +182,20 @@
 		activePanel = activePanel === panel ? null : panel;
 	}
 
+	async function beginEditTitle() {
+		editingTitle = true;
+		await tick();
+		titleInputEl?.focus();
+	}
+
+	async function beginEditNotes() {
+		editingNotes = true;
+		await tick();
+		notesInputEl?.focus();
+	}
+
 	async function saveTitle() {
+		editingTitle = false;
 		if (!task) return;
 		const trimmed = draftTitle.replace(/[\r\n]+/g, ' ').trim();
 		if (!trimmed) {
@@ -187,6 +209,7 @@
 	}
 
 	async function saveNotes() {
+		editingNotes = false;
 		if (!task) return;
 		const normalized = draftNotes.trim() ? draftNotes : null;
 		if (normalized !== (task.notes ?? null)) {
@@ -387,23 +410,37 @@
 						class="title-grow-wrap min-w-0 flex-1 text-base font-semibold leading-snug"
 						data-replicated-value={draftTitle}
 					>
-						<textarea
-							rows="1"
-							aria-label={t('taskLabel')}
-							bind:value={draftTitle}
-							onblur={() => void saveTitle()}
-							onkeydown={(e) => {
-								if (e.key === 'Enter') {
-									e.preventDefault();
-									if (e.isComposing || e.keyCode === 229) return;
-									(e.currentTarget as HTMLTextAreaElement).blur();
-								}
-							}}
-							class={cn(
-								'title-grow-input text-foreground/80 w-full resize-none rounded-md border border-transparent bg-transparent px-1 py-0.5 text-base font-medium leading-snug outline-none hover:border-border/60 focus:border-input focus:bg-background',
-								task.completed && 'line-through opacity-60'
-							)}
-						></textarea>
+						{#if !editingTitle && hasLinks(draftTitle)}
+							<div
+								role="presentation"
+								onclick={() => void beginEditTitle()}
+								class={cn(
+									'text-foreground/80 w-full rounded-md border border-transparent px-1 py-0.5 text-base font-medium leading-snug break-words hover:border-border/60 cursor-text',
+									task.completed && 'line-through opacity-60'
+								)}
+							>
+								<LinkifiedText text={draftTitle} />
+							</div>
+						{:else}
+							<textarea
+								bind:this={titleInputEl}
+								rows="1"
+								aria-label={t('taskLabel')}
+								bind:value={draftTitle}
+								onblur={() => void saveTitle()}
+								onkeydown={(e) => {
+									if (e.key === 'Enter') {
+										e.preventDefault();
+										if (e.isComposing || e.keyCode === 229) return;
+										(e.currentTarget as HTMLTextAreaElement).blur();
+									}
+								}}
+								class={cn(
+									'title-grow-input text-foreground/80 w-full resize-none rounded-md border border-transparent bg-transparent px-1 py-0.5 text-base font-medium leading-snug outline-none hover:border-border/60 focus:border-input focus:bg-background',
+									task.completed && 'line-through opacity-60'
+								)}
+							></textarea>
+						{/if}
 					</div>
 				</div>
 
@@ -495,13 +532,24 @@
 					/>
 				{/if}
 
-				<textarea
-					rows={uiStore.taskDetailExpanded ? 5 : 3}
-					bind:value={draftNotes}
-					onblur={() => void saveNotes()}
-					placeholder={t('notesPlaceholder')}
-					class="w-full resize-none rounded-md border border-transparent bg-transparent px-1 py-0.5 text-sm text-muted-foreground placeholder:text-muted-foreground/80 outline-none hover:border-border/60 focus:border-input focus:bg-background focus:text-foreground"
-				></textarea>
+				{#if !editingNotes && hasLinks(draftNotes)}
+					<div
+						role="presentation"
+						onclick={() => void beginEditNotes()}
+						class="min-h-16 w-full whitespace-pre-wrap break-words rounded-md border border-transparent px-1 py-0.5 text-sm text-muted-foreground hover:border-border/60 cursor-text"
+					>
+						<LinkifiedText text={draftNotes} />
+					</div>
+				{:else}
+					<textarea
+						bind:this={notesInputEl}
+						rows={uiStore.taskDetailExpanded ? 6 : 3}
+						bind:value={draftNotes}
+						onblur={() => void saveNotes()}
+						placeholder={t('notesPlaceholder')}
+						class="w-full resize-none rounded-md border border-transparent bg-transparent px-1 py-0.5 text-sm text-muted-foreground placeholder:text-muted-foreground/80 outline-none hover:border-border/60 focus:border-input focus:bg-background focus:text-foreground"
+					></textarea>
+				{/if}
 
 				{#if showSubtasksSection}
 					<TaskSubtasksSection
