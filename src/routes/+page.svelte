@@ -136,6 +136,21 @@
 			uiStore.toggleSettings();
 			return;
 		}
+		if ((event.metaKey || event.ctrlKey) && (event.key === '+' || event.key === '=')) {
+			event.preventDefault();
+			uiStore.zoomIn();
+			return;
+		}
+		if ((event.metaKey || event.ctrlKey) && (event.key === '-' || event.key === '_')) {
+			event.preventDefault();
+			uiStore.zoomOut();
+			return;
+		}
+		if ((event.metaKey || event.ctrlKey) && event.key === '0') {
+			event.preventDefault();
+			uiStore.resetZoom();
+			return;
+		}
 		if (event.ctrlKey || event.metaKey) return;
 		if (
 			uiStore.selectedTaskId !== null ||

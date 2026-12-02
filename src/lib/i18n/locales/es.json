@@ -362,5 +362,10 @@
 	"duration90m": "1.5 horas",
 	"duration2h": "2 horas",
 	"removeSchedule": "Quitar horario",
-	"linkWholeBoard": "Vincular tablero completo"
+	"linkWholeBoard": "Vincular tablero completo",
+	"zoom": "Zoom",
+	"zoomIn": "Acercar",
+	"zoomOut": "Alejar",
+	"zoomReset": "Restablecer zoom",
+	"shortcutZoom": "Acercar / alejar / restablecer"
 }

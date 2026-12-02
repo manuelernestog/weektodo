@@ -1,3 +1,4 @@
+import { isTauriRuntime } from '$lib/db';
 import { isAccentColorId, type AccentColorId } from '$lib/domain/colors';
 import type { TimeFormat } from '$lib/domain/dates';
 import type { LayoutMode, WeekViewMode } from '$lib/domain/types';
@@ -38,7 +39,12 @@ export interface AppPreferencesPayload {
 	autoRollover: boolean;
 	startupSummaryNotification: boolean;
 	splitRatio: number;
+	zoomLevel?: number;
 }
+
+export const ZOOM_MIN = 70;
+export const ZOOM_MAX = 150;
+export const ZOOM_STEP = 10;
 
 export const NEW_SPACE_OPTION = '__new_space__';
 export const DEFAULT_SPACE_VALUE = '__principal__';
@@ -60,6 +66,7 @@ const KEYS = {
 	blockEndHour: 'weektodo_block_end_hour',
 	timeFormat: 'weektodo_time_format',
 	splitRatio: 'weektodo_split_ratio',
+	zoomLevel: 'weektodo_zoom_level',
 	startupSummaryNotification: 'weektodo_startup_summary_notif',
 	taskDetailExpanded: 'weektodo_task_detail_expanded'
 } as const;
@@ -160,6 +167,32 @@ function loadSplitRatio(): number {
 	return Math.min(0.75, Math.max(0.25, num));
 }
 
+function clampZoomLevel(level: number): number {
+	const rounded = Math.round(level / ZOOM_STEP) * ZOOM_STEP;
+	return Math.min(ZOOM_MAX, Math.max(ZOOM_MIN, rounded));
+}
+
+function loadZoomLevel(): number {
+	const raw = readStorage(KEYS.zoomLevel);
+	if (!raw) return 100;
+	const num = Number(raw);
+	if (!Number.isFinite(num)) return 100;
+	return clampZoomLevel(num);
+}
+
+function applyZoomLevel(level: number): void {
+	if (typeof document === 'undefined') return;
+	if (isTauriRuntime()) {
+		void import('@tauri-apps/api/webview')
+			.then(({ getCurrentWebview }) => getCurrentWebview().setZoom(level / 100))
+			.catch(() => {
+				document.documentElement.style.zoom = level === 100 ? '' : `${level}%`;
+			});
+		return;
+	}
+	document.documentElement.style.zoom = level === 100 ? '' : `${level}%`;
+}
+
 class UiStore {
 	weekViewMode = $state<WeekViewMode>(loadWeekViewMode());
 	layoutMode = $state<LayoutMode>('split');
@@ -191,6 +224,7 @@ class UiStore {
 	);
 	timeFormat = $state<TimeFormat>(loadTimeFormat());
 	splitRatio = $state<number>(loadSplitRatio());
+	zoomLevel = $state<number>(loadZoomLevel());
 	settingsOpen = $state<boolean>(false);
 	settingsSection = $state<SettingsSectionId>('general');
 	searchOpen = $state<boolean>(false);
@@ -210,6 +244,9 @@ class UiStore {
 				document.documentElement.classList.add('dark');
 			}
 			applyAccentColorAttribute(this.accentColor);
+			if (this.zoomLevel !== 100) {
+				applyZoomLevel(this.zoomLevel);
+			}
 		}
 	}
 
@@ -470,6 +507,25 @@ class UiStore {
 		writeStorage(KEYS.boardColumnsCount, String(clamped));
 	}
 
+	setZoomLevel(level: number) {
+		const next = clampZoomLevel(level);
+		this.zoomLevel = next;
+		writeStorage(KEYS.zoomLevel, String(next));
+		applyZoomLevel(next);
+	}
+
+	zoomIn() {
+		this.setZoomLevel(this.zoomLevel + ZOOM_STEP);
+	}
+
+	zoomOut() {
+		this.setZoomLevel(this.zoomLevel - ZOOM_STEP);
+	}
+
+	resetZoom() {
+		this.setZoomLevel(100);
+	}
+
 	exportPreferences(locale: Locale): AppPreferencesPayload {
 		return {
 			version: 1,
@@ -491,7 +547,8 @@ class UiStore {
 			timeFormat: this.timeFormat,
 			autoRollover: this.autoRollover,
 			startupSummaryNotification: this.startupSummaryNotification,
-			splitRatio: this.splitRatio
+			splitRatio: this.splitRatio,
+			zoomLevel: this.zoomLevel
 		};
 	}
 
@@ -547,6 +604,9 @@ class UiStore {
 		}
 		if (typeof parsed.splitRatio === 'number' && Number.isFinite(parsed.splitRatio)) {
 			this.setSplitRatio(parsed.splitRatio);
+		}
+		if (typeof parsed.zoomLevel === 'number' && Number.isFinite(parsed.zoomLevel)) {
+			this.setZoomLevel(parsed.zoomLevel);
 		}
 	}
 }

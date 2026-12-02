@@ -362,5 +362,10 @@
 	"duration90m": "1.5 hours",
 	"duration2h": "2 hours",
 	"removeSchedule": "Remove schedule",
-	"linkWholeBoard": "Link entire board"
+	"linkWholeBoard": "Link entire board",
+	"zoom": "Zoom",
+	"zoomIn": "Zoom in",
+	"zoomOut": "Zoom out",
+	"zoomReset": "Reset zoom",
+	"shortcutZoom": "Zoom in / out / reset"
 }
