@@ -1,15 +1,19 @@
 <script lang="ts">
   import Bell from "lucide-svelte/icons/bell";
+  import FileText from "lucide-svelte/icons/file-text";
   import Kanban from "lucide-svelte/icons/kanban";
   import List from "lucide-svelte/icons/list";
+  import ListChecks from "lucide-svelte/icons/list-checks";
+  import Pencil from "lucide-svelte/icons/pencil";
   import Repeat from "lucide-svelte/icons/repeat";
+  import Trash2 from "lucide-svelte/icons/trash-2";
   import TaskCheckbox from "$lib/components/tasks/TaskCheckbox.svelte";
   import { formatTimeRange } from "$lib/domain/dates";
   import type { Task } from "$lib/domain/types";
   import { t } from "$lib/i18n";
   import { plannerStore } from "$lib/stores/planner.svelte";
   import { uiStore } from "$lib/stores/ui.svelte";
-  import { cn } from "$lib/utils";
+  import { cn, focusOnMount } from "$lib/utils";
 
   interface Props {
     block: Task;
@@ -50,10 +54,53 @@
   }: Props = $props();
 
   const linkedProg = $derived.by(() => {
-    if (block.linkedListId) return plannerStore.getListProgress(block.linkedListId);
-    if (block.linkedSpaceId) return plannerStore.getSpaceProgress(block.linkedSpaceId);
+    if (block.linkedListId) {
+      const name = plannerStore.getListTitleById(block.linkedListId);
+      const prog = plannerStore.getListProgress(block.linkedListId);
+      return { ...prog, tooltip: name ? `${name} · ${prog.completed}/${prog.total}` : t("openLinked") };
+    }
+    if (block.linkedSpaceId) {
+      const name = plannerStore.getSpaceTitleById(block.linkedSpaceId);
+      const prog = plannerStore.getSpaceProgress(block.linkedSpaceId);
+      return { ...prog, tooltip: name ? `${name} · ${prog.completed}/${prog.total}` : t("openLinked") };
+    }
     return null;
   });
+
+  const subtasks = $derived(plannerStore.getSubtasksFromCache(block.id));
+  const completedSubtasks = $derived(subtasks.filter((s) => s.completed).length);
+  const hasBlockIcons = $derived(
+    Boolean(block.recurrenceId || block.reminderAt !== null || block.notes || subtasks.length > 0),
+  );
+
+  let isEditing = $state(false);
+  let editTitle = $state("");
+
+  function startEditing(event: MouseEvent) {
+    event.stopPropagation();
+    isEditing = true;
+    editTitle = block.title;
+  }
+
+  async function saveEdit() {
+    if (!isEditing) return;
+    isEditing = false;
+    const trimmed = editTitle.trim();
+    if (!trimmed || trimmed === block.title) return;
+    await plannerStore.updateTaskTitle(block.id, trimmed);
+  }
+
+  function handleEditKeydown(event: KeyboardEvent) {
+    event.stopPropagation();
+    if (event.key === "Enter") {
+      event.preventDefault();
+      if (event.isComposing || event.keyCode === 229) return;
+      (event.currentTarget as HTMLInputElement).blur();
+    } else if (event.key === "Escape") {
+      isEditing = false;
+      editTitle = block.title;
+    }
+  }
 
   const displayStart = $derived(isResizing && previewStart !== null ? previewStart : (block.startMinute ?? 0));
   const displayDur = $derived(isResizing && previewDuration !== null ? previewDuration : block.durationMinutes);
@@ -74,13 +121,38 @@
   });
 </script>
 
-{#snippet blockMeta()}
-  <span>{formatTimeRange(displayStart, displayDur, uiStore.timeFormat)}</span>
+{#snippet blockIcons()}
   {#if block.recurrenceId}
-    <Repeat class="size-2.5" />
+    <span title={t("repeat")} class="inline-flex items-center">
+      <Repeat class="size-2.5" />
+    </span>
   {/if}
   {#if block.reminderAt !== null}
-    <Bell class="size-2.5" />
+    <span title={t("reminder")} class="inline-flex items-center">
+      <Bell class="size-2.5" />
+    </span>
+  {/if}
+  {#if block.notes}
+    <span title={t("hasNotes")} class="inline-flex items-center">
+      <FileText class="size-2.5" />
+    </span>
+  {/if}
+  {#if subtasks.length > 0}
+    <button
+      type="button"
+      title={t("subtasks")}
+      onclick={(e) => {
+        e.stopPropagation();
+        uiStore.openTaskDetail(block.id, true);
+      }}
+      class={cn(
+        "inline-flex shrink-0 items-center gap-0.5 rounded px-1 py-0.2 font-mono text-[10px] tabular-nums cursor-pointer",
+        isCurrentBlock && !isPaper ? "hover:bg-primary-foreground/20" : "hover:bg-muted hover:text-foreground",
+      )}
+    >
+      <ListChecks class="size-2.5" />
+      <span>{completedSubtasks}/{subtasks.length}</span>
+    </button>
   {/if}
 {/snippet}
 
@@ -88,13 +160,13 @@
   {#if linkedProg}
     <button
       type="button"
-      title={t("openLinked")}
+      title={linkedProg.tooltip}
       onclick={(e) => onOpenLinked(e, block)}
       class={cn(
         "inline-flex shrink-0 items-center gap-0.5 rounded px-1 py-0.2 text-[10px] cursor-pointer",
         isCurrentBlock && !isPaper
-          ? "bg-primary-foreground/15 text-primary-foreground hover:bg-primary-foreground/25"
-          : "bg-secondary text-foreground/85 hover:bg-accent",
+          ? "text-primary-foreground hover:bg-primary-foreground/20"
+          : "text-foreground/85 hover:bg-muted hover:text-foreground",
       )}
     >
       {#if block.linkedListId}
@@ -102,7 +174,7 @@
       {:else}
         <Kanban class="size-2.5" />
       {/if}
-      {linkedProg.completed}/{linkedProg.total}
+      <span class="font-mono tabular-nums">{linkedProg.completed}/{linkedProg.total}</span>
     </button>
   {/if}
 {/snippet}
@@ -143,7 +215,7 @@
   <div
     role="button"
     tabindex="0"
-    draggable={!isResizing && !hoveringHandle}
+    draggable={!isResizing && !hoveringHandle && !isEditing}
     ondragstart={(e) => onDragStart(e, block.id)}
     ondragend={() => uiStore.setDraggingTask(null)}
     onclick={(e) => {
@@ -200,18 +272,29 @@
         />
       </div>
       <div class="min-w-0 flex-1">
-        {#if isDenseCard}
+        {#if isEditing}
+          <input
+            type="text"
+            bind:value={editTitle}
+            onblur={() => void saveEdit()}
+            onkeydown={handleEditKeydown}
+            onclick={(e) => e.stopPropagation()}
+            use:focusOnMount
+            class="w-full rounded border border-input bg-background px-1.5 py-0.5 text-xs text-foreground outline-none focus:border-foreground/45"
+          />
+        {:else if isDenseCard}
           <div class="flex items-center gap-1.5">
             <span class={cn("min-w-0 flex-1 truncate text-xs font-medium leading-tight", block.completed && "line-through")}>
               {block.title}
             </span>
             <div
               class={cn(
-                "flex shrink-0 items-center gap-1 font-mono text-[10px] leading-none tabular-nums",
+                "flex shrink-0 items-center gap-1.5 font-mono text-[10px] leading-none tabular-nums",
                 isCurrentBlock && !isPaper ? "text-primary-foreground/80" : "text-muted-foreground",
               )}
             >
-              {@render blockMeta()}
+              <span>{formatTimeRange(displayStart, displayDur, uiStore.timeFormat)}</span>
+              {@render blockIcons()}
             </div>
             {@render linkedBadge()}
           </div>
@@ -224,15 +307,58 @@
           </div>
           <div
             class={cn(
-              "mt-0.5 flex items-center gap-1.5 font-mono text-[10px] leading-none tabular-nums",
+              "mt-1 font-mono text-[10px] leading-none tabular-nums",
               isCurrentBlock && !isPaper ? "text-primary-foreground/80" : "text-muted-foreground",
             )}
           >
-            {@render blockMeta()}
+            <span>{formatTimeRange(displayStart, displayDur, uiStore.timeFormat)}</span>
           </div>
+          {#if hasBlockIcons}
+            <div
+              class={cn(
+                "mt-1.5 flex flex-wrap items-center gap-2 text-[10px] leading-none",
+                isCurrentBlock && !isPaper ? "text-primary-foreground/80" : "text-muted-foreground",
+              )}
+            >
+              {@render blockIcons()}
+            </div>
+          {/if}
         {/if}
       </div>
     </div>
+
+    {#if !isEditing && !isResizing}
+      <div
+        data-block-actions
+        class="absolute right-1 top-1 z-20 hidden shrink-0 items-center gap-0.5 rounded-md border border-border/70 bg-card/95 px-0.5 py-0.5 text-foreground opacity-0 shadow-xs backdrop-blur-xs transition-opacity sm:flex sm:group-hover/block:opacity-100 sm:group-focus-within/block:opacity-100"
+      >
+        <button
+          type="button"
+          title={t("rename")}
+          aria-label={t("rename")}
+          onclick={startEditing}
+          class="rounded p-0.5 text-muted-foreground hover:bg-muted hover:text-foreground cursor-pointer"
+        >
+          <Pencil class="size-3" />
+        </button>
+        <button
+          type="button"
+          title={t("delete")}
+          aria-label={t("delete")}
+          onclick={(e) => {
+            e.stopPropagation();
+            if (block.recurrenceId) {
+              uiStore.requestRecurringDelete(block.id);
+            } else {
+              void plannerStore.deleteTask(block.id);
+            }
+          }}
+          class="rounded p-0.5 text-muted-foreground hover:bg-destructive/15 hover:text-destructive cursor-pointer"
+        >
+          <Trash2 class="size-3" />
+        </button>
+      </div>
+    {/if}
 
     {@render resizeHandle("bottom")}
   </div>

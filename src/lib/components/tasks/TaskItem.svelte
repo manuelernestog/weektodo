@@ -1,5 +1,6 @@
 <script lang="ts">
   import Bell from "lucide-svelte/icons/bell";
+  import Clock from "lucide-svelte/icons/clock";
   import FileText from "lucide-svelte/icons/file-text";
   import Kanban from "lucide-svelte/icons/kanban";
   import List from "lucide-svelte/icons/list";
@@ -57,12 +58,14 @@
     if (task.linkedListId) {
       const name = plannerStore.getListTitleById(task.linkedListId);
       const prog = plannerStore.getListProgress(task.linkedListId);
-      return name ? { label: `${name} · ${prog.completed}/${prog.total}`, type: "list" as const } : null;
+      const count = `${prog.completed}/${prog.total}`;
+      return name ? { count, tooltip: `${name} · ${count}`, type: "list" as const } : null;
     }
     if (task.linkedSpaceId) {
       const name = plannerStore.getSpaceTitleById(task.linkedSpaceId);
       const prog = plannerStore.getSpaceProgress(task.linkedSpaceId);
-      return name ? { label: `${name} · ${prog.completed}/${prog.total}`, type: "space" as const } : null;
+      const count = `${prog.completed}/${prog.total}`;
+      return name ? { count, tooltip: `${name} · ${count}`, type: "space" as const } : null;
     }
     return null;
   });
@@ -396,32 +399,33 @@
           <div
             data-task-meta
             class={cn(
-              "mt-1 flex-wrap items-center gap-1.5 text-[11px] text-muted-foreground",
+              "mt-1 flex-wrap items-center gap-2 text-[11px] text-muted-foreground",
               isFloatingCompact ? "hidden group-hover/task:flex group-focus-within/task:flex" : "flex",
             )}
           >
-            {#if timeBadge}
-              <span class="shrink-0 rounded bg-muted px-1.5 py-0.2 font-mono text-[10px] tabular-nums">{timeBadge}</span>
-            {:else if durationBadge}
-              <span class="shrink-0 rounded bg-muted px-1.5 py-0.2 font-mono text-[10px] tabular-nums">{durationBadge}</span>
+            {#if timeBadge || durationBadge}
+              <span class="inline-flex shrink-0 items-center gap-1 font-mono text-[10px] tabular-nums">
+                <Clock class="size-2.5" />
+                {timeBadge ?? durationBadge}
+              </span>
             {/if}
             {#if linkedInfo}
               <button
                 type="button"
-                title={t("openLinked")}
+                title={linkedInfo.tooltip}
                 onclick={handleLinkedBadgeClick}
-                class="inline-flex max-w-[130px] items-center gap-1 rounded bg-muted px-1.5 py-0.2 text-[11px] text-foreground/85 hover:bg-accent cursor-pointer"
+                class="inline-flex shrink-0 items-center gap-1 rounded px-1 py-0.2 hover:bg-muted hover:text-foreground cursor-pointer"
               >
                 {#if linkedInfo.type === "list"}
-                  <List class="size-2.5 shrink-0" />
+                  <List class="size-3 shrink-0" />
                 {:else}
-                  <Kanban class="size-2.5 shrink-0" />
+                  <Kanban class="size-3 shrink-0" />
                 {/if}
-                <span class="truncate">{linkedInfo.label}</span>
+                <span class="font-mono text-[10px] tabular-nums">{linkedInfo.count}</span>
               </button>
             {/if}
             {#if task.recurrenceId || task.reminderAt !== null || task.notes}
-              <span class="inline-flex shrink-0 items-center gap-1">
+              <span class="inline-flex shrink-0 items-center gap-2">
                 {#if task.recurrenceId}
                   <span title={t("repeat")} class="inline-flex items-center">
                     <Repeat class="size-3" />
