@@ -2,7 +2,7 @@
 	import GripVertical from 'lucide-svelte/icons/grip-vertical';
 	import Plus from 'lucide-svelte/icons/plus';
 	import Trash2 from 'lucide-svelte/icons/trash-2';
-	import { Checkbox } from '$lib/components/ui/checkbox';
+	import TaskCheckbox from './TaskCheckbox.svelte';
 	import type { Task } from '$lib/domain/types';
 	import { t } from '$lib/i18n';
 	import { plannerStore } from '$lib/stores/planner.svelte';
@@ -115,10 +115,11 @@
 			>
 				<GripVertical class="size-3.5" />
 			</span>
-			<Checkbox
+			<TaskCheckbox
+				color={sub.color}
 				checked={sub.completed}
 				onCheckedChange={(val) => void plannerStore.toggleTask(sub.id, Boolean(val))}
-				class="size-3.5 rounded-full"
+				class="size-3.5"
 			/>
 			{#if editingSubId === sub.id}
 				<input

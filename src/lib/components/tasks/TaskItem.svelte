@@ -8,7 +8,7 @@
   import Plus from "lucide-svelte/icons/plus";
   import Repeat from "lucide-svelte/icons/repeat";
   import Trash2 from "lucide-svelte/icons/trash-2";
-  import { Checkbox } from "$lib/components/ui/checkbox";
+  import TaskCheckbox from "./TaskCheckbox.svelte";
   import LinkifiedText from "$lib/components/ui/LinkifiedText.svelte";
   import { formatDurationLabel, formatMinutes, formatTimeRange } from "$lib/domain/dates";
   import { hasLinks } from "$lib/domain/links";
@@ -226,8 +226,7 @@
       task.completed && "text-muted-foreground",
     )}
   >
-    <Checkbox
-      variant="circle"
+    <TaskCheckbox
       color={task.color}
       checked={task.completed}
       onCheckedChange={(val) => {
@@ -327,8 +326,7 @@
         task.completed && "text-muted-foreground",
       )}
     >
-      <Checkbox
-        variant="circle"
+      <TaskCheckbox
         color={task.color}
         checked={task.completed}
         onCheckedChange={(val) => {

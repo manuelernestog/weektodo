@@ -3,7 +3,7 @@
   import Kanban from "lucide-svelte/icons/kanban";
   import List from "lucide-svelte/icons/list";
   import Repeat from "lucide-svelte/icons/repeat";
-  import { Checkbox } from "$lib/components/ui/checkbox";
+  import TaskCheckbox from "$lib/components/tasks/TaskCheckbox.svelte";
   import { formatTimeRange } from "$lib/domain/dates";
   import type { Task } from "$lib/domain/types";
   import { t } from "$lib/i18n";
@@ -186,8 +186,7 @@
       )}
     >
       <div role="presentation" onclick={(e) => e.stopPropagation()} class={cn("shrink-0", !isDenseCard && "mt-0.5")}>
-        <Checkbox
-          variant="circle"
+        <TaskCheckbox
           color={block.color}
           checked={block.completed}
           onCheckedChange={(val) => void plannerStore.toggleTask(block.id, Boolean(val))}
@@ -196,7 +195,7 @@
             isCurrentBlock &&
               !isPaper &&
               !block.color &&
-              "border-primary-foreground/75 data-[state=checked]:border-primary-foreground data-[state=checked]:bg-primary-foreground data-[state=checked]:text-primary",
+              "border-primary-foreground/75 data-[state=checked]:border-primary-foreground/75 data-[state=checked]:bg-transparent data-[state=checked]:text-primary-foreground",
           )}
         />
       </div>

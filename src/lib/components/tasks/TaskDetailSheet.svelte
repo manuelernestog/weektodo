@@ -16,8 +16,8 @@
 	import Repeat from 'lucide-svelte/icons/repeat';
 	import Trash2 from 'lucide-svelte/icons/trash-2';
 	import X from 'lucide-svelte/icons/x';
-	import { Checkbox } from '$lib/components/ui/checkbox';
 	import LinkifiedText from '$lib/components/ui/LinkifiedText.svelte';
+	import TaskCheckbox from './TaskCheckbox.svelte';
 	import {
 		formatDurationLabel,
 		formatFriendlyDateLabel,
@@ -462,10 +462,11 @@
 
 			<div class="flex-1 space-y-3.5 overflow-y-auto px-5 py-4">
 				<div class="flex items-start gap-2 ml-1">
-					<Checkbox
+					<TaskCheckbox
+						color={task.color}
 						checked={task.completed}
 						onCheckedChange={(val) => void plannerStore.toggleTask(task.id, Boolean(val))}
-						class="mt-1.5 border-foreground/35 hover:border-foreground/55 rounded-full"
+						class={cn('mt-1.5 size-4', !task.color && 'border-foreground/35 hover:border-foreground/55')}
 					/>
 					<div
 						class="title-grow-wrap min-w-0 flex-1 text-base font-semibold leading-snug"
