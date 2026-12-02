@@ -992,6 +992,47 @@ class PlannerStore {
 		});
 	}
 
+	async reorderSubtask(
+		parentId: string,
+		draggedSubId: string,
+		targetSubId: string,
+		position: 'before' | 'after'
+	): Promise<void> {
+		if (draggedSubId === targetSubId) return;
+		await this.runAction(async () => {
+			const materializedParent = await this.ensureMaterialized(parentId);
+			const realParentId = materializedParent ? materializedParent.id : parentId;
+
+			const virtualDragged = parseVirtualSubtaskId(draggedSubId);
+			const virtualTarget = parseVirtualSubtaskId(targetSubId);
+			const realDragged = virtualDragged
+				? await this.resolveVirtualSubtask(virtualDragged)
+				: this.getTaskByIdFromCache(draggedSubId);
+			const realTarget = virtualTarget
+				? await this.resolveVirtualSubtask(virtualTarget)
+				: this.getTaskByIdFromCache(targetSubId);
+			if (!realDragged || !realTarget) return;
+
+			const siblings = this.getSubtasksFromCache(realParentId);
+			const others = siblings.filter((s) => s.id !== realDragged.id);
+			const targetIdx = others.findIndex((s) => s.id === realTarget.id);
+			if (targetIdx === -1) return;
+
+			const insertIdx = position === 'before' ? targetIdx : targetIdx + 1;
+			const reordered = [
+				...others.slice(0, insertIdx),
+				realDragged,
+				...others.slice(insertIdx)
+			];
+			await Promise.all(
+				reordered.map((sub, idx) =>
+					commands.updateTask(sub.id, { sortOrder: (idx + 1) * 1000 })
+				)
+			);
+			await this.refreshAllTaskViews();
+		});
+	}
+
 	async deleteTask(id: string): Promise<void> {
 		await this.runAction(async () => {
 			const virtualSub = parseVirtualSubtaskId(id);
@@ -1264,13 +1305,15 @@ class PlannerStore {
 	}
 
 	getSubtasksFromCache(parentId: string): Task[] {
+		const sortByOrder = (list: Task[]) =>
+			[...list].sort((a, b) => a.sortOrder - b.sortOrder || a.id.localeCompare(b.id));
 		const fromWeek = this.weekTasks.filter((t) => t.parentId === parentId);
-		if (fromWeek.length > 0) return fromWeek;
+		if (fromWeek.length > 0) return sortByOrder(fromWeek);
 		const fromList = this.listTasks.filter((t) => t.parentId === parentId);
-		if (fromList.length > 0) return fromList;
+		if (fromList.length > 0) return sortByOrder(fromList);
 		const fromLinked = this.linkedTasks.filter((t) => t.parentId === parentId);
-		if (fromLinked.length > 0) return fromLinked;
-		return this.offscreenSubtasks.filter((t) => t.parentId === parentId);
+		if (fromLinked.length > 0) return sortByOrder(fromLinked);
+		return sortByOrder(this.offscreenSubtasks.filter((t) => t.parentId === parentId));
 	}
 
 	hasSubtasks(taskId: string): boolean {

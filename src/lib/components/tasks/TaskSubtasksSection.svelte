@@ -1,11 +1,12 @@
 <script lang="ts">
+	import GripVertical from 'lucide-svelte/icons/grip-vertical';
 	import Plus from 'lucide-svelte/icons/plus';
 	import Trash2 from 'lucide-svelte/icons/trash-2';
 	import { Checkbox } from '$lib/components/ui/checkbox';
 	import type { Task } from '$lib/domain/types';
 	import { t } from '$lib/i18n';
 	import { plannerStore } from '$lib/stores/planner.svelte';
-	import { cn } from '$lib/utils';
+	import { cn, focusOnMount } from '$lib/utils';
 
 	interface Props {
 		parentId: string;
@@ -17,9 +18,32 @@
 
 	let newSubtaskTitle = $state('');
 	let subtaskInputEl = $state<HTMLInputElement | null>(null);
+	let editingSubId = $state<string | null>(null);
+	let editTitle = $state('');
+	let draggedSubId = $state<string | null>(null);
+	let dropTargetId = $state<string | null>(null);
+	let dropPosition = $state<'before' | 'after'>('after');
 
 	export function focusInput() {
 		subtaskInputEl?.focus();
+	}
+
+	function startEditing(sub: Task) {
+		editingSubId = sub.id;
+		editTitle = sub.title;
+	}
+
+	async function commitEdit(sub: Task) {
+		if (editingSubId !== sub.id) return;
+		const trimmed = editTitle.trim();
+		editingSubId = null;
+		if (!trimmed || trimmed === sub.title) return;
+		await plannerStore.updateTaskTitle(sub.id, trimmed);
+	}
+
+	function cancelEdit() {
+		editingSubId = null;
+		editTitle = '';
 	}
 
 	async function handleAddSubtask(event: SubmitEvent) {
@@ -29,19 +53,104 @@
 		newSubtaskTitle = '';
 		await plannerStore.createSubtask(parentId, trimmed);
 	}
+
+	function handleDragStart(event: DragEvent, subId: string) {
+		if (editingSubId === subId) {
+			event.preventDefault();
+			return;
+		}
+		draggedSubId = subId;
+		if (event.dataTransfer) {
+			event.dataTransfer.effectAllowed = 'move';
+			event.dataTransfer.setData('text/plain', subId);
+		}
+	}
+
+	function handleDragOver(event: DragEvent, subId: string) {
+		if (!draggedSubId || draggedSubId === subId) return;
+		event.preventDefault();
+		const rect = (event.currentTarget as HTMLElement).getBoundingClientRect();
+		const isTopHalf = event.clientY < rect.top + rect.height / 2;
+		dropTargetId = subId;
+		dropPosition = isTopHalf ? 'before' : 'after';
+	}
+
+	function handleDrop(event: DragEvent, subId: string) {
+		if (!draggedSubId || draggedSubId === subId) return;
+		event.preventDefault();
+		const fromId = draggedSubId;
+		const pos = dropPosition;
+		clearDragState();
+		void plannerStore.reorderSubtask(parentId, fromId, subId, pos);
+	}
+
+	function clearDragState() {
+		draggedSubId = null;
+		dropTargetId = null;
+	}
 </script>
 
 <div class="divide-y border-t pt-1">
 	{#each subtasks as sub (sub.id)}
-		<div class="group/sub flex items-center gap-2.5 py-2 text-sm">
+		<div
+			role="listitem"
+			draggable={editingSubId !== sub.id}
+			ondragstart={(e) => handleDragStart(e, sub.id)}
+			ondragover={(e) => handleDragOver(e, sub.id)}
+			ondragleave={() => {
+				if (dropTargetId === sub.id) dropTargetId = null;
+			}}
+			ondrop={(e) => handleDrop(e, sub.id)}
+			ondragend={clearDragState}
+			class={cn(
+				'group/sub flex items-center gap-2 py-2 text-sm transition-colors',
+				draggedSubId === sub.id && 'opacity-45',
+				dropTargetId === sub.id && dropPosition === 'before' && 'border-t-2 border-t-primary',
+				dropTargetId === sub.id && dropPosition === 'after' && 'border-b-2 border-b-primary'
+			)}
+		>
+			<span
+				aria-hidden="true"
+				class="flex shrink-0 items-center text-muted-foreground/45 opacity-70 sm:opacity-0 transition-opacity group-hover/sub:opacity-100 cursor-grab active:cursor-grabbing"
+			>
+				<GripVertical class="size-3.5" />
+			</span>
 			<Checkbox
 				checked={sub.completed}
 				onCheckedChange={(val) => void plannerStore.toggleTask(sub.id, Boolean(val))}
 				class="size-3.5 rounded-full"
 			/>
-			<span class={cn('flex-1 truncate', sub.completed && 'line-through opacity-55')}>
-				{sub.title}
-			</span>
+			{#if editingSubId === sub.id}
+				<input
+					type="text"
+					use:focusOnMount
+					bind:value={editTitle}
+					onblur={() => void commitEdit(sub)}
+					onkeydown={(e) => {
+						if (e.key === 'Enter') {
+							e.preventDefault();
+							if (e.isComposing || e.keyCode === 229) return;
+							void commitEdit(sub);
+						} else if (e.key === 'Escape') {
+							e.preventDefault();
+							e.stopPropagation();
+							cancelEdit();
+						}
+					}}
+					class="min-w-0 flex-1 rounded border border-input bg-background px-1.5 py-0.5 text-sm outline-none focus:border-foreground/45"
+				/>
+			{:else}
+				<button
+					type="button"
+					onclick={() => startEditing(sub)}
+					class={cn(
+						'min-w-0 flex-1 truncate text-left cursor-text',
+						sub.completed && 'line-through opacity-55'
+					)}
+				>
+					{sub.title}
+				</button>
+			{/if}
 			<button
 				type="button"
 				aria-label={t('deleteSubtask')}
@@ -54,7 +163,7 @@
 	{/each}
 
 	{#if allowAdd}
-		<form onsubmit={handleAddSubtask} class="flex items-center gap-2 py-2">
+		<form onsubmit={handleAddSubtask} class="flex items-center gap-2 py-2 pl-5">
 			<Plus class="size-3.5 shrink-0 text-muted-foreground" />
 			<input
 				type="text"

@@ -116,6 +116,7 @@
 		return () => mq.removeEventListener('change', onChange);
 	});
 	let editScope = $state<'single' | 'future' | 'all'>('single');
+	let lastTaskId = $state<string | null>(null);
 	let lastOpenedRuleId = $state<string | null>(null);
 	let lastOffscreenAttemptId = $state<string | null>(null);
 
@@ -137,6 +138,7 @@
 			movePopoverOpen = false;
 			moreMenuOpen = false;
 			editScope = 'single';
+			lastTaskId = null;
 			lastOpenedRuleId = null;
 			return;
 		}
@@ -144,8 +146,11 @@
 		moreMenuOpen = false;
 		editingTitle = false;
 		editingNotes = false;
+		const sameTask = task.id === lastTaskId;
+		lastTaskId = task.id;
 		if (task.recurrenceId !== lastOpenedRuleId) {
-			editScope = 'single';
+			editScope =
+				sameTask && lastOpenedRuleId === null && task.recurrenceId !== null ? 'all' : 'single';
 			lastOpenedRuleId = task.recurrenceId;
 		}
 		draftTitle = task.title;
@@ -428,9 +433,9 @@
 
 			{#if isRoot && activeRule}
 				<div class="flex flex-wrap items-center justify-between gap-2 border-b bg-muted/20 px-4 py-1.5">
-					<span class="flex items-center gap-1.5 text-[11px] text-muted-foreground">
+					<span class="flex items-center gap-1.5 text-[11px] text-muted-foreground ml-2">
 						<Repeat class="size-3" />
-						{formatRecurrenceSummary(activeRule.rrule, i18n.locale)}
+						{t('editingScope')}
 					</span>
 					<div class="inline-flex rounded-md border bg-background p-0.5">
 						{#each [

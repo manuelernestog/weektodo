@@ -313,6 +313,7 @@
 	"editScopeSingle": "This day only",
 	"editScopeFuture": "This and future",
 	"editScopeAll": "Entire series",
+	"editingScope": "Editing:",
 	"deleteRecurringTitle": "Delete recurring task",
 	"deleteRecurringDesc": "Choose which occurrences of this recurring task to delete.",
 	"deleteRecurringSingle": "This day only",
