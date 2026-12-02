@@ -232,7 +232,7 @@
       onCheckedChange={(val) => {
         void plannerStore.toggleTask(task.id, Boolean(val));
       }}
-      class="size-3 shrink-0"
+      class="size-[12px] shrink-0"
     />
 
     {#if isEditing}
@@ -332,7 +332,7 @@
         onCheckedChange={(val) => {
           void plannerStore.toggleTask(task.id, Boolean(val));
         }}
-        class={cn("mt-[3px] shrink-0", compact && "size-3", isFloatingCompact && "mt-[2px]")}
+        class={cn("mt-[3px] size-[12px] shrink-0", compact && "size-[12px]", isFloatingCompact && "mt-[3px]")}
       />
 
       <div class="min-w-0 flex-1">
