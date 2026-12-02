@@ -63,12 +63,14 @@
 		return null;
 	});
 
-	function chipClass(isOpen: boolean): string {
+	function chipClass(configured: boolean, isOpen: boolean): string {
 		return cn(
 			'inline-flex h-7 max-w-full items-center gap-1.5 rounded-full border px-2.5 text-xs font-medium transition-colors cursor-pointer',
 			isOpen
-				? 'border-foreground/30 bg-secondary text-foreground'
-				: 'border-border bg-background text-foreground/85 hover:bg-accent hover:text-foreground'
+				? 'border-foreground/20 bg-secondary/50 text-foreground hover:bg-foreground/6'
+				: configured
+					? 'border-foreground/10 bg-muted/30 text-foreground/85 hover:bg-foreground/6'
+					: 'border-border bg-background text-foreground/85 hover:bg-accent hover:text-foreground'
 		);
 	}
 
@@ -309,7 +311,7 @@
 							title={t('setSchedule')}
 							aria-label={t('setSchedule')}
 							onclick={() => togglePanel('time')}
-							class={chipClass(activePanel === 'time')}
+							class={chipClass(Boolean(timeChipLabel), activePanel === 'time')}
 						>
 							<Clock class="size-3.5 shrink-0 text-foreground/70" />
 							<span class={cn(timeChipLabel && 'font-mono text-[11px]')}>
@@ -324,7 +326,7 @@
 							title={t('reminder')}
 							aria-label={t('reminder')}
 							onclick={() => togglePanel('reminder')}
-							class={chipClass(activePanel === 'reminder')}
+							class={chipClass(hasReminder, activePanel === 'reminder')}
 						>
 							<Bell class="size-3.5 shrink-0 text-foreground/70" />
 							{#if hasReminder}
@@ -339,7 +341,7 @@
 							title={t('repeat')}
 							aria-label={t('repeat')}
 							onclick={() => togglePanel('repeat')}
-							class={chipClass(activePanel === 'repeat')}
+							class={chipClass(activeRule !== null, activePanel === 'repeat')}
 						>
 							<Repeat class="size-3.5 shrink-0 text-foreground/70" />
 							<span class="max-w-36 truncate">
@@ -352,7 +354,7 @@
 							title={t('linkListOrSpace')}
 							aria-label={t('linkListOrSpace')}
 							onclick={() => togglePanel('link')}
-							class={chipClass(activePanel === 'link')}
+							class={chipClass(hasLink, activePanel === 'link')}
 						>
 							<Link2 class="size-3.5 shrink-0 text-foreground/70" />
 							<span class="max-w-32 truncate">
@@ -366,7 +368,7 @@
 						title={t('color')}
 						aria-label={t('color')}
 						onclick={() => togglePanel('color')}
-						class={chipClass(activePanel === 'color')}
+						class={chipClass(task.color !== null, activePanel === 'color')}
 					>
 						<span
 							class="size-3 shrink-0 rounded-full border border-foreground/55"
