@@ -60,7 +60,8 @@ const KEYS = {
 	blockEndHour: 'weektodo_block_end_hour',
 	timeFormat: 'weektodo_time_format',
 	splitRatio: 'weektodo_split_ratio',
-	startupSummaryNotification: 'weektodo_startup_summary_notif'
+	startupSummaryNotification: 'weektodo_startup_summary_notif',
+	taskDetailExpanded: 'weektodo_task_detail_expanded'
 } as const;
 
 function readStorage(key: string): string | null {
@@ -171,6 +172,7 @@ class UiStore {
 	compactBlocks = $state<boolean>(loadBoolean(KEYS.compactBlocks, true));
 	selectedTaskId = $state<string | null>(null);
 	taskDetailFocusSubtasks = $state<boolean>(false);
+	taskDetailExpanded = $state<boolean>(loadBoolean(KEYS.taskDetailExpanded, false));
 	taskDetailHistory = $state<string[]>([]);
 	pendingRecurringDeleteTaskId = $state<string | null>(null);
 	draggingTaskId = $state<string | null>(null);
@@ -213,6 +215,11 @@ class UiStore {
 	setWeekViewMode(mode: WeekViewMode) {
 		this.weekViewMode = mode;
 		writeStorage(KEYS.weekViewMode, mode);
+	}
+
+	toggleTaskDetailExpanded() {
+		this.taskDetailExpanded = !this.taskDetailExpanded;
+		writeStorage(KEYS.taskDetailExpanded, String(this.taskDetailExpanded));
 	}
 
 	setLayoutMode(mode: LayoutMode) {

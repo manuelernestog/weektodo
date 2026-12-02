@@ -542,6 +542,52 @@ class PlannerStore {
 		});
 	}
 
+	async duplicateTask(id: string): Promise<Task | null> {
+		const task = this.getTaskByIdFromCache(id);
+		if (!task) return null;
+
+		return this.runAction(async () => {
+			if (task.parentId !== null) {
+				const materializedParent = await this.ensureMaterialized(task.parentId);
+				const realParentId = materializedParent ? materializedParent.id : task.parentId;
+				const created = await commands.createTask({
+					title: task.title,
+					notes: task.notes,
+					parentId: realParentId,
+					color: task.color
+				});
+				await this.refreshAllTaskViews();
+				return created;
+			}
+
+			const created = await commands.createTask({
+				title: task.title,
+				notes: task.notes,
+				listId: task.listId,
+				scheduledDate: task.scheduledDate,
+				startMinute: task.startMinute,
+				durationMinutes: task.durationMinutes,
+				color: task.color,
+				reminderAt: task.reminderAt,
+				linkedListId: task.linkedListId,
+				linkedSpaceId: task.linkedSpaceId
+			});
+
+			const subtasks = this.getSubtasksFromCache(task.id);
+			for (const sub of subtasks) {
+				await commands.createTask({
+					title: sub.title,
+					notes: sub.notes,
+					parentId: created.id,
+					color: sub.color
+				});
+			}
+
+			await this.refreshAllTaskViews();
+			return created;
+		});
+	}
+
 	async toggleTask(id: string, completed: boolean): Promise<void> {
 		await this.runAction(async () => {
 			const virtualSub = parseVirtualSubtaskId(id);

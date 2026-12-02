@@ -3,9 +3,14 @@
 	import Bell from 'lucide-svelte/icons/bell';
 	import Calendar from 'lucide-svelte/icons/calendar';
 	import ChevronDown from 'lucide-svelte/icons/chevron-down';
+	import ClipboardCopy from 'lucide-svelte/icons/clipboard-copy';
 	import Clock from 'lucide-svelte/icons/clock';
+	import Copy from 'lucide-svelte/icons/copy';
+	import EllipsisVertical from 'lucide-svelte/icons/ellipsis-vertical';
 	import Link2 from 'lucide-svelte/icons/link-2';
 	import ListChecks from 'lucide-svelte/icons/list-checks';
+	import Maximize2 from 'lucide-svelte/icons/maximize-2';
+	import Minimize2 from 'lucide-svelte/icons/minimize-2';
 	import Repeat from 'lucide-svelte/icons/repeat';
 	import Trash2 from 'lucide-svelte/icons/trash-2';
 	import X from 'lucide-svelte/icons/x';
@@ -14,6 +19,7 @@
 	import { formatRecurrenceSummary } from '$lib/domain/recurrence';
 	import { i18n, t } from '$lib/i18n';
 	import { plannerStore } from '$lib/stores/planner.svelte';
+	import { toastStore } from '$lib/stores/toast.svelte';
 	import { uiStore } from '$lib/stores/ui.svelte';
 	import { cn } from '$lib/utils';
 	import TaskInspectorPanels, { type TaskInspectorPanel } from './TaskInspectorPanels.svelte';
@@ -80,6 +86,7 @@
 	let draftStartTime = $state('');
 	let subtasksSection = $state<ReturnType<typeof TaskSubtasksSection> | null>(null);
 	let activePanel = $state<TaskInspectorPanel | null>(null);
+	let moreMenuOpen = $state(false);
 	let editScope = $state<'single' | 'future' | 'all'>('single');
 	let lastOpenedRuleId = $state<string | null>(null);
 	let lastOffscreenAttemptId = $state<string | null>(null);
@@ -99,10 +106,12 @@
 	$effect(() => {
 		if (!task) {
 			activePanel = null;
+			moreMenuOpen = false;
 			editScope = 'single';
 			lastOpenedRuleId = null;
 			return;
 		}
+		moreMenuOpen = false;
 		if (task.recurrenceId !== lastOpenedRuleId) {
 			editScope = 'single';
 			lastOpenedRuleId = task.recurrenceId;
@@ -121,11 +130,42 @@
 
 	function handleWindowKeydown(event: KeyboardEvent) {
 		if (event.key === 'Escape' && uiStore.selectedTaskId !== null) {
-			if (activePanel !== null) {
+			if (moreMenuOpen) {
+				moreMenuOpen = false;
+			} else if (activePanel !== null) {
 				activePanel = null;
 			} else {
 				uiStore.closeTaskDetail();
 			}
+		}
+	}
+
+	async function handleDuplicateTask() {
+		if (!task) return;
+		moreMenuOpen = false;
+		const duplicated = await plannerStore.duplicateTask(task.id);
+		if (duplicated) {
+			toastStore.show(t('taskDuplicated'));
+		}
+	}
+
+	async function handleCopyTaskText() {
+		if (!task) return;
+		moreMenuOpen = false;
+		const text = draftNotes.trim() ? `${draftTitle.trim()}\n\n${draftNotes.trim()}` : draftTitle.trim();
+		if (typeof navigator !== 'undefined' && navigator.clipboard) {
+			await navigator.clipboard.writeText(text);
+			toastStore.show(t('taskCopied'));
+		}
+	}
+
+	function handleDeleteTask() {
+		if (!task) return;
+		moreMenuOpen = false;
+		if (isRoot && task.recurrenceId) {
+			uiStore.requestRecurringDelete(task.id);
+		} else {
+			void plannerStore.deleteTask(task.id);
 		}
 	}
 
@@ -155,7 +195,7 @@
 	}
 </script>
 
-<svelte:window onkeydown={handleWindowKeydown} />
+<svelte:window onkeydown={handleWindowKeydown} onclick={() => (moreMenuOpen = false)} />
 
 {#if task}
 	<div class="fixed inset-0 z-50 flex items-end justify-center sm:items-center sm:p-4">
@@ -170,7 +210,10 @@
 			role="dialog"
 			aria-modal="true"
 			aria-label={t('taskLabel')}
-			class="relative z-10 flex max-h-[85dvh] w-full flex-col overflow-hidden rounded-t-2xl border-t bg-background shadow-2xl sm:max-w-xl sm:rounded-xl sm:border"
+			class={cn(
+				'relative z-10 flex max-h-[85dvh] w-full flex-col overflow-hidden rounded-t-2xl border-t bg-background shadow-2xl sm:rounded-xl sm:border sm:transition-[max-width] sm:duration-150',
+				uiStore.taskDetailExpanded ? 'sm:max-w-3xl' : 'sm:max-w-xl'
+			)}
 		>
 			<header class="flex items-center justify-between gap-2 border-b px-4 py-2.5">
 				<div class="flex min-w-0 items-center gap-1">
@@ -206,19 +249,79 @@
 				<div class="flex items-center gap-0.5 sm:gap-1">
 					<button
 						type="button"
-						title={t('delete')}
-						aria-label={t('delete')}
-						onclick={() => {
-							if (isRoot && task.recurrenceId) {
-								uiStore.requestRecurringDelete(task.id);
-							} else {
-								void plannerStore.deleteTask(task.id);
-							}
-						}}
-						class="flex size-7 items-center justify-center rounded-md text-muted-foreground transition-colors hover:bg-destructive/15 hover:text-destructive cursor-pointer"
+						title={uiStore.taskDetailExpanded ? t('collapseModal') : t('expandModal')}
+						aria-label={uiStore.taskDetailExpanded ? t('collapseModal') : t('expandModal')}
+						onclick={() => uiStore.toggleTaskDetailExpanded()}
+						class="hidden sm:flex size-7 items-center justify-center rounded-md text-muted-foreground transition-colors hover:bg-accent hover:text-foreground cursor-pointer"
 					>
-						<Trash2 class="size-3.5" />
+						{#if uiStore.taskDetailExpanded}
+							<Minimize2 class="size-3.5" />
+						{:else}
+							<Maximize2 class="size-3.5" />
+						{/if}
 					</button>
+
+					<div class="relative">
+						<button
+							type="button"
+							title={t('moreOptions')}
+							aria-label={t('moreOptions')}
+							aria-haspopup="menu"
+							aria-expanded={moreMenuOpen}
+							onclick={(e) => {
+								e.stopPropagation();
+								moreMenuOpen = !moreMenuOpen;
+							}}
+							class={cn(
+								'flex size-7 items-center justify-center rounded-md text-muted-foreground transition-colors hover:bg-accent hover:text-foreground cursor-pointer',
+								moreMenuOpen && 'bg-accent text-foreground'
+							)}
+						>
+							<EllipsisVertical class="size-4" />
+						</button>
+
+						{#if moreMenuOpen}
+							<!-- svelte-ignore a11y_click_events_have_key_events -->
+							<div
+								role="menu"
+								tabindex="-1"
+								onclick={(e) => e.stopPropagation()}
+								class="absolute right-0 top-full z-30 mt-1 w-48 rounded-xl border bg-popover p-1 text-popover-foreground shadow-md"
+							>
+								<button
+									type="button"
+									role="menuitem"
+									onclick={() => void handleDuplicateTask()}
+									class="flex w-full items-center gap-2 rounded-lg px-2.5 py-1.5 text-left text-xs font-medium transition-colors hover:bg-accent cursor-pointer"
+								>
+									<Copy class="size-3.5 text-muted-foreground" />
+									<span>{t('duplicateTask')}</span>
+								</button>
+
+								<button
+									type="button"
+									role="menuitem"
+									onclick={() => void handleCopyTaskText()}
+									class="flex w-full items-center gap-2 rounded-lg px-2.5 py-1.5 text-left text-xs font-medium transition-colors hover:bg-accent cursor-pointer"
+								>
+									<ClipboardCopy class="size-3.5 text-muted-foreground" />
+									<span>{t('copyTask')}</span>
+								</button>
+
+								<div class="my-1 border-t border-border/60"></div>
+
+								<button
+									type="button"
+									role="menuitem"
+									onclick={handleDeleteTask}
+									class="flex w-full items-center gap-2 rounded-lg px-2.5 py-1.5 text-left text-xs font-medium text-destructive transition-colors hover:bg-destructive/15 cursor-pointer"
+								>
+									<Trash2 class="size-3.5" />
+									<span>{t('delete')}</span>
+								</button>
+							</div>
+						{/if}
+					</div>
 
 					<button
 						type="button"
@@ -393,7 +496,7 @@
 				{/if}
 
 				<textarea
-					rows="3"
+					rows={uiStore.taskDetailExpanded ? 5 : 3}
 					bind:value={draftNotes}
 					onblur={() => void saveNotes()}
 					placeholder={t('notesPlaceholder')}

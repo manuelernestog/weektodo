@@ -334,5 +334,12 @@
 	"searchFilterCompleted": "Completadas",
 	"searchSectionTasks": "Tareas",
 	"searchSectionRecurring": "Series recurrentes",
-	"searchSectionLists": "Listas"
+	"searchSectionLists": "Listas",
+	"expandModal": "Ampliar",
+	"collapseModal": "Reducir",
+	"moreOptions": "Más opciones",
+	"duplicateTask": "Duplicar",
+	"taskDuplicated": "Tarea duplicada",
+	"copyTask": "Copiar texto",
+	"taskCopied": "Copiado al portapapeles"
 }
