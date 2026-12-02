@@ -476,6 +476,28 @@
 			</div>
 
 			{#if parsedRule}
+				<div class="grid grid-cols-4 rounded-lg border bg-muted/40 p-0.5">
+					{#each [
+						{ preset: 'daily' as const, freq: 'DAILY' as const, labelKey: 'repeatUnitDay' as const },
+						{ preset: 'weekly' as const, freq: 'WEEKLY' as const, labelKey: 'repeatUnitWeek' as const },
+						{ preset: 'monthly' as const, freq: 'MONTHLY' as const, labelKey: 'repeatUnitMonth' as const },
+						{ preset: 'yearly' as const, freq: 'YEARLY' as const, labelKey: 'repeatUnitYear' as const }
+					] as item (item.freq)}
+						<button
+							type="button"
+							onclick={() => void applyRecurrencePreset(item.preset, false)}
+							class={cn(
+								'rounded-md py-1 text-center text-xs font-medium capitalize transition-colors cursor-pointer',
+								parsedRule.freq === item.freq
+									? 'bg-background text-foreground shadow-xs'
+									: 'text-muted-foreground hover:text-foreground'
+							)}
+						>
+							{t(item.labelKey)}
+						</button>
+					{/each}
+				</div>
+
 				<div class="flex items-center justify-between gap-2 px-1">
 					<span class="text-xs text-muted-foreground">{t('repeatEvery')}</span>
 					<div class="flex items-center gap-2">
