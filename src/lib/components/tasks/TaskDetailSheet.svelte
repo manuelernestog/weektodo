@@ -1,5 +1,6 @@
 <script lang="ts">
 	import { tick } from 'svelte';
+	import { Popover } from 'bits-ui';
 	import ArrowLeft from 'lucide-svelte/icons/arrow-left';
 	import Bell from 'lucide-svelte/icons/bell';
 	import Calendar from 'lucide-svelte/icons/calendar';
@@ -17,7 +18,12 @@
 	import X from 'lucide-svelte/icons/x';
 	import { Checkbox } from '$lib/components/ui/checkbox';
 	import LinkifiedText from '$lib/components/ui/LinkifiedText.svelte';
-	import { formatMinutes, formatMinutes24Input, formatTimeRange } from '$lib/domain/dates';
+	import {
+		formatFriendlyDateLabel,
+		formatMinutes,
+		formatMinutes24Input,
+		formatTimeRange
+	} from '$lib/domain/dates';
 	import { hasLinks } from '$lib/domain/links';
 	import { formatRecurrenceSummary } from '$lib/domain/recurrence';
 	import { i18n, t } from '$lib/i18n';
@@ -27,6 +33,7 @@
 	import { cn } from '$lib/utils';
 	import TaskInspectorPanels, { type TaskInspectorPanel } from './TaskInspectorPanels.svelte';
 	import TaskLinkedSection from './TaskLinkedSection.svelte';
+	import TaskMovePanel from './TaskMovePanel.svelte';
 	import TaskSubtasksSection from './TaskSubtasksSection.svelte';
 
 	const task = $derived(
@@ -45,7 +52,7 @@
 
 	const containerLabel = $derived.by(() => {
 		if (!task) return '';
-		if (task.scheduledDate) return task.scheduledDate;
+		if (task.scheduledDate) return formatFriendlyDateLabel(task.scheduledDate, i18n.locale);
 		if (task.listId) return plannerStore.getListTitleById(task.listId) ?? t('layoutLists');
 		return t('noDate');
 	});
@@ -93,7 +100,20 @@
 	let notesInputEl = $state<HTMLTextAreaElement | null>(null);
 	let subtasksSection = $state<ReturnType<typeof TaskSubtasksSection> | null>(null);
 	let activePanel = $state<TaskInspectorPanel | null>(null);
+	let movePopoverOpen = $state(false);
+	let isMobile = $state(false);
 	let moreMenuOpen = $state(false);
+
+	$effect(() => {
+		if (typeof window === 'undefined') return;
+		const mq = window.matchMedia('(max-width: 639px)');
+		isMobile = mq.matches;
+		const onChange = (e: MediaQueryListEvent) => {
+			isMobile = e.matches;
+		};
+		mq.addEventListener('change', onChange);
+		return () => mq.removeEventListener('change', onChange);
+	});
 	let editScope = $state<'single' | 'future' | 'all'>('single');
 	let lastOpenedRuleId = $state<string | null>(null);
 	let lastOffscreenAttemptId = $state<string | null>(null);
@@ -113,11 +133,13 @@
 	$effect(() => {
 		if (!task) {
 			activePanel = null;
+			movePopoverOpen = false;
 			moreMenuOpen = false;
 			editScope = 'single';
 			lastOpenedRuleId = null;
 			return;
 		}
+		movePopoverOpen = false;
 		moreMenuOpen = false;
 		editingTitle = false;
 		editingNotes = false;
@@ -139,7 +161,9 @@
 
 	function handleWindowKeydown(event: KeyboardEvent) {
 		if (event.key === 'Escape' && uiStore.selectedTaskId !== null) {
-			if (moreMenuOpen) {
+			if (movePopoverOpen) {
+				movePopoverOpen = false;
+			} else if (moreMenuOpen) {
 				moreMenuOpen = false;
 			} else if (activePanel !== null) {
 				activePanel = null;
@@ -251,22 +275,50 @@
 							<ArrowLeft class="size-3.5" />
 						</button>
 					{/if}
-					<button
-						type="button"
-						onclick={() => togglePanel('move')}
-						class={cn(
-							'inline-flex min-w-0 items-center gap-1.5 rounded-md px-2 py-1 text-xs font-medium text-muted-foreground transition-colors hover:bg-accent hover:text-foreground cursor-pointer',
-							activePanel === 'move' && 'bg-secondary text-foreground'
-						)}
-					>
-						{#if task.scheduledDate}
-							<Calendar class="size-3.5 shrink-0" />
-						{:else}
-							<ListChecks class="size-3.5 shrink-0" />
-						{/if}
-						<span class="max-w-32 truncate">{containerLabel}</span>
-						<ChevronDown class="size-3 shrink-0 opacity-70" />
-					</button>
+					{#if isMobile}
+						<button
+							type="button"
+							onclick={() => (movePopoverOpen = !movePopoverOpen)}
+							class={cn(
+								'inline-flex min-w-0 items-center gap-1.5 rounded-md px-2 py-1 text-xs font-medium text-muted-foreground transition-colors hover:bg-accent hover:text-foreground cursor-pointer',
+								movePopoverOpen && 'bg-secondary text-foreground'
+							)}
+						>
+							{#if task.scheduledDate}
+								<Calendar class="size-3.5 shrink-0" />
+							{:else}
+								<ListChecks class="size-3.5 shrink-0" />
+							{/if}
+							<span class="max-w-44 truncate">{containerLabel}</span>
+							<ChevronDown class="size-3 shrink-0 opacity-70" />
+						</button>
+					{:else}
+						<Popover.Root bind:open={movePopoverOpen}>
+							<Popover.Trigger
+								class={cn(
+									'inline-flex min-w-0 items-center gap-1.5 rounded-md px-2 py-1 text-xs font-medium text-muted-foreground transition-colors hover:bg-accent hover:text-foreground cursor-pointer',
+									movePopoverOpen && 'bg-secondary text-foreground'
+								)}
+							>
+								{#if task.scheduledDate}
+									<Calendar class="size-3.5 shrink-0" />
+								{:else}
+									<ListChecks class="size-3.5 shrink-0" />
+								{/if}
+								<span class="max-w-44 truncate">{containerLabel}</span>
+								<ChevronDown class="size-3 shrink-0 opacity-70" />
+							</Popover.Trigger>
+							<Popover.Portal>
+								<Popover.Content
+									sideOffset={6}
+									align="start"
+									class="z-[60] w-72 rounded-xl border bg-popover p-3 text-popover-foreground shadow-lg outline-none"
+								>
+									<TaskMovePanel {task} onClosePanel={() => (movePopoverOpen = false)} />
+								</Popover.Content>
+							</Popover.Portal>
+						</Popover.Root>
+					{/if}
 				</div>
 
 				<div class="flex items-center gap-0.5 sm:gap-1">
@@ -387,18 +439,6 @@
 				</div>
 			{/if}
 
-			<TaskInspectorPanels
-				{task}
-				{isRoot}
-				{activePanel}
-				{activeRule}
-				{editScope}
-				{draftDate}
-				{draftStartTime}
-				placement="header"
-				onClosePanel={() => (activePanel = null)}
-			/>
-
 			<div class="flex-1 space-y-3.5 overflow-y-auto px-5 py-4">
 				<div class="flex items-start gap-2 ml-1">
 					<Checkbox
@@ -518,7 +558,7 @@
 					</button>
 				</div>
 
-				{#if activePanel && activePanel !== 'move'}
+				{#if activePanel}
 					<TaskInspectorPanels
 						{task}
 						{isRoot}
@@ -571,6 +611,36 @@
 			</div>
 		</div>
 	</div>
+
+	{#if isMobile && movePopoverOpen}
+		<div class="fixed inset-0 z-[60] flex items-end justify-center sm:hidden">
+			<button
+				type="button"
+				aria-label={t('close')}
+				onclick={() => (movePopoverOpen = false)}
+				class="fixed inset-0 bg-black/35"
+			></button>
+			<div
+				role="dialog"
+				aria-modal="true"
+				aria-label={t('moveTask')}
+				class="relative z-10 max-h-[82dvh] w-full overflow-y-auto rounded-t-2xl border-t bg-background px-4 pt-3 pb-6 shadow-2xl"
+			>
+				<div class="mb-3 flex items-center justify-between">
+					<span class="text-sm font-semibold">{t('moveTask')}</span>
+					<button
+						type="button"
+						aria-label={t('close')}
+						onclick={() => (movePopoverOpen = false)}
+						class="flex size-7 items-center justify-center rounded-md text-muted-foreground hover:bg-accent hover:text-foreground cursor-pointer"
+					>
+						<X class="size-4" />
+					</button>
+				</div>
+				<TaskMovePanel {task} onClosePanel={() => (movePopoverOpen = false)} />
+			</div>
+		</div>
+	{/if}
 {/if}
 
 <style>

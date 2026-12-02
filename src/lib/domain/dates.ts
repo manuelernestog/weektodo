@@ -43,6 +43,25 @@ export function todayDateKey(): string {
 	return toDateKey(new Date());
 }
 
+export function formatFriendlyDateLabel(dateKey: string, locale: Locale = 'es'): string {
+	const d = parseDateKey(dateKey);
+	const todayKey = todayDateKey();
+	const today = parseDateKey(todayKey);
+	const day = d.getDate();
+	const month = MONTH_SHORT[locale][d.getMonth()];
+	const sameYear = d.getFullYear() === today.getFullYear();
+
+	if (dateKey === todayKey) {
+		return locale === 'es' ? `Hoy, ${day} ${month}` : `Today, ${month} ${day}`;
+	}
+
+	const weekday = WEEKDAY_SHORT[locale][d.getDay()];
+	const yearSuffix = sameYear ? '' : locale === 'es' ? ` ${d.getFullYear()}` : `, ${d.getFullYear()}`;
+	return locale === 'es'
+		? `${weekday} ${day} ${month}${yearSuffix}`
+		: `${weekday}, ${month} ${day}${yearSuffix}`;
+}
+
 export function addDays(dateKey: string, deltaDays: number): string {
 	const d = parseDateKey(dateKey);
 	d.setDate(d.getDate() + deltaDays);

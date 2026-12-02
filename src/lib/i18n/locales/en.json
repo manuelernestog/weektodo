@@ -341,5 +341,11 @@
 	"duplicateTask": "Duplicate",
 	"taskDuplicated": "Task duplicated",
 	"copyTask": "Copy text",
-	"taskCopied": "Copied to clipboard"
+	"taskCopied": "Copied to clipboard",
+	"tomorrow": "Tomorrow",
+	"moveTabDate": "Date",
+	"moveTabList": "List",
+	"moveTask": "Move task",
+	"moveToListPlaceholder": "Move to list...",
+	"noListsInSpace": "No lists in this board"
 }

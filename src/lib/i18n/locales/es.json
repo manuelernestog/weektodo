@@ -341,5 +341,11 @@
 	"duplicateTask": "Duplicar",
 	"taskDuplicated": "Tarea duplicada",
 	"copyTask": "Copiar texto",
-	"taskCopied": "Copiado al portapapeles"
+	"taskCopied": "Copiado al portapapeles",
+	"tomorrow": "Mañana",
+	"moveTabDate": "Fecha",
+	"moveTabList": "Lista",
+	"moveTask": "Mover tarea",
+	"moveToListPlaceholder": "Mover a lista...",
+	"noListsInSpace": "No hay listas en este tablero"
 }

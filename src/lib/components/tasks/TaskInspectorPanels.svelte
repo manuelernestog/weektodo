@@ -3,7 +3,7 @@
 	import Plus from 'lucide-svelte/icons/plus';
 	import { Button } from '$lib/components/ui/button';
 	import { TASK_COLORS } from '$lib/domain/colors';
-	import { formatMinutes24Input, parseDateKey, todayDateKey } from '$lib/domain/dates';
+	import { formatMinutes24Input, parseDateKey } from '$lib/domain/dates';
 	import {
 		computeReminderEpochMs,
 		ensureNotificationPermission
@@ -18,7 +18,7 @@
 	import { plannerStore } from '$lib/stores/planner.svelte';
 	import { cn } from '$lib/utils';
 
-	export type TaskInspectorPanel = 'move' | 'time' | 'color' | 'link' | 'reminder' | 'repeat';
+	export type TaskInspectorPanel = 'time' | 'color' | 'link' | 'reminder' | 'repeat';
 
 	interface Props {
 		task: Task;
@@ -229,55 +229,9 @@
 		if (!activeRule) return;
 		await plannerStore.setTaskRecurrence(task.id, activeRule.rrule, endDate || null);
 	}
-
-	async function handleMoveToDate(dateKey: string) {
-		if (!dateKey) return;
-		onClosePanel();
-		await plannerStore.moveTaskToDay(task.id, dateKey);
-	}
-
-	async function handleMoveToList(listId: string) {
-		if (!listId) return;
-		onClosePanel();
-		await plannerStore.moveTaskToList(task.id, listId);
-	}
 </script>
 
-{#if placement === 'header' && activePanel === 'move'}
-	<div class={cn('space-y-2.5', panelContainerClass)}>
-		<div class="flex flex-wrap items-center gap-2">
-			<Button
-				variant="outline"
-				size="sm"
-				class="h-7 text-xs"
-				onclick={() => void handleMoveToDate(todayDateKey())}
-			>
-				{t('today')}
-			</Button>
-			<input
-				type="date"
-				value={draftDate}
-				onchange={(e) => void handleMoveToDate((e.currentTarget as HTMLInputElement).value)}
-				class="h-7 rounded-md border border-input bg-background px-2 text-xs outline-none focus:border-foreground/45"
-			/>
-		</div>
-		{#if plannerStore.allLists.length > 0}
-			<div class="flex flex-wrap gap-1.5">
-				{#each plannerStore.allLists as list (list.id)}
-					<Button
-						variant={task.listId === list.id ? 'secondary' : 'outline'}
-						size="sm"
-						class="h-7 px-2 text-xs"
-						disabled={task.listId === list.id}
-						onclick={() => void handleMoveToList(list.id)}
-					>
-						{list.title}
-					</Button>
-				{/each}
-			</div>
-		{/if}
-	</div>
-{:else if placement === 'inline' && activePanel === 'time' && isRoot}
+{#if placement === 'inline' && activePanel === 'time' && isRoot}
 	<div class={cn('space-y-2.5', panelContainerClass)}>
 		{#if task.scheduledDate}
 			<div class="flex items-center gap-2">
