@@ -70,17 +70,28 @@
 		'flex w-full min-h-11 sm:min-h-8 items-center rounded-lg px-2.5 py-2 sm:py-1.5 text-left text-xs font-medium text-destructive transition-colors hover:bg-destructive/10 cursor-pointer';
 
 	let repeatSubview = $state<'presets' | 'custom'>('presets');
-	let customDurationInput = $state('');
+	let customHoursInput = $state('0');
+	let customMinutesInput = $state('0');
 	let selectedLinkSpaceValue = $state<string>(DEFAULT_SPACE_VALUE);
 	let customColorInputEl = $state<HTMLInputElement | null>(null);
 	let lastPanelKey = $state('');
+
+	function syncCustomDurationInputs(durationMinutes: number | null) {
+		if (!durationMinutes || durationMinutes <= 0) {
+			customHoursInput = '0';
+			customMinutesInput = '0';
+			return;
+		}
+		customHoursInput = String(Math.floor(durationMinutes / 60));
+		customMinutesInput = String(durationMinutes % 60);
+	}
 
 	$effect(() => {
 		const key = `${task.id}:${activePanel ?? ''}`;
 		if (key !== lastPanelKey) {
 			lastPanelKey = key;
 			repeatSubview = 'presets';
-			customDurationInput = task.durationMinutes ? String(task.durationMinutes) : '';
+			syncCustomDurationInputs(task.durationMinutes);
 			if (task.linkedSpaceId) {
 				selectedLinkSpaceValue = task.linkedSpaceId;
 			} else if (task.linkedListId) {
@@ -170,19 +181,23 @@
 			);
 			return;
 		}
-		customDurationInput = String(minutes);
+		syncCustomDurationInputs(minutes);
 		onClosePanel();
 		await plannerStore.updateTask(task.id, { durationMinutes: minutes }, editScope);
 	}
 
 	async function commitCustomDuration() {
-		const num = Math.trunc(Number(customDurationInput));
-		if (!Number.isFinite(num) || num < 1) {
-			customDurationInput = task.durationMinutes ? String(task.durationMinutes) : '';
+		const rawHours = Math.trunc(Number(customHoursInput));
+		const rawMinutes = Math.trunc(Number(customMinutesInput));
+		const hours = Number.isFinite(rawHours) ? Math.max(0, Math.min(24, rawHours)) : 0;
+		const minutes = Number.isFinite(rawMinutes) ? Math.max(0, Math.min(59, rawMinutes)) : 0;
+		const total = hours * 60 + minutes;
+		if (total < 1) {
+			syncCustomDurationInputs(task.durationMinutes);
 			return;
 		}
-		const clamped = Math.min(1440, num);
-		customDurationInput = String(clamped);
+		const clamped = Math.min(1440, total);
+		syncCustomDurationInputs(clamped);
 		await plannerStore.updateTask(task.id, { durationMinutes: clamped }, editScope);
 	}
 
@@ -316,25 +331,47 @@
 
 		<div class="flex min-h-11 sm:min-h-8 items-center justify-between gap-2 px-2.5 py-1.5">
 			<span class="text-xs font-medium text-muted-foreground">{t('custom')}</span>
-			<div class="flex items-center gap-1">
-				<input
-					type="number"
-					min="1"
-					max="1440"
-					inputmode="numeric"
-					placeholder="150"
-					bind:value={customDurationInput}
-					onblur={() => void commitCustomDuration()}
-					onkeydown={(e) => {
-						if (e.key === 'Enter') {
-							e.preventDefault();
-							void commitCustomDuration();
-							onClosePanel();
-						}
-					}}
-					class="h-7 w-16 rounded-md border border-input bg-background px-2 text-right font-mono text-xs outline-none [appearance:textfield] focus:border-foreground/45 [&::-webkit-inner-spin-button]:appearance-none [&::-webkit-outer-spin-button]:appearance-none"
-				/>
-				<span class="text-[11px] text-muted-foreground">m</span>
+			<div class="flex items-center gap-1.5">
+				<div class="flex items-center gap-1">
+					<input
+						type="number"
+						min="0"
+						max="24"
+						inputmode="numeric"
+						aria-label="h"
+						bind:value={customHoursInput}
+						onblur={() => void commitCustomDuration()}
+						onkeydown={(e) => {
+							if (e.key === 'Enter') {
+								e.preventDefault();
+								void commitCustomDuration();
+								onClosePanel();
+							}
+						}}
+						class="h-7 w-11 rounded-md border border-input bg-background px-1.5 text-center font-mono text-xs outline-none [appearance:textfield] focus:border-foreground/45 [&::-webkit-inner-spin-button]:appearance-none [&::-webkit-outer-spin-button]:appearance-none"
+					/>
+					<span class="text-[11px] text-muted-foreground">h</span>
+				</div>
+				<div class="flex items-center gap-1">
+					<input
+						type="number"
+						min="0"
+						max="59"
+						inputmode="numeric"
+						aria-label="m"
+						bind:value={customMinutesInput}
+						onblur={() => void commitCustomDuration()}
+						onkeydown={(e) => {
+							if (e.key === 'Enter') {
+								e.preventDefault();
+								void commitCustomDuration();
+								onClosePanel();
+							}
+						}}
+						class="h-7 w-11 rounded-md border border-input bg-background px-1.5 text-center font-mono text-xs outline-none [appearance:textfield] focus:border-foreground/45 [&::-webkit-inner-spin-button]:appearance-none [&::-webkit-outer-spin-button]:appearance-none"
+					/>
+					<span class="text-[11px] text-muted-foreground">m</span>
+				</div>
 			</div>
 		</div>
 

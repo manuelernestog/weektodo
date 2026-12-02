@@ -19,6 +19,7 @@
 	import { Checkbox } from '$lib/components/ui/checkbox';
 	import LinkifiedText from '$lib/components/ui/LinkifiedText.svelte';
 	import {
+		formatDurationLabel,
 		formatFriendlyDateLabel,
 		formatMinutes,
 		formatMinutes24Input,
@@ -68,7 +69,7 @@
 		if (task.startMinute !== null) {
 			return formatTimeRange(task.startMinute, task.durationMinutes, uiStore.timeFormat);
 		}
-		if (task.durationMinutes) return `${task.durationMinutes}m`;
+		if (task.durationMinutes) return formatDurationLabel(task.durationMinutes);
 		return null;
 	});
 

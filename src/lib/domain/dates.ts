@@ -248,6 +248,12 @@ export function formatHourLabel(hour24: number, timeFormat: TimeFormat = '24h'):
 	return `${h12} ${suffix}`;
 }
 
+export function formatDurationLabel(minutes: number): string {
+	if (minutes < 60) return `${minutes}m`;
+	const hours = Number((minutes / 60).toFixed(1));
+	return `${hours}h`;
+}
+
 export function formatTimeRange(
 	startMinute: number,
 	durationMinutes?: number | null,

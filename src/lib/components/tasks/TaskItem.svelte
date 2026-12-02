@@ -10,7 +10,7 @@
   import Trash2 from "lucide-svelte/icons/trash-2";
   import { Checkbox } from "$lib/components/ui/checkbox";
   import LinkifiedText from "$lib/components/ui/LinkifiedText.svelte";
-  import { formatMinutes, formatTimeRange } from "$lib/domain/dates";
+  import { formatDurationLabel, formatMinutes, formatTimeRange } from "$lib/domain/dates";
   import { hasLinks } from "$lib/domain/links";
   import type { Task } from "$lib/domain/types";
   import { t } from "$lib/i18n";
@@ -50,7 +50,7 @@
   const timeBadge = $derived(
     task.startMinute !== null ? formatTimeRange(task.startMinute, task.durationMinutes, uiStore.timeFormat) : null,
   );
-  const durationBadge = $derived(task.startMinute === null && task.durationMinutes ? `${task.durationMinutes}m` : null);
+  const durationBadge = $derived(task.startMinute === null && task.durationMinutes ? formatDurationLabel(task.durationMinutes) : null);
   const linkedInfo = $derived.by(() => {
     if (task.linkedListId) {
       const name = plannerStore.getListTitleById(task.linkedListId);
