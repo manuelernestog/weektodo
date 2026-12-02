@@ -322,10 +322,50 @@ export class SqliteRepository implements DbRepository {
 	async deleteSpace(id: string): Promise<void> {
 		const db = this.requireDb();
 		const now = nowUtcMs();
-		await db.execute(
-			'UPDATE lists SET space_id = NULL, updated_at = $1 WHERE space_id = $2 AND deleted_at IS NULL',
-			[now, id]
+		const listRows = await db.select<{ id: string }[]>(
+			'SELECT id FROM lists WHERE space_id = $1 AND deleted_at IS NULL',
+			[id]
 		);
+		const listIds = listRows.map((r) => r.id);
+		const taskRows =
+			listIds.length > 0
+				? await db.select<{ id: string }[]>(
+						`SELECT id FROM tasks
+						 WHERE deleted_at IS NULL AND (
+						   list_id IN (SELECT id FROM lists WHERE space_id = $1 AND deleted_at IS NULL)
+						   OR parent_id IN (
+						     SELECT id FROM tasks
+						     WHERE deleted_at IS NULL AND list_id IN (SELECT id FROM lists WHERE space_id = $1 AND deleted_at IS NULL)
+						   )
+						 )`,
+						[id]
+					)
+				: [];
+
+		if (listIds.length > 0) {
+			await db.execute(
+				`UPDATE tasks SET deleted_at = $1, updated_at = $1
+				 WHERE deleted_at IS NULL AND parent_id IN (
+				   SELECT id FROM tasks
+				   WHERE deleted_at IS NULL AND list_id IN (SELECT id FROM lists WHERE space_id = $2 AND deleted_at IS NULL)
+				 )`,
+				[now, id]
+			);
+			await db.execute(
+				`UPDATE tasks SET deleted_at = $1, updated_at = $1
+				 WHERE deleted_at IS NULL AND list_id IN (SELECT id FROM lists WHERE space_id = $2 AND deleted_at IS NULL)`,
+				[now, id]
+			);
+			await db.execute(
+				`UPDATE tasks SET linked_list_id = NULL, updated_at = $1
+				 WHERE deleted_at IS NULL AND linked_list_id IN (SELECT id FROM lists WHERE space_id = $2 AND deleted_at IS NULL)`,
+				[now, id]
+			);
+			await db.execute(
+				'UPDATE lists SET deleted_at = $1, updated_at = $1 WHERE space_id = $2 AND deleted_at IS NULL',
+				[now, id]
+			);
+		}
 		await db.execute(
 			'UPDATE tasks SET linked_space_id = NULL, updated_at = $1 WHERE linked_space_id = $2 AND deleted_at IS NULL',
 			[now, id]
@@ -334,22 +374,69 @@ export class SqliteRepository implements DbRepository {
 			'UPDATE spaces SET deleted_at = $1, updated_at = $1 WHERE id = $2 AND deleted_at IS NULL',
 			[now, id]
 		);
+
+		for (const taskRow of taskRows) {
+			await this.appendOplog('task', taskRow.id, 'delete', { id: taskRow.id, deletedAt: now }, now);
+		}
+		for (const listId of listIds) {
+			await this.appendOplog('list', listId, 'delete', { id: listId, deletedAt: now }, now);
+		}
 		await this.appendOplog('space', id, 'delete', { id, deletedAt: now }, now);
 	}
 
-	async restoreSpace(id: string, listIds: string[]): Promise<void> {
+	async restoreSpace(id: string): Promise<void> {
 		const db = this.requireDb();
+		const spaceRows = await db.select<SpaceRow[]>('SELECT * FROM spaces WHERE id = $1', [id]);
+		if (spaceRows.length === 0) return;
+		const prevDeletedAt = spaceRows[0].deleted_at;
 		const now = nowUtcMs();
-		await db.execute(
-			'UPDATE spaces SET deleted_at = NULL, updated_at = $1 WHERE id = $2',
-			[now, id]
-		);
-		for (const listId of listIds) {
+
+		await db.execute('UPDATE spaces SET deleted_at = NULL, updated_at = $1 WHERE id = $2', [
+			now,
+			id
+		]);
+
+		if (prevDeletedAt !== null) {
 			await db.execute(
-				'UPDATE lists SET space_id = $1, updated_at = $2 WHERE id = $3 AND deleted_at IS NULL',
-				[id, now, listId]
+				'UPDATE lists SET deleted_at = NULL, updated_at = $1 WHERE space_id = $2 AND deleted_at = $3',
+				[now, id, prevDeletedAt]
 			);
+			await db.execute(
+				`UPDATE tasks SET deleted_at = NULL, updated_at = $1
+				 WHERE deleted_at = $2 AND list_id IN (SELECT id FROM lists WHERE space_id = $3 AND deleted_at IS NULL)`,
+				[now, prevDeletedAt, id]
+			);
+			await db.execute(
+				`UPDATE tasks SET deleted_at = NULL, updated_at = $1
+				 WHERE deleted_at = $2 AND parent_id IN (
+				   SELECT id FROM tasks WHERE list_id IN (SELECT id FROM lists WHERE space_id = $3 AND deleted_at IS NULL)
+				 )`,
+				[now, prevDeletedAt, id]
+			);
+
+			const restoredLists = await db.select<ListRow[]>(
+				'SELECT * FROM lists WHERE space_id = $1 AND deleted_at IS NULL AND updated_at = $2',
+				[id, now]
+			);
+			for (const listRow of restoredLists) {
+				await this.appendOplog('list', listRow.id, 'upsert', mapList(listRow), now);
+			}
+
+			const restoredTasks = await db.select<TaskRow[]>(
+				`SELECT * FROM tasks
+				 WHERE deleted_at IS NULL AND updated_at = $1 AND (
+				   list_id IN (SELECT id FROM lists WHERE space_id = $2 AND deleted_at IS NULL)
+				   OR parent_id IN (
+				     SELECT id FROM tasks WHERE list_id IN (SELECT id FROM lists WHERE space_id = $2 AND deleted_at IS NULL)
+				   )
+				 )`,
+				[now, id]
+			);
+			for (const taskRow of restoredTasks) {
+				await this.appendOplog('task', taskRow.id, 'upsert', mapTask(taskRow), now);
+			}
 		}
+
 		const rows = await db.select<SpaceRow[]>('SELECT * FROM spaces WHERE id = $1', [id]);
 		if (rows.length > 0) {
 			await this.appendOplog('space', id, 'upsert', mapSpace(rows[0]), now);

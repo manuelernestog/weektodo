@@ -143,7 +143,7 @@ export interface DbRepository {
 	createSpace(input: CreateSpaceInput): Promise<Space>;
 	updateSpace(id: string, patch: UpdateSpaceInput): Promise<Space>;
 	deleteSpace(id: string): Promise<void>;
-	restoreSpace(id: string, listIds: string[]): Promise<void>;
+	restoreSpace(id: string): Promise<void>;
 
 	listTaskLists(spaceId?: string | null): Promise<TaskList[]>;
 	listAllTaskLists(): Promise<TaskList[]>;

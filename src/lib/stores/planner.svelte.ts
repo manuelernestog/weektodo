@@ -402,7 +402,15 @@ class PlannerStore {
 
 	async deleteSpace(id: string): Promise<void> {
 		await this.runAction(async () => {
-			const affectedListIds = this.allLists.filter((l) => l.spaceId === id).map((l) => l.id);
+			if (uiStore.selectedTaskId) {
+				const affectedListIds = this.allLists.filter((l) => l.spaceId === id).map((l) => l.id);
+				if (affectedListIds.length > 0) {
+					const affectedTasks = await commands.listTasksForLists(affectedListIds);
+					if (affectedTasks.some((task) => task.id === uiStore.selectedTaskId)) {
+						uiStore.closeTaskDetail();
+					}
+				}
+			}
 			await commands.deleteSpace(id);
 			if (uiStore.activeSpaceId === id) {
 				uiStore.setActiveSpace(null);
@@ -411,7 +419,7 @@ class PlannerStore {
 			toastStore.show(t('spaceDeleted'), {
 				undoLabel: t('undo'),
 				onUndo: async () => {
-					await commands.restoreSpace(id, affectedListIds);
+					await commands.restoreSpace(id);
 					await Promise.all([this.refreshSpaces(), this.refreshAllTaskViews()]);
 				}
 			});

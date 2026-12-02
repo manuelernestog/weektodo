@@ -28,7 +28,7 @@ export interface AppCommands {
 	createSpace(input: CreateSpaceInput): Promise<Space>;
 	updateSpace(id: string, patch: UpdateSpaceInput): Promise<Space>;
 	deleteSpace(id: string): Promise<void>;
-	restoreSpace(id: string, listIds: string[]): Promise<void>;
+	restoreSpace(id: string): Promise<void>;
 
 	listLists(spaceId?: string | null): Promise<TaskList[]>;
 	listAllLists(): Promise<TaskList[]>;
@@ -93,7 +93,7 @@ export function createCommandBus(ctx: CommandContext): AppCommands {
 		createSpace: async (input) => (await ctx.getRepo()).createSpace(input),
 		updateSpace: async (id, patch) => (await ctx.getRepo()).updateSpace(id, patch),
 		deleteSpace: async (id) => (await ctx.getRepo()).deleteSpace(id),
-		restoreSpace: async (id, listIds) => (await ctx.getRepo()).restoreSpace(id, listIds),
+		restoreSpace: async (id) => (await ctx.getRepo()).restoreSpace(id),
 
 		listLists: async (spaceId = null) => (await ctx.getRepo()).listTaskLists(spaceId),
 		listAllLists: async () => (await ctx.getRepo()).listAllTaskLists(),

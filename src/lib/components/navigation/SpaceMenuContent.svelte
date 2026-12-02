@@ -154,7 +154,10 @@
 					type="button"
 					title={t('deleteSpace')}
 					aria-label={t('deleteSpace')}
-					onclick={() => void plannerStore.deleteSpace(space.id)}
+					onclick={() => {
+						uiStore.requestDeleteSpace(space.id);
+						onClose?.();
+					}}
 					class="inline-flex size-6 items-center justify-center rounded text-muted-foreground hover:bg-destructive/15 hover:text-destructive cursor-pointer"
 				>
 					<Trash2 class="size-3" />

@@ -3,6 +3,7 @@
 	import { mcpStore } from '$lib/ai/mcp.svelte';
 	import AiAssistantDrawer from '$lib/components/ai/AiAssistantDrawer.svelte';
 	import ListsPanel from '$lib/components/lists/ListsPanel.svelte';
+	import DeleteSpaceDialog from '$lib/components/navigation/DeleteSpaceDialog.svelte';
 	import MobileNavPill from '$lib/components/navigation/MobileNavPill.svelte';
 	import TopNavbar from '$lib/components/navigation/TopNavbar.svelte';
 	import SearchCommandDialog from '$lib/components/search/SearchCommandDialog.svelte';
@@ -78,7 +79,8 @@
 				uiStore.settingsOpen ||
 				uiStore.searchOpen ||
 				uiStore.aiOpen ||
-				uiStore.pendingRecurringDeleteTaskId !== null
+				uiStore.pendingRecurringDeleteTaskId !== null ||
+				uiStore.pendingDeleteSpaceId !== null
 			) {
 				return;
 			}
@@ -298,6 +300,7 @@
 
 	<TaskDetailSheet />
 	<RecurringDeleteDialog />
+	<DeleteSpaceDialog />
 	<SearchCommandDialog />
 	<AiAssistantDrawer />
 	<SettingsSheet />

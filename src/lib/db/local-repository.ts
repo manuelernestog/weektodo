@@ -158,18 +158,44 @@ export class LocalRepository implements DbRepository {
 
 	async deleteSpace(id: string): Promise<void> {
 		const now = nowUtcMs();
-		for (const list of this.state.lists) {
-			if (list.deletedAt === null && list.spaceId === id) {
-				list.spaceId = null;
-				list.updatedAt = now;
-			}
-		}
+		const listIds = new Set(
+			this.state.lists.filter((l) => l.deletedAt === null && l.spaceId === id).map((l) => l.id)
+		);
+		const rootTaskIds = new Set(
+			this.state.tasks
+				.filter((t) => t.deletedAt === null && t.listId !== null && listIds.has(t.listId))
+				.map((t) => t.id)
+		);
+
 		for (const task of this.state.tasks) {
-			if (task.deletedAt === null && task.linkedSpaceId === id) {
-				task.linkedSpaceId = null;
+			if (task.deletedAt !== null) continue;
+			if (
+				(task.listId !== null && listIds.has(task.listId)) ||
+				(task.parentId !== null && rootTaskIds.has(task.parentId))
+			) {
+				task.deletedAt = now;
 				task.updatedAt = now;
+				this.recordOp('task', task.id, 'delete', { id: task.id, deletedAt: now }, now);
+			} else {
+				if (task.linkedSpaceId === id) {
+					task.linkedSpaceId = null;
+					task.updatedAt = now;
+				}
+				if (task.linkedListId !== null && listIds.has(task.linkedListId)) {
+					task.linkedListId = null;
+					task.updatedAt = now;
+				}
 			}
 		}
+
+		for (const list of this.state.lists) {
+			if (list.deletedAt === null && listIds.has(list.id)) {
+				list.deletedAt = now;
+				list.updatedAt = now;
+				this.recordOp('list', list.id, 'delete', { id: list.id, deletedAt: now }, now);
+			}
+		}
+
 		const target = this.state.spaces.find((s) => s.id === id && s.deletedAt === null);
 		if (target) {
 			target.deletedAt = now;
@@ -179,19 +205,50 @@ export class LocalRepository implements DbRepository {
 		this.persist();
 	}
 
-	async restoreSpace(id: string, listIds: string[]): Promise<void> {
-		const now = nowUtcMs();
+	async restoreSpace(id: string): Promise<void> {
 		const space = this.state.spaces.find((s) => s.id === id);
 		if (!space) return;
+		const prevDeletedAt = space.deletedAt;
+		const now = nowUtcMs();
 		space.deletedAt = null;
 		space.updatedAt = now;
-		const idSet = new Set(listIds);
-		for (const list of this.state.lists) {
-			if (list.deletedAt === null && idSet.has(list.id)) {
-				list.spaceId = id;
-				list.updatedAt = now;
+
+		if (prevDeletedAt !== null) {
+			const restoredListIds = new Set<string>();
+			for (const list of this.state.lists) {
+				if (list.spaceId === id && list.deletedAt === prevDeletedAt) {
+					list.deletedAt = null;
+					list.updatedAt = now;
+					restoredListIds.add(list.id);
+					this.recordOp('list', list.id, 'upsert', { ...list }, now);
+				}
+			}
+			const restoredRootIds = new Set<string>();
+			for (const task of this.state.tasks) {
+				if (
+					task.listId !== null &&
+					restoredListIds.has(task.listId) &&
+					task.deletedAt === prevDeletedAt
+				) {
+					task.deletedAt = null;
+					task.updatedAt = now;
+					restoredRootIds.add(task.id);
+					this.recordOp('task', task.id, 'upsert', { ...task }, now);
+				}
+			}
+			for (const task of this.state.tasks) {
+				if (
+					task.parentId !== null &&
+					restoredRootIds.has(task.parentId) &&
+					task.deletedAt === prevDeletedAt
+				) {
+					task.deletedAt = null;
+					task.updatedAt = now;
+					this.recordOp('task', task.id, 'upsert', { ...task }, now);
+				}
 			}
 		}
+
 		this.recordOp('space', id, 'upsert', { ...space }, now);
 		this.persist();
 	}

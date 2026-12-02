@@ -175,6 +175,7 @@ class UiStore {
 	taskDetailExpanded = $state<boolean>(loadBoolean(KEYS.taskDetailExpanded, false));
 	taskDetailHistory = $state<string[]>([]);
 	pendingRecurringDeleteTaskId = $state<string | null>(null);
+	pendingDeleteSpaceId = $state<string | null>(null);
 	draggingTaskId = $state<string | null>(null);
 	autoRollover = $state<boolean>(loadBoolean(KEYS.autoRollover, false));
 	startupSummaryNotification = $state<boolean>(
@@ -299,6 +300,14 @@ class UiStore {
 
 	clearRecurringDelete() {
 		this.pendingRecurringDeleteTaskId = null;
+	}
+
+	requestDeleteSpace(spaceId: string) {
+		this.pendingDeleteSpaceId = spaceId;
+	}
+
+	clearDeleteSpace() {
+		this.pendingDeleteSpaceId = null;
 	}
 
 	setDraggingTask(taskId: string | null) {
