@@ -37,7 +37,7 @@
 			<Checkbox
 				checked={sub.completed}
 				onCheckedChange={(val) => void plannerStore.toggleTask(sub.id, Boolean(val))}
-				class="size-3.5"
+				class="size-3.5 rounded-full"
 			/>
 			<span class={cn('flex-1 truncate', sub.completed && 'line-through opacity-55')}>
 				{sub.title}

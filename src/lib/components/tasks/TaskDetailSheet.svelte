@@ -65,7 +65,7 @@
 
 	function chipClass(isOpen: boolean): string {
 		return cn(
-			'inline-flex h-7 max-w-full items-center gap-1.5 rounded-md border px-2.5 text-xs font-medium transition-colors cursor-pointer',
+			'inline-flex h-7 max-w-full items-center gap-1.5 rounded-full border px-2.5 text-xs font-medium transition-colors cursor-pointer',
 			isOpen
 				? 'border-foreground/30 bg-secondary text-foreground'
 				: 'border-border bg-background text-foreground/85 hover:bg-accent hover:text-foreground'
@@ -276,7 +276,7 @@
 					<Checkbox
 						checked={task.completed}
 						onCheckedChange={(val) => void plannerStore.toggleTask(task.id, Boolean(val))}
-						class="mt-1.5 border-foreground/35 hover:border-foreground/55"
+						class="mt-1.5 border-foreground/35 hover:border-foreground/55 rounded-full"
 					/>
 					<div
 						class="title-grow-wrap min-w-0 flex-1 text-base font-semibold leading-snug"
@@ -295,7 +295,7 @@
 								}
 							}}
 							class={cn(
-								'title-grow-input w-full resize-none rounded-md border border-transparent bg-transparent px-1 py-0.5 text-base font-semibold leading-snug outline-none hover:border-border/60 focus:border-input focus:bg-background',
+								'title-grow-input text-foreground/80 w-full resize-none rounded-md border border-transparent bg-transparent px-1 py-0.5 text-base font-medium leading-snug outline-none hover:border-border/60 focus:border-input focus:bg-background',
 								task.completed && 'line-through opacity-60'
 							)}
 						></textarea>
