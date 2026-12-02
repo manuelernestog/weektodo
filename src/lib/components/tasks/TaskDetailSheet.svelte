@@ -391,11 +391,11 @@
 				{/if}
 
 				<textarea
-					rows="4"
+					rows="3"
 					bind:value={draftNotes}
 					onblur={() => void saveNotes()}
 					placeholder={t('notesPlaceholder')}
-					class="w-full resize-none rounded-md border border-transparent bg-transparent px-1 py-0.5 text-sm text-muted-foreground placeholder:text-muted-foreground/60 outline-none hover:border-border/60 focus:border-input focus:bg-background focus:text-foreground"
+					class="w-full resize-none rounded-md border border-transparent bg-transparent px-1 py-0.5 text-sm text-muted-foreground placeholder:text-muted-foreground/80 outline-none hover:border-border/60 focus:border-input focus:bg-background focus:text-foreground"
 				></textarea>
 
 				{#if showSubtasksSection}
