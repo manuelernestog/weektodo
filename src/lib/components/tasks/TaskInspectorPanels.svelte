@@ -1,21 +1,28 @@
 <script lang="ts">
+	import ArrowLeft from 'lucide-svelte/icons/arrow-left';
+	import Check from 'lucide-svelte/icons/check';
+	import ChevronRight from 'lucide-svelte/icons/chevron-right';
+	import Kanban from 'lucide-svelte/icons/kanban';
+	import List from 'lucide-svelte/icons/list';
 	import Minus from 'lucide-svelte/icons/minus';
 	import Plus from 'lucide-svelte/icons/plus';
-	import { Button } from '$lib/components/ui/button';
+	import {
+		Select,
+		SelectContent,
+		SelectItem,
+		SelectTrigger
+	} from '$lib/components/ui/select';
 	import { TASK_COLORS } from '$lib/domain/colors';
-	import { formatMinutes24Input, parseDateKey } from '$lib/domain/dates';
+	import { formatMinutes, formatMinutes24Input, parseDateKey } from '$lib/domain/dates';
 	import {
 		computeReminderEpochMs,
 		ensureNotificationPermission
 	} from '$lib/domain/notifications';
-	import {
-		buildRRule,
-		formatRecurrenceSummary,
-		parseRRule
-	} from '$lib/domain/recurrence';
+	import { buildRRule, parseRRule } from '$lib/domain/recurrence';
 	import type { RecurrenceRule, Task } from '$lib/domain/types';
 	import { i18n, t } from '$lib/i18n';
 	import { plannerStore } from '$lib/stores/planner.svelte';
+	import { DEFAULT_SPACE_VALUE, uiStore } from '$lib/stores/ui.svelte';
 	import { cn } from '$lib/utils';
 
 	export type TaskInspectorPanel = 'time' | 'color' | 'link' | 'reminder' | 'repeat';
@@ -26,9 +33,7 @@
 		activePanel: TaskInspectorPanel | null;
 		activeRule: RecurrenceRule | null;
 		editScope: 'single' | 'future' | 'all';
-		draftDate: string;
 		draftStartTime: string;
-		placement?: 'header' | 'inline';
 		onClosePanel: () => void;
 	}
 
@@ -38,19 +43,17 @@
 		activePanel,
 		activeRule,
 		editScope,
-		draftDate,
 		draftStartTime,
-		placement = 'header',
 		onClosePanel
 	}: Props = $props();
 
-	const panelContainerClass = $derived(
-		placement === 'inline'
-			? 'rounded-lg border bg-muted/25 p-3'
-			: 'border-b bg-muted/25 px-4 py-3'
-	);
+	const DURATION_PRESETS = [
+		{ mins: 30, labelKey: 'duration30m' },
+		{ mins: 60, labelKey: 'duration1h' },
+		{ mins: 90, labelKey: 'duration90m' },
+		{ mins: 120, labelKey: 'duration2h' }
+	] as const;
 
-	const DURATION_PRESETS = [30, 60, 90, 120];
 	const WEEKDAY_CHIPS = [
 		{ day: 1, es: 'L', en: 'M' },
 		{ day: 2, es: 'M', en: 'T' },
@@ -60,6 +63,34 @@
 		{ day: 6, es: 'S', en: 'S' },
 		{ day: 0, es: 'D', en: 'S' }
 	];
+
+	const menuRowClass =
+		'flex w-full min-h-11 sm:min-h-8 items-center justify-between gap-2 rounded-lg px-2.5 py-2 sm:py-1.5 text-left text-xs font-medium transition-colors cursor-pointer';
+	const destructiveRowClass =
+		'flex w-full min-h-11 sm:min-h-8 items-center rounded-lg px-2.5 py-2 sm:py-1.5 text-left text-xs font-medium text-destructive transition-colors hover:bg-destructive/10 cursor-pointer';
+
+	let repeatSubview = $state<'presets' | 'custom'>('presets');
+	let customDurationInput = $state('');
+	let selectedLinkSpaceValue = $state<string>(DEFAULT_SPACE_VALUE);
+	let customColorInputEl = $state<HTMLInputElement | null>(null);
+	let lastPanelKey = $state('');
+
+	$effect(() => {
+		const key = `${task.id}:${activePanel ?? ''}`;
+		if (key !== lastPanelKey) {
+			lastPanelKey = key;
+			repeatSubview = 'presets';
+			customDurationInput = task.durationMinutes ? String(task.durationMinutes) : '';
+			if (task.linkedSpaceId) {
+				selectedLinkSpaceValue = task.linkedSpaceId;
+			} else if (task.linkedListId) {
+				const linkedList = plannerStore.allLists.find((l) => l.id === task.linkedListId);
+				selectedLinkSpaceValue = linkedList?.spaceId ?? DEFAULT_SPACE_VALUE;
+			} else {
+				selectedLinkSpaceValue = uiStore.activeSpaceId ?? DEFAULT_SPACE_VALUE;
+			}
+		}
+	});
 
 	const parsedRule = $derived(activeRule ? parseRRule(activeRule.rrule) : null);
 	const isWeekdaysRule = $derived.by(() => {
@@ -88,11 +119,33 @@
 				return t(plural ? 'repeatUnitYears' : 'repeatUnitYear');
 		}
 	});
-	const reminderTimeInput = $derived.by(() => {
-		if (task.reminderAt === null) return '';
+	const reminderMinuteOfDay = $derived.by(() => {
+		if (task.reminderAt === null) return null;
 		const d = new Date(task.reminderAt);
-		return formatMinutes24Input(d.getHours() * 60 + d.getMinutes());
+		return d.getHours() * 60 + d.getMinutes();
 	});
+	const reminderTimeInput = $derived(
+		reminderMinuteOfDay !== null ? formatMinutes24Input(reminderMinuteOfDay) : ''
+	);
+	const startTimeFormatted = $derived(
+		task.startMinute !== null ? formatMinutes(task.startMinute, uiStore.timeFormat) : ''
+	);
+
+	const hasMultipleSpaces = $derived(plannerStore.spaces.length > 0);
+	const targetLinkSpaceId = $derived(
+		hasMultipleSpaces && selectedLinkSpaceValue !== DEFAULT_SPACE_VALUE
+			? selectedLinkSpaceValue
+			: null
+	);
+	const selectedLinkSpaceLabel = $derived(
+		targetLinkSpaceId === null
+			? t('principalSpace')
+			: (plannerStore.spaces.find((s) => s.id === targetLinkSpaceId)?.title ?? t('principalSpace'))
+	);
+	const listsForLinkSpace = $derived(
+		plannerStore.allLists.filter((l) => (l.spaceId ?? null) === targetLinkSpaceId)
+	);
+	const displayColorHex = $derived((task.color ?? '#3b82f6').toUpperCase());
 
 	async function setStartTime(timeStr: string) {
 		if (!task.scheduledDate) return;
@@ -108,7 +161,8 @@
 	}
 
 	async function setDuration(minutes: number | null) {
-		if (minutes === null && task.startMinute !== null) {
+		if (minutes === null) {
+			onClosePanel();
 			await plannerStore.updateTask(
 				task.id,
 				{ startMinute: null, durationMinutes: null },
@@ -116,13 +170,27 @@
 			);
 			return;
 		}
+		customDurationInput = String(minutes);
+		onClosePanel();
 		await plannerStore.updateTask(task.id, { durationMinutes: minutes }, editScope);
 	}
 
-	async function setReminderByMinute(minuteOfDay: number) {
+	async function commitCustomDuration() {
+		const num = Math.trunc(Number(customDurationInput));
+		if (!Number.isFinite(num) || num < 1) {
+			customDurationInput = task.durationMinutes ? String(task.durationMinutes) : '';
+			return;
+		}
+		const clamped = Math.min(1440, num);
+		customDurationInput = String(clamped);
+		await plannerStore.updateTask(task.id, { durationMinutes: clamped }, editScope);
+	}
+
+	async function setReminderByMinute(minuteOfDay: number, closeAfter = true) {
 		if (!task.scheduledDate) return;
 		void ensureNotificationPermission();
 		const reminderAt = computeReminderEpochMs(task.scheduledDate, minuteOfDay);
+		if (closeAfter) onClosePanel();
 		await plannerStore.updateTask(task.id, { reminderAt });
 	}
 
@@ -134,60 +202,41 @@
 		}
 		const [hh, mm] = timeStr.split(':').map(Number);
 		if (Number.isNaN(hh) || Number.isNaN(mm)) return;
-		await setReminderByMinute(hh * 60 + mm);
+		await setReminderByMinute(hh * 60 + mm, false);
 	}
 
 	async function applyRecurrencePreset(
-		preset: 'none' | 'daily' | 'weekdays' | 'weekly' | 'monthly' | 'yearly'
+		preset: 'daily' | 'weekdays' | 'weekly' | 'monthly' | 'yearly',
+		closeAfter = true
 	) {
-		const endDate = activeRule?.endDate ?? null;
 		const interval = parsedRule?.interval ?? 1;
-		if (preset === 'none') {
-			await plannerStore.setTaskRecurrence(task.id, null);
-			return;
-		}
+		const endDate = activeRule?.endDate ?? null;
+		let rrule: string;
 		if (preset === 'daily') {
-			await plannerStore.setTaskRecurrence(
-				task.id,
-				buildRRule({ freq: 'DAILY', interval, byDay: [] }),
-				endDate
-			);
-			return;
-		}
-		if (preset === 'weekdays') {
-			await plannerStore.setTaskRecurrence(
-				task.id,
-				buildRRule({ freq: 'WEEKLY', interval, byDay: [1, 2, 3, 4, 5] }),
-				endDate
-			);
-			return;
-		}
-		if (preset === 'weekly') {
+			rrule = buildRRule({ freq: 'DAILY', interval, byDay: [] });
+		} else if (preset === 'weekdays') {
+			rrule = buildRRule({ freq: 'WEEKLY', interval, byDay: [1, 2, 3, 4, 5] });
+		} else if (preset === 'weekly') {
 			const dow = task.scheduledDate ? parseDateKey(task.scheduledDate).getDay() : new Date().getDay();
 			const existing =
 				parsedRule?.freq === 'WEEKLY' && !isWeekdaysRule && parsedRule.byDay.length > 0
 					? parsedRule.byDay
 					: [dow];
-			await plannerStore.setTaskRecurrence(
-				task.id,
-				buildRRule({ freq: 'WEEKLY', interval, byDay: existing }),
-				endDate
-			);
-			return;
+			rrule = buildRRule({ freq: 'WEEKLY', interval, byDay: existing });
+		} else if (preset === 'monthly') {
+			rrule = buildRRule({ freq: 'MONTHLY', interval, byDay: [] });
+		} else {
+			rrule = buildRRule({ freq: 'YEARLY', interval, byDay: [] });
 		}
-		if (preset === 'monthly') {
-			await plannerStore.setTaskRecurrence(
-				task.id,
-				buildRRule({ freq: 'MONTHLY', interval, byDay: [] }),
-				endDate
-			);
-			return;
+		if (closeAfter) onClosePanel();
+		await plannerStore.setTaskRecurrence(task.id, rrule, endDate);
+	}
+
+	async function openCustomRepeat() {
+		if (!activeRule) {
+			await applyRecurrencePreset('weekly', false);
 		}
-		await plannerStore.setTaskRecurrence(
-			task.id,
-			buildRRule({ freq: 'YEARLY', interval, byDay: [] }),
-			endDate
-		);
+		repeatSubview = 'custom';
 	}
 
 	async function toggleWeeklyDay(dayNum: number) {
@@ -231,329 +280,447 @@
 	}
 </script>
 
-{#if placement === 'inline' && activePanel === 'time' && isRoot}
-	<div class={cn('space-y-2.5', panelContainerClass)}>
+{#if activePanel === 'time' && isRoot}
+	<div class="space-y-1">
 		{#if task.scheduledDate}
-			<div class="flex items-center gap-2">
+			<div class="flex min-h-11 sm:min-h-8 items-center justify-between gap-2 px-2.5 py-1.5">
+				<span class="text-xs font-medium text-muted-foreground">{t('startTimeLabel')}</span>
 				<input
 					type="time"
 					value={draftStartTime}
 					onchange={(e) => void setStartTime((e.currentTarget as HTMLInputElement).value)}
-					class="h-7 rounded-md border border-input bg-background px-2 text-xs outline-none focus:border-foreground/45"
+					class="h-7 rounded-md border border-input bg-background px-2 font-mono text-xs outline-none focus:border-foreground/45"
 				/>
-				{#if task.startMinute !== null}
-					<Button
-						variant="ghost"
-						size="sm"
-						class="h-7 text-xs"
-						onclick={() => void setStartTime('')}
-					>
-						{t('removeTime')}
-					</Button>
+			</div>
+			<div class="border-t border-border/60"></div>
+		{/if}
+
+		{#each DURATION_PRESETS as preset (preset.mins)}
+			{@const isSelected = task.durationMinutes === preset.mins}
+			<button
+				type="button"
+				onclick={() => void setDuration(preset.mins)}
+				class={cn(
+					menuRowClass,
+					isSelected ? 'bg-secondary text-foreground' : 'text-foreground/85 hover:bg-accent'
+				)}
+			>
+				<span>{t(preset.labelKey)}</span>
+				{#if isSelected}
+					<Check class="size-3.5 shrink-0" />
 				{/if}
+			</button>
+		{/each}
+
+		<div class="border-t border-border/60"></div>
+
+		<div class="flex min-h-11 sm:min-h-8 items-center justify-between gap-2 px-2.5 py-1.5">
+			<span class="text-xs font-medium text-muted-foreground">{t('custom')}</span>
+			<div class="flex items-center gap-1">
+				<input
+					type="number"
+					min="1"
+					max="1440"
+					inputmode="numeric"
+					placeholder="150"
+					bind:value={customDurationInput}
+					onblur={() => void commitCustomDuration()}
+					onkeydown={(e) => {
+						if (e.key === 'Enter') {
+							e.preventDefault();
+							void commitCustomDuration();
+							onClosePanel();
+						}
+					}}
+					class="h-7 w-16 rounded-md border border-input bg-background px-2 text-right font-mono text-xs outline-none [appearance:textfield] focus:border-foreground/45 [&::-webkit-inner-spin-button]:appearance-none [&::-webkit-outer-spin-button]:appearance-none"
+				/>
+				<span class="text-[11px] text-muted-foreground">m</span>
+			</div>
+		</div>
+
+		{#if task.startMinute !== null || task.durationMinutes !== null}
+			<div class="border-t border-border/60 pt-1">
+				<button type="button" onclick={() => void setDuration(null)} class={destructiveRowClass}>
+					{t('removeSchedule')}
+				</button>
 			</div>
 		{/if}
-		<div class="flex flex-wrap gap-1.5">
-			{#each DURATION_PRESETS as mins (mins)}
-				<Button
-					variant={task.durationMinutes === mins ? 'secondary' : 'outline'}
-					size="sm"
-					class="h-7 px-2 text-xs"
-					onclick={() => void setDuration(mins)}
-				>
-					{mins >= 60 ? `${mins / 60}h` : `${mins}m`}
-				</Button>
-			{/each}
-			{#if task.durationMinutes !== null && task.startMinute === null}
-				<Button
-					variant="ghost"
-					size="sm"
-					class="h-7 px-2 text-xs"
-					onclick={() => void setDuration(null)}
-				>
-					{t('none')}
-				</Button>
-			{/if}
-		</div>
 	</div>
-{:else if placement === 'inline' && activePanel === 'reminder' && isRoot && task.scheduledDate}
-	<div class={cn('space-y-2.5', panelContainerClass)}>
-		<div class="flex items-center justify-between">
-			<span class="text-xs font-medium text-muted-foreground">{t('reminder')}</span>
-			{#if task.reminderAt !== null}
-				<Button
-					variant="ghost"
-					size="sm"
-					class="h-6 px-2 text-xs"
-					onclick={() => void plannerStore.updateTask(task.id, { reminderAt: null })}
+{:else if activePanel === 'reminder' && isRoot && task.scheduledDate}
+	<div class="space-y-1">
+		{#if task.startMinute !== null}
+			{@const startMin = task.startMinute}
+			{@const presets = [
+				{ mins: startMin, label: `${t('reminderAtTime')} (${startTimeFormatted})` },
+				{ mins: Math.max(0, startMin - 10), label: t('reminder10mBefore') },
+				{ mins: Math.max(0, startMin - 30), label: t('reminder30mBefore') }
+			]}
+			{#each presets as preset (preset.label)}
+				{@const isSelected = reminderMinuteOfDay === preset.mins}
+				<button
+					type="button"
+					onclick={() => void setReminderByMinute(preset.mins)}
+					class={cn(
+						menuRowClass,
+						isSelected ? 'bg-secondary text-foreground' : 'text-foreground/85 hover:bg-accent'
+					)}
 				>
-					{t('removeReminder')}
-				</Button>
-			{/if}
-		</div>
-		<div class="flex flex-wrap items-center gap-2">
+					<span>{preset.label}</span>
+					{#if isSelected}
+						<Check class="size-3.5 shrink-0" />
+					{/if}
+				</button>
+			{/each}
+			<div class="border-t border-border/60"></div>
+		{/if}
+
+		<div class="flex min-h-11 sm:min-h-8 items-center justify-between gap-2 px-2.5 py-1.5">
+			<span class="text-xs font-medium text-muted-foreground">{t('fixedTimeLabel')}</span>
 			<input
 				type="time"
 				value={reminderTimeInput}
-				onchange={(e) =>
-					void setReminderFromInput((e.currentTarget as HTMLInputElement).value)}
-				class="h-7 rounded-md border border-input bg-background px-2 text-xs outline-none focus:border-foreground/45"
+				onchange={(e) => void setReminderFromInput((e.currentTarget as HTMLInputElement).value)}
+				class="h-7 rounded-md border border-input bg-background px-2 font-mono text-xs outline-none focus:border-foreground/45"
 			/>
-			{#if task.startMinute !== null}
-				{@const startMin = task.startMinute}
-				<Button
-					variant="outline"
-					size="sm"
-					class="h-7 px-2 text-xs"
-					onclick={() => void setReminderByMinute(startMin)}
-				>
-					{t('reminderAtTime')}
-				</Button>
-				<Button
-					variant="outline"
-					size="sm"
-					class="h-7 px-2 text-xs"
-					onclick={() => void setReminderByMinute(Math.max(0, startMin - 10))}
-				>
-					{t('reminder10mBefore')}
-				</Button>
-				<Button
-					variant="outline"
-					size="sm"
-					class="h-7 px-2 text-xs"
-					onclick={() => void setReminderByMinute(Math.max(0, startMin - 30))}
-				>
-					{t('reminder30mBefore')}
-				</Button>
-			{/if}
-		</div>
-	</div>
-{:else if placement === 'inline' && activePanel === 'repeat' && isRoot && task.scheduledDate}
-	<div class={cn('space-y-2.5', panelContainerClass)}>
-		<div class="flex items-center justify-between">
-			<span class="text-xs font-medium text-muted-foreground">
-				{activeRule ? formatRecurrenceSummary(activeRule.rrule, i18n.locale) : t('repeatNone')}
-			</span>
-			{#if activeRule}
-				<Button
-					variant="ghost"
-					size="sm"
-					class="h-6 px-2 text-xs text-destructive hover:bg-destructive/10 hover:text-destructive"
-					onclick={() => {
-						const ruleId = activeRule.id;
-						onClosePanel();
-						void plannerStore.deleteRecurrenceSeries(ruleId);
-					}}
-				>
-					{t('deleteSeries')}
-				</Button>
-			{/if}
-		</div>
-		<div class="flex flex-wrap gap-1.5">
-			<Button
-				variant={!activeRule ? 'secondary' : 'outline'}
-				size="sm"
-				class="h-7 px-2 text-xs"
-				onclick={() => void applyRecurrencePreset('none')}
-			>
-				{t('repeatNone')}
-			</Button>
-			<Button
-				variant={parsedRule?.freq === 'DAILY' ? 'secondary' : 'outline'}
-				size="sm"
-				class="h-7 px-2 text-xs"
-				onclick={() => void applyRecurrencePreset('daily')}
-			>
-				{t('repeatDaily')}
-			</Button>
-			<Button
-				variant={isWeekdaysRule ? 'secondary' : 'outline'}
-				size="sm"
-				class="h-7 px-2 text-xs"
-				onclick={() => void applyRecurrencePreset('weekdays')}
-			>
-				{t('repeatWeekdays')}
-			</Button>
-			<Button
-				variant={parsedRule?.freq === 'WEEKLY' && !isWeekdaysRule ? 'secondary' : 'outline'}
-				size="sm"
-				class="h-7 px-2 text-xs"
-				onclick={() => void applyRecurrencePreset('weekly')}
-			>
-				{t('repeatWeekly')}
-			</Button>
-			<Button
-				variant={parsedRule?.freq === 'MONTHLY' ? 'secondary' : 'outline'}
-				size="sm"
-				class="h-7 px-2 text-xs"
-				onclick={() => void applyRecurrencePreset('monthly')}
-			>
-				{t('repeatMonthly')}
-			</Button>
-			<Button
-				variant={parsedRule?.freq === 'YEARLY' ? 'secondary' : 'outline'}
-				size="sm"
-				class="h-7 px-2 text-xs"
-				onclick={() => void applyRecurrencePreset('yearly')}
-			>
-				{t('repeatYearly')}
-			</Button>
 		</div>
 
-		{#if parsedRule?.freq === 'WEEKLY'}
-			<div class="flex flex-wrap items-center gap-1.5">
-				{#each WEEKDAY_CHIPS as chip (chip.day)}
-					{@const selected = parsedRule.byDay.includes(chip.day)}
+		{#if task.reminderAt !== null}
+			<div class="border-t border-border/60 pt-1">
+				<button
+					type="button"
+					onclick={() => {
+						onClosePanel();
+						void plannerStore.updateTask(task.id, { reminderAt: null });
+					}}
+					class={destructiveRowClass}
+				>
+					{t('removeReminder')}
+				</button>
+			</div>
+		{/if}
+	</div>
+{:else if activePanel === 'repeat' && isRoot && task.scheduledDate}
+	{#if repeatSubview === 'presets'}
+		<div class="space-y-1">
+			{#each [
+				{ id: 'daily', labelKey: 'repeatDaily', active: parsedRule?.freq === 'DAILY' },
+				{ id: 'weekdays', labelKey: 'repeatWeekdays', active: isWeekdaysRule },
+				{
+					id: 'weekly',
+					labelKey: 'repeatWeekly',
+					active: parsedRule?.freq === 'WEEKLY' && !isWeekdaysRule
+				},
+				{ id: 'monthly', labelKey: 'repeatMonthly', active: parsedRule?.freq === 'MONTHLY' },
+				{ id: 'yearly', labelKey: 'repeatYearly', active: parsedRule?.freq === 'YEARLY' }
+			] as const as preset (preset.id)}
+				<button
+					type="button"
+					onclick={() => void applyRecurrencePreset(preset.id)}
+					class={cn(
+						menuRowClass,
+						preset.active ? 'bg-secondary text-foreground' : 'text-foreground/85 hover:bg-accent'
+					)}
+				>
+					<span>{t(preset.labelKey)}</span>
+					{#if preset.active}
+						<Check class="size-3.5 shrink-0" />
+					{/if}
+				</button>
+			{/each}
+
+			<div class="border-t border-border/60"></div>
+
+			<button
+				type="button"
+				onclick={() => void openCustomRepeat()}
+				class={cn(menuRowClass, 'text-foreground/85 hover:bg-accent')}
+			>
+				<span>{t('customize')}</span>
+				<ChevronRight class="size-3.5 text-muted-foreground" />
+			</button>
+
+			{#if activeRule}
+				<div class="border-t border-border/60 pt-1">
 					<button
 						type="button"
-						onclick={() => void toggleWeeklyDay(chip.day)}
+						onclick={() => {
+							const ruleId = activeRule.id;
+							onClosePanel();
+							void plannerStore.deleteRecurrenceSeries(ruleId);
+						}}
+						class={destructiveRowClass}
+					>
+						{t('deleteSeries')}
+					</button>
+				</div>
+			{/if}
+		</div>
+	{:else}
+		<div class="space-y-3">
+			<div class="flex items-center justify-between border-b border-border/60 pb-2">
+				<button
+					type="button"
+					onclick={() => (repeatSubview = 'presets')}
+					class="inline-flex items-center gap-1 rounded-md px-1 py-0.5 text-xs font-medium text-muted-foreground hover:bg-accent hover:text-foreground cursor-pointer"
+				>
+					<ArrowLeft class="size-3.5" />
+					<span>{t('repeat')}</span>
+				</button>
+				<button
+					type="button"
+					onclick={onClosePanel}
+					class="rounded-md px-2 py-0.5 text-xs font-semibold text-foreground hover:bg-accent cursor-pointer"
+				>
+					{t('done')}
+				</button>
+			</div>
+
+			{#if parsedRule}
+				<div class="flex items-center justify-between gap-2 px-1">
+					<span class="text-xs text-muted-foreground">{t('repeatEvery')}</span>
+					<div class="flex items-center gap-2">
+						<div class="inline-flex h-7 items-center overflow-hidden rounded-full border border-input bg-background">
+							<button
+								type="button"
+								aria-label={t('repeatIntervalDecrease')}
+								disabled={parsedRule.interval <= 1}
+								onclick={() => void setRepeatInterval(parsedRule.interval - 1)}
+								class="flex h-full w-7 items-center justify-center text-muted-foreground transition-colors hover:bg-accent hover:text-foreground disabled:pointer-events-none disabled:opacity-35 cursor-pointer"
+							>
+								<Minus class="size-3" />
+							</button>
+							<input
+								type="number"
+								min="1"
+								max="999"
+								inputmode="numeric"
+								value={parsedRule.interval}
+								onchange={handleIntervalInputChange}
+								aria-label={t('repeatEvery')}
+								class="h-full w-8 bg-transparent text-center text-xs tabular-nums outline-none [appearance:textfield] [&::-webkit-inner-spin-button]:appearance-none [&::-webkit-outer-spin-button]:appearance-none"
+							/>
+							<button
+								type="button"
+								aria-label={t('repeatIntervalIncrease')}
+								disabled={parsedRule.interval >= 999}
+								onclick={() => void setRepeatInterval(parsedRule.interval + 1)}
+								class="flex h-full w-7 items-center justify-center text-muted-foreground transition-colors hover:bg-accent hover:text-foreground disabled:pointer-events-none disabled:opacity-35 cursor-pointer"
+							>
+								<Plus class="size-3" />
+							</button>
+						</div>
+						<span class="text-xs text-muted-foreground">{repeatUnitLabel}</span>
+					</div>
+				</div>
+
+				{#if parsedRule.freq === 'WEEKLY'}
+					<div class="grid grid-cols-7 gap-1 px-1">
+						{#each WEEKDAY_CHIPS as chip (chip.day)}
+							{@const selected = parsedRule.byDay.includes(chip.day)}
+							<button
+								type="button"
+								onclick={() => void toggleWeeklyDay(chip.day)}
+								class={cn(
+									'mx-auto flex size-8 sm:size-7 items-center justify-center rounded-full border text-xs font-medium transition-colors cursor-pointer',
+									selected
+										? 'border-primary bg-primary text-primary-foreground'
+										: 'border-border bg-background text-muted-foreground hover:text-foreground'
+								)}
+							>
+								{i18n.locale === 'es' ? chip.es : chip.en}
+							</button>
+						{/each}
+					</div>
+				{/if}
+
+				{#if activeRule}
+					<div class="flex items-center justify-between gap-2 px-1">
+						<span class="text-xs text-muted-foreground">{t('repeatUntil')}</span>
+						<input
+							type="date"
+							value={activeRule.endDate ?? ''}
+							onchange={(e) => void setRepeatEndDate((e.currentTarget as HTMLInputElement).value)}
+							class="h-7 rounded-md border border-input bg-background px-2 text-xs outline-none focus:border-foreground/45"
+						/>
+					</div>
+
+					<div class="border-t border-border/60 pt-1">
+						<button
+							type="button"
+							onclick={() => {
+								const ruleId = activeRule.id;
+								onClosePanel();
+								void plannerStore.deleteRecurrenceSeries(ruleId);
+							}}
+							class={destructiveRowClass}
+						>
+							{t('deleteSeries')}
+						</button>
+					</div>
+				{/if}
+			{/if}
+		</div>
+	{/if}
+{:else if activePanel === 'link' && isRoot && task.scheduledDate}
+	<div class="space-y-2">
+		{#if hasMultipleSpaces}
+			<Select
+				type="single"
+				value={selectedLinkSpaceValue}
+				onValueChange={(val) => {
+					if (val) selectedLinkSpaceValue = val;
+				}}
+			>
+				<SelectTrigger class="w-full rounded-lg">
+					<span class="flex min-w-0 items-center gap-2">
+						<Kanban class="size-3.5 shrink-0 text-muted-foreground" />
+						<span class="truncate">{selectedLinkSpaceLabel}</span>
+					</span>
+				</SelectTrigger>
+				<SelectContent class="z-[70] max-h-52 overflow-y-auto">
+					<SelectItem value={DEFAULT_SPACE_VALUE}>{t('principalSpace')}</SelectItem>
+					{#each plannerStore.spaces as space (space.id)}
+						<SelectItem value={space.id}>{space.title}</SelectItem>
+					{/each}
+				</SelectContent>
+			</Select>
+
+			{#if targetLinkSpaceId !== null}
+				{@const isBoardLinked = task.linkedSpaceId === targetLinkSpaceId}
+				<button
+					type="button"
+					onclick={() => {
+						onClosePanel();
+						void plannerStore.linkTaskToSpace(task.id, targetLinkSpaceId, editScope);
+					}}
+					class={cn(
+						menuRowClass,
+						isBoardLinked ? 'bg-secondary text-foreground' : 'text-foreground/85 hover:bg-accent'
+					)}
+				>
+					<span class="flex min-w-0 items-center gap-2">
+						<Kanban class="size-3.5 shrink-0 text-muted-foreground" />
+						<span class="truncate">{t('linkWholeBoard')}</span>
+					</span>
+					{#if isBoardLinked}
+						<Check class="size-3.5 shrink-0" />
+					{/if}
+				</button>
+			{/if}
+		{/if}
+
+		{#if listsForLinkSpace.length === 0}
+			<p class="py-3 text-center text-xs text-muted-foreground">{t('noListsInSpace')}</p>
+		{:else}
+			<div class="max-h-48 space-y-0.5 overflow-y-auto">
+				{#each listsForLinkSpace as list (list.id)}
+					{@const isCurrent = task.linkedListId === list.id}
+					<button
+						type="button"
+						onclick={() => {
+							onClosePanel();
+							void plannerStore.linkTaskToList(task.id, list.id, editScope);
+						}}
 						class={cn(
-							'flex size-7 items-center justify-center rounded-full border text-xs font-medium transition-colors cursor-pointer',
-							selected
-								? 'border-primary bg-primary text-primary-foreground'
-								: 'bg-background text-muted-foreground hover:text-foreground'
+							menuRowClass,
+							isCurrent ? 'bg-secondary text-foreground' : 'text-foreground/85 hover:bg-accent'
 						)}
 					>
-						{i18n.locale === 'es' ? chip.es : chip.en}
+						<span class="flex min-w-0 items-center gap-2">
+							<List class="size-3.5 shrink-0 text-muted-foreground" />
+							<span class="truncate">{list.title}</span>
+						</span>
+						{#if isCurrent}
+							<Check class="size-3.5 shrink-0" />
+						{/if}
 					</button>
 				{/each}
 			</div>
 		{/if}
 
-		{#if activeRule && parsedRule}
-			<div class="flex flex-wrap items-center justify-between gap-x-4 gap-y-2 pt-0.5">
-				<div class="flex items-center gap-2">
-					<span class="text-xs text-muted-foreground">{t('repeatEvery')}</span>
-					<div class="inline-flex h-7 items-center overflow-hidden rounded-md border border-input bg-background">
-						<button
-							type="button"
-							aria-label={t('repeatIntervalDecrease')}
-							disabled={parsedRule.interval <= 1}
-							onclick={() => void setRepeatInterval(parsedRule.interval - 1)}
-							class="flex h-full w-6 items-center justify-center text-muted-foreground transition-colors hover:bg-accent hover:text-foreground disabled:pointer-events-none disabled:opacity-35 cursor-pointer"
-						>
-							<Minus class="size-3" />
-						</button>
-						<input
-							type="number"
-							min="1"
-							max="999"
-							inputmode="numeric"
-							value={parsedRule.interval}
-							onchange={handleIntervalInputChange}
-							aria-label={t('repeatEvery')}
-							class="h-full w-9 border-x border-input bg-transparent text-center text-xs tabular-nums outline-none [appearance:textfield] focus:bg-muted/35 [&::-webkit-inner-spin-button]:appearance-none [&::-webkit-outer-spin-button]:appearance-none"
-						/>
-						<button
-							type="button"
-							aria-label={t('repeatIntervalIncrease')}
-							disabled={parsedRule.interval >= 999}
-							onclick={() => void setRepeatInterval(parsedRule.interval + 1)}
-							class="flex h-full w-6 items-center justify-center text-muted-foreground transition-colors hover:bg-accent hover:text-foreground disabled:pointer-events-none disabled:opacity-35 cursor-pointer"
-						>
-							<Plus class="size-3" />
-						</button>
-					</div>
-					<span class="text-xs text-muted-foreground">{repeatUnitLabel}</span>
-				</div>
-				<div class="flex items-center gap-2">
-					<span class="text-xs text-muted-foreground">{t('repeatUntil')}</span>
-					<input
-						type="date"
-						value={activeRule.endDate ?? ''}
-						onchange={(e) =>
-							void setRepeatEndDate((e.currentTarget as HTMLInputElement).value)}
-						class="h-7 rounded-md border border-input bg-background px-2 text-xs outline-none focus:border-foreground/45"
-					/>
-				</div>
-			</div>
-		{/if}
-	</div>
-{:else if placement === 'inline' && activePanel === 'link' && isRoot && task.scheduledDate}
-	<div class={cn('space-y-2.5', panelContainerClass)}>
-		<div class="flex items-center justify-between">
-			<span class="text-xs font-medium text-muted-foreground">{t('linkListOrSpace')}</span>
-			{#if task.linkedListId || task.linkedSpaceId}
-				<Button
-					variant="ghost"
-					size="sm"
-					class="h-6 px-2 text-xs"
+		{#if task.linkedListId || task.linkedSpaceId}
+			<div class="border-t border-border/60 pt-1">
+				<button
+					type="button"
 					onclick={() => {
 						onClosePanel();
 						void plannerStore.linkTaskToList(task.id, null, editScope);
 					}}
+					class={destructiveRowClass}
 				>
 					{t('unlink')}
-				</Button>
-			{/if}
-		</div>
-		{#if plannerStore.allLists.length > 0}
-			<div class="flex flex-wrap gap-1.5">
-				{#each plannerStore.allLists as list (list.id)}
-					<Button
-						variant={task.linkedListId === list.id ? 'secondary' : 'outline'}
-						size="sm"
-						class="h-7 px-2 text-xs"
-						onclick={() => {
-							onClosePanel();
-							void plannerStore.linkTaskToList(task.id, list.id, editScope);
-						}}
-					>
-						{list.title}
-					</Button>
-				{/each}
-			</div>
-		{/if}
-		{#if plannerStore.spaces.length > 0}
-			<div class="flex flex-wrap gap-1.5 border-t pt-2">
-				{#each plannerStore.spaces as space (space.id)}
-					<Button
-						variant={task.linkedSpaceId === space.id ? 'secondary' : 'outline'}
-						size="sm"
-						class="h-7 px-2 text-xs"
-						onclick={() => {
-							onClosePanel();
-							void plannerStore.linkTaskToSpace(task.id, space.id, editScope);
-						}}
-					>
-						{space.title}
-					</Button>
-				{/each}
+				</button>
 			</div>
 		{/if}
 	</div>
-{:else if placement === 'inline' && activePanel === 'color'}
-	<div class={cn('flex flex-wrap items-center gap-2', panelContainerClass)}>
-		<button
-			type="button"
-			title={t('noColor')}
-			aria-label={t('noColor')}
-			onclick={() => {
-				onClosePanel();
-				void plannerStore.updateTask(task.id, { color: null }, editScope);
-			}}
-			class={cn(
-				'flex size-6 items-center justify-center rounded-full border text-[10px] text-muted-foreground cursor-pointer',
-				task.color === null && 'ring-2 ring-ring ring-offset-2 ring-offset-background'
-			)}
-		>
-			×
-		</button>
-		{#each TASK_COLORS as preset (preset.id)}
+{:else if activePanel === 'color'}
+	<div class="space-y-3">
+		<div class="grid grid-cols-5 gap-2.5 px-1 pt-0.5">
+			{#each TASK_COLORS as preset (preset.id)}
+				{@const isSelected = task.color?.toLowerCase() === preset.hex.toLowerCase()}
+				<button
+					type="button"
+					title={preset.label}
+					aria-label={preset.label}
+					style="background-color: {preset.hex}"
+					onclick={() => {
+						onClosePanel();
+						void plannerStore.updateTask(task.id, { color: preset.hex }, editScope);
+					}}
+					class={cn(
+						'mx-auto flex size-10 sm:size-7 items-center justify-center rounded-full cursor-pointer transition-transform hover:scale-105',
+						isSelected && 'ring-2 ring-foreground/60 ring-offset-2 ring-offset-background'
+					)}
+				>
+					{#if isSelected}
+						<Check class="size-3.5 text-white drop-shadow-xs" />
+					{/if}
+				</button>
+			{/each}
+		</div>
+
+		<div class="border-t border-border/60"></div>
+
+		<div class="flex items-center justify-between gap-2 px-1">
+			<span class="text-xs font-medium text-muted-foreground">{t('custom')}</span>
 			<button
 				type="button"
-				title={preset.label}
-				aria-label={preset.label}
-				style="background-color: {preset.hex}"
-				onclick={() => {
-					onClosePanel();
-					void plannerStore.updateTask(task.id, { color: preset.hex }, editScope);
+				onclick={() => customColorInputEl?.click()}
+				class="inline-flex h-7 items-center gap-1.5 rounded-full border border-border bg-background px-2.5 text-xs font-mono text-foreground/85 hover:bg-accent cursor-pointer"
+			>
+				<span
+					class="size-3 rounded-full border border-black/10"
+					style="background-color: {displayColorHex}"
+				></span>
+				<span>{displayColorHex}</span>
+			</button>
+			<input
+				bind:this={customColorInputEl}
+				type="color"
+				value={displayColorHex}
+				onchange={(e) => {
+					const hex = (e.currentTarget as HTMLInputElement).value;
+					void plannerStore.updateTask(task.id, { color: hex }, editScope);
 				}}
-				class={cn(
-					'size-6 rounded-full cursor-pointer transition-transform hover:scale-105',
-					task.color === preset.hex && 'ring-2 ring-ring ring-offset-2 ring-offset-background'
-				)}
-			></button>
-		{/each}
+				class="sr-only"
+				tabindex="-1"
+				aria-hidden="true"
+			/>
+		</div>
+
+		{#if task.color !== null}
+			<div class="border-t border-border/60 pt-1">
+				<button
+					type="button"
+					onclick={() => {
+						onClosePanel();
+						void plannerStore.updateTask(task.id, { color: null }, editScope);
+					}}
+					class={destructiveRowClass}
+				>
+					{t('noColor')}
+				</button>
+			</div>
+		{/if}
 	</div>
 {/if}

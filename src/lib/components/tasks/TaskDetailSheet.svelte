@@ -206,6 +206,21 @@
 		activePanel = activePanel === panel ? null : panel;
 	}
 
+	function panelTitle(panel: TaskInspectorPanel): string {
+		switch (panel) {
+			case 'time':
+				return t('setSchedule');
+			case 'reminder':
+				return t('reminder');
+			case 'repeat':
+				return t('repeat');
+			case 'link':
+				return t('linkListOrSpace');
+			case 'color':
+				return t('color');
+		}
+	}
+
 	async function beginEditTitle() {
 		editingTitle = true;
 		await tick();
@@ -484,93 +499,99 @@
 					</div>
 				</div>
 
-				<div class="flex flex-wrap items-center gap-1.5">
-					{#if isRoot}
-						<button
-							type="button"
-							title={t('setSchedule')}
-							aria-label={t('setSchedule')}
-							onclick={() => togglePanel('time')}
-							class={chipClass(Boolean(timeChipLabel), activePanel === 'time')}
-						>
-							<Clock class="size-3.5 shrink-0 text-foreground/70" />
-							<span class={cn(timeChipLabel && 'font-mono text-[11px]')}>
-								{timeChipLabel ?? t('setSchedule')}
-							</span>
-						</button>
-					{/if}
-
-					{#if isRoot && task.scheduledDate}
-						<button
-							type="button"
-							title={t('reminder')}
-							aria-label={t('reminder')}
-							onclick={() => togglePanel('reminder')}
-							class={chipClass(hasReminder, activePanel === 'reminder')}
-						>
-							<Bell class="size-3.5 shrink-0 text-foreground/70" />
-							{#if hasReminder}
-								<span class="font-mono text-[11px]">{reminderTimeLabel}</span>
-							{:else}
-								<span>{t('reminder')}</span>
-							{/if}
-						</button>
-
-						<button
-							type="button"
-							title={t('repeat')}
-							aria-label={t('repeat')}
-							onclick={() => togglePanel('repeat')}
-							class={chipClass(activeRule !== null, activePanel === 'repeat')}
-						>
-							<Repeat class="size-3.5 shrink-0 text-foreground/70" />
-							<span class="max-w-36 truncate">
-								{activeRule ? formatRecurrenceSummary(activeRule.rrule, i18n.locale) : t('repeat')}
-							</span>
-						</button>
-
-						<button
-							type="button"
-							title={t('linkListOrSpace')}
-							aria-label={t('linkListOrSpace')}
-							onclick={() => togglePanel('link')}
-							class={chipClass(hasLink, activePanel === 'link')}
-						>
-							<Link2 class="size-3.5 shrink-0 text-foreground/70" />
-							<span class="max-w-32 truncate">
-								{linkedTargetLabel ?? t('link')}
-							</span>
-						</button>
-					{/if}
-
-					<button
-						type="button"
-						title={t('color')}
-						aria-label={t('color')}
-						onclick={() => togglePanel('color')}
-						class={chipClass(task.color !== null, activePanel === 'color')}
-					>
+				{#snippet attributeChip(panel: TaskInspectorPanel)}
+					{#if panel === 'time'}
+						<Clock class="size-3.5 shrink-0 text-foreground/70" />
+						<span class={cn(timeChipLabel && 'font-mono text-[11px]')}>
+							{timeChipLabel ?? t('setSchedule')}
+						</span>
+					{:else if panel === 'reminder'}
+						<Bell class="size-3.5 shrink-0 text-foreground/70" />
+						{#if hasReminder}
+							<span class="font-mono text-[11px]">{reminderTimeLabel}</span>
+						{:else}
+							<span>{t('reminder')}</span>
+						{/if}
+					{:else if panel === 'repeat'}
+						<Repeat class="size-3.5 shrink-0 text-foreground/70" />
+						<span class="max-w-36 truncate">
+							{activeRule ? formatRecurrenceSummary(activeRule.rrule, i18n.locale) : t('repeat')}
+						</span>
+					{:else if panel === 'link'}
+						<Link2 class="size-3.5 shrink-0 text-foreground/70" />
+						<span class="max-w-32 truncate">
+							{linkedTargetLabel ?? t('link')}
+						</span>
+					{:else if panel === 'color'}
 						<span
 							class="size-3 shrink-0 rounded-full border border-foreground/55"
 							style={task.color ? `background-color: ${task.color}; border-color: ${task.color};` : undefined}
 						></span>
 						<span>{t('color')}</span>
-					</button>
-				</div>
+					{/if}
+				{/snippet}
 
-				{#if activePanel}
-					<TaskInspectorPanels
-						{task}
-						{isRoot}
-						{activePanel}
-						{activeRule}
-						{editScope}
-						{draftDate}
-						{draftStartTime}
-						placement="inline"
-						onClosePanel={() => (activePanel = null)}
-					/>
-				{/if}
+				<div class="flex flex-wrap items-center gap-1.5">
+					{#each [
+						...(isRoot ? [{ id: 'time' as const, configured: Boolean(timeChipLabel) }] : []),
+						...(isRoot && task.scheduledDate
+							? [
+									{ id: 'reminder' as const, configured: hasReminder },
+									{ id: 'repeat' as const, configured: activeRule !== null },
+									{ id: 'link' as const, configured: hasLink }
+								]
+							: []),
+						{ id: 'color' as const, configured: task.color !== null }
+					] as chip (chip.id)}
+						{#if isMobile}
+							<button
+								type="button"
+								title={panelTitle(chip.id)}
+								aria-label={panelTitle(chip.id)}
+								onclick={() => togglePanel(chip.id)}
+								class={chipClass(chip.configured, activePanel === chip.id)}
+							>
+								{@render attributeChip(chip.id)}
+							</button>
+						{:else}
+							<Popover.Root
+								open={activePanel === chip.id}
+								onOpenChange={(open) => {
+									if (open) activePanel = chip.id;
+									else if (activePanel === chip.id) activePanel = null;
+								}}
+							>
+								<Popover.Trigger
+									title={panelTitle(chip.id)}
+									aria-label={panelTitle(chip.id)}
+									class={chipClass(chip.configured, activePanel === chip.id)}
+								>
+									{@render attributeChip(chip.id)}
+								</Popover.Trigger>
+								<Popover.Portal>
+									<Popover.Content
+										sideOffset={6}
+										align="start"
+										class={cn(
+											'z-[60] rounded-xl border bg-popover p-2.5 text-popover-foreground shadow-lg outline-none',
+											chip.id === 'color' ? 'w-60' : 'w-[260px]'
+										)}
+									>
+										<TaskInspectorPanels
+											{task}
+											{isRoot}
+											activePanel={chip.id}
+											{activeRule}
+											{editScope}
+											{draftStartTime}
+											onClosePanel={() => (activePanel = null)}
+										/>
+									</Popover.Content>
+								</Popover.Portal>
+							</Popover.Root>
+						{/if}
+					{/each}
+				</div>
 
 				{#if !editingNotes && hasLinks(draftNotes)}
 					<div
@@ -638,6 +659,44 @@
 					</button>
 				</div>
 				<TaskMovePanel {task} onClosePanel={() => (movePopoverOpen = false)} />
+			</div>
+		</div>
+	{/if}
+
+	{#if isMobile && activePanel}
+		<div class="fixed inset-0 z-[60] flex items-end justify-center sm:hidden">
+			<button
+				type="button"
+				aria-label={t('close')}
+				onclick={() => (activePanel = null)}
+				class="fixed inset-0 bg-black/35"
+			></button>
+			<div
+				role="dialog"
+				aria-modal="true"
+				aria-label={panelTitle(activePanel)}
+				class="relative z-10 max-h-[82dvh] w-full overflow-y-auto rounded-t-2xl border-t bg-background px-4 pt-3 pb-6 shadow-2xl"
+			>
+				<div class="mb-3 flex items-center justify-between">
+					<span class="text-sm font-semibold">{panelTitle(activePanel)}</span>
+					<button
+						type="button"
+						aria-label={t('close')}
+						onclick={() => (activePanel = null)}
+						class="flex size-7 items-center justify-center rounded-md text-muted-foreground hover:bg-accent hover:text-foreground cursor-pointer"
+					>
+						<X class="size-4" />
+					</button>
+				</div>
+				<TaskInspectorPanels
+					{task}
+					{isRoot}
+					{activePanel}
+					{activeRule}
+					{editScope}
+					{draftStartTime}
+					onClosePanel={() => (activePanel = null)}
+				/>
 			</div>
 		</div>
 	{/if}

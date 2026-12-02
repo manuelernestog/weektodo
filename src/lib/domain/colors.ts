@@ -5,12 +5,16 @@ export interface ColorPreset {
 }
 
 export const TASK_COLORS: ColorPreset[] = [
-	{ id: 'slate', label: 'Pizarra', hex: '#64748b' },
 	{ id: 'blue', label: 'Azul', hex: '#3b82f6' },
-	{ id: 'emerald', label: 'Verde', hex: '#10b981' },
+	{ id: 'indigo', label: 'Índigo', hex: '#6366f1' },
+	{ id: 'violet', label: 'Violeta', hex: '#8b5cf6' },
+	{ id: 'pink', label: 'Rosa', hex: '#ec4899' },
+	{ id: 'red', label: 'Rojo', hex: '#ef4444' },
 	{ id: 'amber', label: 'Ámbar', hex: '#f59e0b' },
-	{ id: 'rose', label: 'Rosa', hex: '#f43f5e' },
-	{ id: 'violet', label: 'Violeta', hex: '#8b5cf6' }
+	{ id: 'emerald', label: 'Verde', hex: '#10b981' },
+	{ id: 'cyan', label: 'Cian', hex: '#06b6d4' },
+	{ id: 'slate', label: 'Pizarra', hex: '#64748b' },
+	{ id: 'zinc', label: 'Grafito', hex: '#18181b' }
 ];
 
 export type AccentColorId = 'neutral' | 'blue' | 'emerald' | 'violet' | 'amber' | 'rose';

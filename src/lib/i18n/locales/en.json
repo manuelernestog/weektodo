@@ -347,5 +347,16 @@
 	"moveTabList": "List",
 	"moveTask": "Move task",
 	"moveToListPlaceholder": "Move to list...",
-	"noListsInSpace": "No lists in this board"
+	"noListsInSpace": "No lists in this board",
+	"custom": "Custom",
+	"customize": "Customize...",
+	"done": "Done",
+	"startTimeLabel": "Start time",
+	"fixedTimeLabel": "Fixed time",
+	"duration30m": "30 minutes",
+	"duration1h": "1 hour",
+	"duration90m": "1.5 hours",
+	"duration2h": "2 hours",
+	"removeSchedule": "Remove schedule",
+	"linkWholeBoard": "Link entire board"
 }

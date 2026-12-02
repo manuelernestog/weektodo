@@ -347,5 +347,16 @@
 	"moveTabList": "Lista",
 	"moveTask": "Mover tarea",
 	"moveToListPlaceholder": "Mover a lista...",
-	"noListsInSpace": "No hay listas en este tablero"
+	"noListsInSpace": "No hay listas en este tablero",
+	"custom": "Personalizada",
+	"customize": "Personalizar...",
+	"done": "Listo",
+	"startTimeLabel": "Hora de inicio",
+	"fixedTimeLabel": "Hora fija",
+	"duration30m": "30 minutos",
+	"duration1h": "1 hora",
+	"duration90m": "1.5 horas",
+	"duration2h": "2 horas",
+	"removeSchedule": "Quitar horario",
+	"linkWholeBoard": "Vincular tablero completo"
 }
