@@ -306,6 +306,7 @@ class PlannerStore {
 			overrides
 		);
 		if (uiStore.selectedTaskId === taskId) {
+			this.offscreenTask = materialized;
 			uiStore.replaceSelectedTaskId(taskId, materialized.id);
 		}
 		return materialized;
@@ -765,6 +766,7 @@ class PlannerStore {
 				const nextVirtualId = makeVirtualTaskId(newRule.id, occurrenceDate);
 				if (occurrenceDate >= cutoffDate) {
 					if (uiStore.selectedTaskId === id) {
+						this.offscreenTask = buildVirtualFallback(nextVirtualId, newRule);
 						uiStore.replaceSelectedTaskId(id, nextVirtualId);
 					}
 				}
