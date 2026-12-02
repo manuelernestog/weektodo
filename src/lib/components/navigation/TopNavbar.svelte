@@ -1,10 +1,13 @@
 <script lang="ts">
+	import { DropdownMenu } from 'bits-ui';
 	import CalendarDays from 'lucide-svelte/icons/calendar-days';
 	import ChevronDown from 'lucide-svelte/icons/chevron-down';
 	import ChevronLeft from 'lucide-svelte/icons/chevron-left';
 	import ChevronRight from 'lucide-svelte/icons/chevron-right';
 	import Columns3 from 'lucide-svelte/icons/columns-3';
+	import Ellipsis from 'lucide-svelte/icons/ellipsis';
 	import Kanban from 'lucide-svelte/icons/kanban';
+	import Keyboard from 'lucide-svelte/icons/keyboard';
 	import RotateCcw from 'lucide-svelte/icons/rotate-ccw';
 	import Rows2 from 'lucide-svelte/icons/rows-2';
 	import Search from 'lucide-svelte/icons/search';
@@ -288,16 +291,47 @@
 				<Sparkles class="size-3.5" />
 			</Button>
 
-			<Button
-				variant="ghost"
-				size="icon"
-				class="size-7 rounded-full text-muted-foreground hover:bg-muted/70 hover:text-foreground sm:size-6"
-				aria-label={t('settings')}
-				title={`${t('settings')} (${modPrefix},)`}
-				onclick={() => uiStore.openSettings()}
-			>
-				<Settings class="size-3.5" />
-			</Button>
+			<DropdownMenu.Root>
+				<DropdownMenu.Trigger
+					class="inline-flex size-7 items-center justify-center rounded-full text-muted-foreground transition-colors hover:bg-muted/70 hover:text-foreground cursor-pointer sm:size-6"
+					aria-label={t('moreOptions')}
+					title={t('moreOptions')}
+				>
+					<Ellipsis class="size-3.5" />
+				</DropdownMenu.Trigger>
+				<DropdownMenu.Portal>
+					<DropdownMenu.Content
+						align="end"
+						sideOffset={8}
+						collisionPadding={8}
+						class="z-50 min-w-[12.5rem] rounded-xl border bg-popover p-1 text-popover-foreground shadow-md outline-none"
+					>
+						<DropdownMenu.Item
+							onSelect={() => {
+								uiStore.setSettingsSection('shortcuts');
+								uiStore.openSettings();
+							}}
+							class="flex cursor-pointer items-center justify-between gap-3 rounded-lg px-2.5 py-1.5 text-xs outline-none data-[highlighted]:bg-accent"
+						>
+							<span class="flex items-center gap-2">
+								<Keyboard class="size-3.5 text-muted-foreground" />
+								<span>{t('sectionShortcuts')}</span>
+							</span>
+						</DropdownMenu.Item>
+						<DropdownMenu.Separator class="my-1 h-px bg-border/60" />
+						<DropdownMenu.Item
+							onSelect={() => uiStore.openSettings()}
+							class="flex cursor-pointer items-center justify-between gap-3 rounded-lg px-2.5 py-1.5 text-xs outline-none data-[highlighted]:bg-accent"
+						>
+							<span class="flex items-center gap-2">
+								<Settings class="size-3.5 text-muted-foreground" />
+								<span>{t('settings')}</span>
+							</span>
+							<span class="font-mono text-[10px] text-muted-foreground">{modPrefix},</span>
+						</DropdownMenu.Item>
+					</DropdownMenu.Content>
+				</DropdownMenu.Portal>
+			</DropdownMenu.Root>
 		</div>
 	</div>
 </header>
