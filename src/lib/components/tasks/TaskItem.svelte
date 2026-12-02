@@ -307,12 +307,17 @@
       ondrop={(e) => void handleDrop(e)}
       role="listitem"
       class={cn(
-        "relative flex items-start gap-2 rounded-md border border-transparent px-1.5 transition-all",
+        "relative flex items-start gap-2 rounded-md border border-transparent px-1.5 transition-[background-color,border-color,box-shadow]",
         isCompactView
           ? cn(
               compact && !isPaper ? "min-h-6 py-0.5 text-xs" : "min-h-7 py-1 text-[12.5px]",
               isFloatingCompact &&
-                "group-hover/task:absolute group-hover/task:inset-x-0 group-hover/task:top-0 group-hover/task:z-30 group-hover/task:border-border group-hover/task:bg-card group-hover/task:py-1.5 group-hover/task:shadow-sm group-focus-within/task:absolute group-focus-within/task:inset-x-0 group-focus-within/task:top-0 group-focus-within/task:z-30 group-focus-within/task:border-border group-focus-within/task:bg-card group-focus-within/task:py-1.5 group-focus-within/task:shadow-sm",
+                cn(
+                  "group-hover/task:absolute group-hover/task:inset-x-0 group-hover/task:top-0 group-hover/task:z-30 group-hover/task:border-border group-hover/task:bg-card group-hover/task:shadow-sm group-focus-within/task:absolute group-focus-within/task:inset-x-0 group-focus-within/task:top-0 group-focus-within/task:z-30 group-focus-within/task:border-border group-focus-within/task:bg-card group-focus-within/task:shadow-sm",
+                  compact && !isPaper
+                    ? "group-hover/task:pb-1 group-focus-within/task:pb-1"
+                    : "group-hover/task:pb-1.5 group-focus-within/task:pb-1.5",
+                ),
             )
           : "py-1 text-[13px] hover:border-border hover:bg-card hover:shadow-xs",
         task.completed && "text-muted-foreground",
@@ -328,7 +333,7 @@
         class={cn(
           "mt-[3px] shrink-0",
           compact && "size-3",
-          isFloatingCompact && "mt-[2px] group-hover/task:mt-[3px] group-focus-within/task:mt-[3px]",
+          isFloatingCompact && "mt-[2px]",
         )}
       />
 
