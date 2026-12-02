@@ -415,7 +415,7 @@
 								role="presentation"
 								onclick={() => void beginEditTitle()}
 								class={cn(
-									'text-foreground/80 w-full rounded-md border border-transparent px-1 py-0.5 text-base font-medium leading-snug break-words hover:border-border/60 cursor-text',
+									'text-foreground/80 w-full rounded-md border border-transparent px-1 py-0.5 text-base font-medium leading-snug [overflow-wrap:anywhere] hover:border-border/60 cursor-text',
 									task.completed && 'line-through opacity-60'
 								)}
 							>
@@ -436,7 +436,7 @@
 									}
 								}}
 								class={cn(
-									'title-grow-input text-foreground/80 w-full resize-none rounded-md border border-transparent bg-transparent px-1 py-0.5 text-base font-medium leading-snug outline-none hover:border-border/60 focus:border-input focus:bg-background',
+									'title-grow-input block text-foreground/80 w-full resize-none rounded-md border border-transparent bg-transparent px-1 py-0.5 text-base font-medium leading-snug outline-none hover:border-border/60 focus:border-input focus:bg-background',
 									task.completed && 'line-through opacity-60'
 								)}
 							></textarea>
@@ -536,7 +536,12 @@
 					<div
 						role="presentation"
 						onclick={() => void beginEditNotes()}
-						class="min-h-16 w-full whitespace-pre-wrap break-words rounded-md border border-transparent px-1 py-0.5 text-sm text-muted-foreground hover:border-border/60 cursor-text"
+						class={cn(
+							'w-full whitespace-pre-wrap [overflow-wrap:anywhere] rounded-md border border-transparent px-1 py-0.5 text-sm leading-5 text-muted-foreground hover:border-border/60 cursor-text',
+							uiStore.taskDetailExpanded
+								? 'min-h-[calc(6*1.25rem+0.25rem+2px)]'
+								: 'min-h-[calc(3*1.25rem+0.25rem+2px)]'
+						)}
 					>
 						<LinkifiedText text={draftNotes} />
 					</div>
@@ -547,7 +552,7 @@
 						bind:value={draftNotes}
 						onblur={() => void saveNotes()}
 						placeholder={t('notesPlaceholder')}
-						class="w-full resize-none rounded-md border border-transparent bg-transparent px-1 py-0.5 text-sm text-muted-foreground placeholder:text-muted-foreground/80 outline-none hover:border-border/60 focus:border-input focus:bg-background focus:text-foreground"
+						class="block w-full resize-none rounded-md border border-transparent bg-transparent px-1 py-0.5 text-sm leading-5 text-muted-foreground placeholder:text-muted-foreground/80 outline-none hover:border-border/60 focus:border-input focus:bg-background focus:text-foreground"
 					></textarea>
 				{/if}
 
