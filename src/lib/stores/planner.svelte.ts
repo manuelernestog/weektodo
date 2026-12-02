@@ -64,6 +64,7 @@ class PlannerStore {
 	initialized = $state<boolean>(false);
 	loading = $state<boolean>(false);
 	error = $state<string | null>(null);
+	private pendingSelectedIdSwap: { from: string; to: string } | null = null;
 
 	weekDays = $derived(
 		getWeekDays(this.anchorDate, uiStore.weekStartsOn, i18n.locale, uiStore.visibleDays)
@@ -291,6 +292,13 @@ class PlannerStore {
 			this.refreshLists(uiStore.activeSpaceId),
 			this.refreshOverdueCount()
 		]);
+		if (this.pendingSelectedIdSwap) {
+			const { from, to } = this.pendingSelectedIdSwap;
+			this.pendingSelectedIdSwap = null;
+			if (uiStore.selectedTaskId === from) {
+				uiStore.replaceSelectedTaskId(from, to);
+			}
+		}
 		await this.refreshOffscreenSelectedTask();
 	}
 
@@ -307,7 +315,7 @@ class PlannerStore {
 		);
 		if (uiStore.selectedTaskId === taskId) {
 			this.offscreenTask = materialized;
-			uiStore.replaceSelectedTaskId(taskId, materialized.id);
+			this.pendingSelectedIdSwap = { from: taskId, to: materialized.id };
 		}
 		return materialized;
 	}
@@ -767,7 +775,7 @@ class PlannerStore {
 				if (occurrenceDate >= cutoffDate) {
 					if (uiStore.selectedTaskId === id) {
 						this.offscreenTask = buildVirtualFallback(nextVirtualId, newRule);
-						uiStore.replaceSelectedTaskId(id, nextVirtualId);
+						this.pendingSelectedIdSwap = { from: id, to: nextVirtualId };
 					}
 				}
 				await this.refreshAllTaskViews();
