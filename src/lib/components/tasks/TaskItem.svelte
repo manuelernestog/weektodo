@@ -50,7 +50,9 @@
   const timeBadge = $derived(
     task.startMinute !== null ? formatTimeRange(task.startMinute, task.durationMinutes, uiStore.timeFormat) : null,
   );
-  const durationBadge = $derived(task.startMinute === null && task.durationMinutes ? formatDurationLabel(task.durationMinutes) : null);
+  const durationBadge = $derived(
+    task.startMinute === null && task.durationMinutes ? formatDurationLabel(task.durationMinutes) : null,
+  );
   const linkedInfo = $derived.by(() => {
     if (task.linkedListId) {
       const name = plannerStore.getListTitleById(task.linkedListId);
@@ -332,11 +334,7 @@
         onCheckedChange={(val) => {
           void plannerStore.toggleTask(task.id, Boolean(val));
         }}
-        class={cn(
-          "mt-[3px] shrink-0",
-          compact && "size-3",
-          isFloatingCompact && "mt-[2px]",
-        )}
+        class={cn("mt-[3px] shrink-0", compact && "size-3", isFloatingCompact && "mt-[2px]")}
       />
 
       <div class="min-w-0 flex-1">
@@ -347,7 +345,10 @@
             onblur={() => void saveEdit()}
             onkeydown={handleEditKeydown}
             use:focusOnMount
-            class="w-full rounded border border-input bg-background px-1.5 py-0.5 text-xs outline-none focus:border-foreground/45"
+            class={cn(
+              "w-full rounded bg-background px-1.5 py-0.5 text-xs outline-none focus:border-foreground/45",
+              !isPaper && "border border-input",
+            )}
           />
         {:else}
           <div class="flex items-start justify-between gap-1.5">
