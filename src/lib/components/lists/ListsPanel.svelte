@@ -176,7 +176,7 @@
 				: 'px-4 pt-4 pb-24 sm:p-4'
 	)}
 >
-	<div class="hover-scrollbar flex flex-1 min-h-0 flex-col overflow-y-auto sm:overflow-x-auto sm:overflow-y-hidden">
+	<div class="hover-scrollbar flex flex-1 min-h-0 flex-col overflow-y-auto print:overflow-hidden sm:overflow-x-auto sm:overflow-y-hidden">
 		{#if plannerStore.lists.length === 0 && !creatingList}
 			<div class="flex flex-1 flex-col items-center justify-center rounded-xl border border-dashed border-border/80 bg-card/50 p-6 text-center">
 				<p class="text-sm text-muted-foreground">
@@ -197,7 +197,7 @@
 				}}
 				ondrop={(e) => void handleDropOnBoardGrid(e)}
 				style="grid-auto-columns: max(156px, calc((100% - ({boardCols} - 1) * {isPaper ? '1.25rem' : '0.75rem'}) / {boardCols}));"
-				class={cn('flex flex-col pb-24 sm:grid sm:flex-1 sm:min-h-0 sm:grid-flow-col sm:grid-rows-[minmax(0,1fr)] sm:pb-0', isPaper ? 'gap-6 sm:gap-5' : 'gap-3')}
+				class={cn('flex flex-col pb-24 print:grid print:flex-1 print:min-h-0 print:grid-flow-col print:gap-2 print:pb-0 sm:grid sm:flex-1 sm:min-h-0 sm:grid-flow-col sm:grid-rows-[minmax(0,1fr)] sm:pb-0', isPaper ? 'gap-6 sm:gap-5' : 'gap-3')}
 			>
 				{#each plannerStore.lists as list (list.id)}
 					{@const rootTasks = plannerStore.getRootTasksForList(list.id)}
@@ -423,7 +423,7 @@
 								<div
 									use:scrollFade
 									class={cn(
-										'hover-scrollbar flex-1 min-h-0 overflow-y-auto overflow-x-hidden',
+										'hover-scrollbar flex-1 min-h-0 overflow-y-auto overflow-x-hidden print:overflow-hidden',
 										isPaper ? 'flex flex-col' : 'space-y-0.5 pb-2 pr-0.5'
 									)}
 								>
@@ -437,7 +437,7 @@
 									{#if isPaper}
 										<form
 											onsubmit={(e) => void handleAddTask(e, list.id)}
-											class="flex h-8 shrink-0 items-center border-b border-(--paper-line) px-1 sm:h-7"
+											class="flex h-8 shrink-0 items-center border-b border-(--paper-line) px-1 print:hidden sm:h-7"
 										>
 											<div
 												class={cn(
@@ -476,7 +476,7 @@
 						</div>
 
 						{#if !isPaper}
-							<form onsubmit={(e) => void handleAddTask(e, list.id)} class="mt-2 border-t border-border/40 pt-2">
+							<form onsubmit={(e) => void handleAddTask(e, list.id)} class="mt-2 border-t border-border/40 pt-2 print:hidden">
 								<div class="flex items-center gap-1.5 rounded-md px-1 py-1 text-muted-foreground transition-colors focus-within:bg-muted/60 focus-within:text-foreground">
 									<Plus class="size-3.5 shrink-0" />
 									<input
@@ -536,7 +536,7 @@
 					<button
 						type="button"
 						onclick={() => (creatingList = true)}
-						class="group/newlist flex min-w-0 flex-col text-left cursor-pointer sm:h-full sm:min-h-[120px]"
+						class="group/newlist flex min-w-0 flex-col text-left cursor-pointer print:hidden sm:h-full sm:min-h-[120px]"
 					>
 						<span class="flex w-full shrink-0 items-center gap-1.5 border-b border-dashed border-(--paper-line) px-1.5 pb-2 text-base font-semibold text-muted-foreground transition-colors group-hover/newlist:text-foreground">
 							<Plus class="size-4 shrink-0" />
@@ -552,7 +552,7 @@
 					<button
 						type="button"
 						onclick={() => (creatingList = true)}
-						class="flex min-h-12 min-w-0 flex-col items-center justify-center gap-1.5 rounded-xl border border-dashed border-border/80 bg-card/50 p-4 text-muted-foreground transition-colors hover:border-foreground/30 hover:bg-card hover:text-foreground cursor-pointer sm:h-full sm:min-h-[120px]"
+						class="flex min-h-12 min-w-0 flex-col items-center justify-center gap-1.5 rounded-xl border border-dashed border-border/80 bg-card/50 p-4 text-muted-foreground transition-colors hover:border-foreground/30 hover:bg-card hover:text-foreground cursor-pointer print:hidden sm:h-full sm:min-h-[120px]"
 					>
 						<Plus class="size-4" />
 						<span class="text-xs font-medium">{t('newList')}</span>

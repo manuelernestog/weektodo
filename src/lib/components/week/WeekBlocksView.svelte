@@ -426,7 +426,7 @@
 
 <div
 	class={cn(
-		'hover-scrollbar hidden flex-1 min-h-0 flex-col overflow-auto sm:flex',
+		'hover-scrollbar hidden flex-1 min-h-0 flex-col overflow-auto print:overflow-hidden sm:flex',
 		!isPaper && 'rounded-xl border border-border/80 bg-card shadow-xs'
 	)}
 >

@@ -43,8 +43,9 @@
 </script>
 
 <div
+	style="--print-cols: {dayCount};"
 	class={cn(
-		'grid flex-1 min-h-0 grid-cols-1 overflow-auto pb-24 hover-scrollbar sm:pb-0 md:grid-rows-[minmax(0,1fr)]',
+		'grid flex-1 min-h-0 grid-cols-1 overflow-auto pb-24 hover-scrollbar print:overflow-hidden print:pb-0 print:gap-2 print:[grid-template-columns:repeat(var(--print-cols),minmax(0,1fr))] sm:pb-0 md:grid-rows-[minmax(0,1fr)]',
 		isPaper ? 'gap-6 sm:gap-5' : 'gap-3',
 		DESKTOP_GRID_COLS[dayCount] ?? 'md:grid-cols-7'
 	)}
@@ -117,7 +118,7 @@
 					<div
 						use:scrollFade
 						class={cn(
-							'hover-scrollbar flex-1 min-h-0 overflow-y-auto overflow-x-hidden',
+							'hover-scrollbar flex-1 min-h-0 overflow-y-auto overflow-x-hidden print:overflow-hidden',
 							isPaper ? 'flex flex-col' : 'space-y-0.5 pb-2 pr-0.5'
 						)}
 					>
@@ -131,7 +132,7 @@
 						{#if isPaper}
 							<form
 								onsubmit={(e) => void handleAddTask(e, day.dateKey)}
-								class="flex h-8 shrink-0 items-center border-b border-(--paper-line) px-1 sm:h-7"
+								class="flex h-8 shrink-0 items-center border-b border-(--paper-line) px-1 print:hidden sm:h-7"
 							>
 								<div
 									class={cn(
@@ -170,7 +171,7 @@
 			</div>
 
 			{#if !isPaper}
-				<form onsubmit={(e) => void handleAddTask(e, day.dateKey)} class="mt-2 border-t border-border/40 pt-2">
+				<form onsubmit={(e) => void handleAddTask(e, day.dateKey)} class="mt-2 border-t border-border/40 pt-2 print:hidden">
 					<div class="flex items-center gap-1.5 rounded-md px-1 py-1 text-muted-foreground transition-colors focus-within:bg-muted/60 focus-within:text-foreground">
 						<Plus class="size-3.5 shrink-0" />
 						<input

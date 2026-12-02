@@ -14,6 +14,7 @@
 	import WeekPanel from '$lib/components/week/WeekPanel.svelte';
 	import { todayDateKey } from '$lib/domain/dates';
 	import { checkDueReminders, sendTaskReminder } from '$lib/domain/notifications';
+	import { printCurrentView } from '$lib/domain/print';
 	import { t } from '$lib/i18n';
 	import { plannerStore } from '$lib/stores/planner.svelte';
 	import { syncStore } from '$lib/stores/sync.svelte';
@@ -151,6 +152,11 @@
 			uiStore.resetZoom();
 			return;
 		}
+		if ((event.metaKey || event.ctrlKey) && (event.key === 'p' || event.key === 'P')) {
+			event.preventDefault();
+			void printCurrentView();
+			return;
+		}
 		if (event.ctrlKey || event.metaKey) return;
 		if (
 			uiStore.selectedTaskId !== null ||
@@ -235,10 +241,26 @@
 <div class={cn('flex h-dvh flex-col overflow-hidden bg-background', isResizing && 'select-none')}>
 	<TopNavbar />
 
+	<div class="hidden items-baseline justify-between border-b border-border/60 px-5 pt-2 pb-1.5 print:flex">
+		<div class="flex items-baseline gap-2.5">
+			<span class="text-sm font-semibold tracking-tight">{t('appName')}</span>
+			{#if uiStore.layoutMode !== 'lists'}
+				<span class="text-xs font-medium text-muted-foreground">{plannerStore.weekRangeLabel}</span>
+			{/if}
+		</div>
+		{#if uiStore.layoutMode !== 'week'}
+			<span class="text-xs text-muted-foreground">
+				{uiStore.activeSpaceId === null
+					? t('principalSpace')
+					: (plannerStore.spaces.find((s) => s.id === uiStore.activeSpaceId)?.title ?? t('principalSpace'))}
+			</span>
+		{/if}
+	</div>
+
 	<main
 		bind:this={splitContainer}
 		class={cn(
-			'hidden min-h-0 flex-1 flex-col sm:flex',
+			'hidden min-h-0 flex-1 flex-col print:flex sm:flex',
 			uiStore.uiStyle === 'paper' ? 'bg-background' : 'bg-muted/35 dark:bg-background'
 		)}
 	>
@@ -268,7 +290,7 @@
 				onpointerdown={startSplitResize}
 				ondblclick={resetSplitRatio}
 				class={cn(
-					'group flex shrink-0 cursor-row-resize items-center justify-center bg-transparent',
+					'group flex shrink-0 cursor-row-resize items-center justify-center bg-transparent print:hidden',
 					uiStore.uiStyle === 'paper' ? 'mx-4 h-7 sm:mx-6' : 'h-2.5'
 				)}
 			>
@@ -296,7 +318,7 @@
 
 	<main
 		class={cn(
-			'flex min-h-0 flex-1 flex-col sm:hidden',
+			'flex min-h-0 flex-1 flex-col print:hidden sm:hidden',
 			uiStore.uiStyle === 'paper' ? 'bg-background' : 'bg-muted/35 dark:bg-background'
 		)}
 	>

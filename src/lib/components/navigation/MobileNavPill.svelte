@@ -49,7 +49,7 @@
 
 <nav
 	aria-label={t('viewModeLabel')}
-	class="pointer-events-none fixed inset-x-0 bottom-4 z-30 flex justify-center px-4 sm:hidden"
+	class="pointer-events-none fixed inset-x-0 bottom-4 z-30 flex justify-center px-4 print:hidden sm:hidden"
 >
 	<div
 		bind:this={mobileNavContainer}

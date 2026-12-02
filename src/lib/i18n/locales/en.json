@@ -367,5 +367,7 @@
 	"zoomIn": "Zoom in",
 	"zoomOut": "Zoom out",
 	"zoomReset": "Reset zoom",
-	"shortcutZoom": "Zoom in / out / reset"
+	"shortcutZoom": "Zoom in / out / reset",
+	"print": "Print",
+	"shortcutPrint": "Print"
 }

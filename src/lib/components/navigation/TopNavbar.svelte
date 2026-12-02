@@ -10,6 +10,7 @@
 	import Keyboard from 'lucide-svelte/icons/keyboard';
 	import Minus from 'lucide-svelte/icons/minus';
 	import Plus from 'lucide-svelte/icons/plus';
+	import Printer from 'lucide-svelte/icons/printer';
 	import RotateCcw from 'lucide-svelte/icons/rotate-ccw';
 	import Rows2 from 'lucide-svelte/icons/rows-2';
 	import Search from 'lucide-svelte/icons/search';
@@ -18,6 +19,7 @@
 	import { Button } from '$lib/components/ui/button';
 	import WeekDatePicker from '$lib/components/week/WeekDatePicker.svelte';
 	import { isTauriRuntime } from '$lib/db';
+	import { printCurrentView } from '$lib/domain/print';
 	import { handleOverlayWindowDrag } from '$lib/domain/window-drag';
 	import { t } from '$lib/i18n';
 	import { plannerStore } from '$lib/stores/planner.svelte';
@@ -69,7 +71,7 @@
 <header
 	onmousedown={handleOverlayWindowDrag}
 	class={cn(
-		'flex h-12 shrink-0 items-center justify-between gap-2 border-b border-border/60 bg-background/95 sm:grid sm:h-[52px] sm:grid-cols-[1fr_auto_1fr]',
+		'flex h-12 shrink-0 items-center justify-between gap-2 border-b border-border/60 bg-background/95 print:hidden sm:grid sm:h-[52px] sm:grid-cols-[1fr_auto_1fr]',
 		isMacDesktop ? 'pl-[86px] pr-3.5' : 'px-3 sm:px-4'
 	)}
 >
@@ -342,6 +344,18 @@
 							</div>
 						</div>
 						<DropdownMenu.Separator class="my-1 hidden h-px bg-border/60 sm:block" />
+						<DropdownMenu.Item
+							onSelect={() => {
+								setTimeout(() => void printCurrentView(), 50);
+							}}
+							class="hidden cursor-pointer items-center justify-between gap-3 rounded-lg px-2.5 py-1.5 text-xs outline-none data-[highlighted]:bg-accent sm:flex"
+						>
+							<span class="flex items-center gap-2">
+								<Printer class="size-3.5 text-muted-foreground" />
+								<span>{t('print')}</span>
+							</span>
+							<span class="font-mono text-[10px] text-muted-foreground">{modPrefix}P</span>
+						</DropdownMenu.Item>
 						<DropdownMenu.Item
 							onSelect={() => {
 								uiStore.setSettingsSection('shortcuts');

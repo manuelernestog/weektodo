@@ -26,6 +26,7 @@
 		{ labelKey: 'shortcutAiAssistant', combos: [[modKey, 'J']] },
 		{ labelKey: 'shortcutSettings', combos: [[modKey, ',']] },
 		{ labelKey: 'shortcutZoom', combos: [[modKey, '+'], [modKey, '-'], [modKey, '0']] },
+		{ labelKey: 'shortcutPrint', combos: [[modKey, 'P']] },
 		{ labelKey: 'shortcutCloseModal', combos: [['Esc']] }
 	];
 </script>

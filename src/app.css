@@ -158,6 +158,46 @@
 	scrollbar-color: transparent transparent;
 }
 
+@page {
+	size: landscape;
+	margin: 8mm;
+}
+
+@media print {
+	:root,
+	.dark {
+		--background: #ffffff !important;
+		--foreground: #171717 !important;
+		--card: #ffffff !important;
+		--card-foreground: #171717 !important;
+		--muted: #f5f5f5 !important;
+		--muted-foreground: #6b7280 !important;
+		--border: #e5e7eb !important;
+		--paper-line: #e5e7eb !important;
+	}
+
+	html,
+	body {
+		background: #ffffff !important;
+		color: #171717 !important;
+		height: 100vh !important;
+		max-height: 100vh !important;
+		overflow: hidden !important;
+		margin: 0 !important;
+		zoom: 100% !important;
+		-webkit-print-color-adjust: exact;
+		print-color-adjust: exact;
+	}
+
+	.fade-bottom-overlay {
+		display: none !important;
+	}
+
+	::-webkit-scrollbar {
+		display: none !important;
+	}
+}
+
 .hover-scrollbar:hover,
 .hover-scrollbar:focus-within {
 	scrollbar-color: color-mix(in oklch, var(--muted-foreground) 35%, transparent) transparent;
