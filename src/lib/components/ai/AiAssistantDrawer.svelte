@@ -52,11 +52,6 @@
 	let recognition: SpeechRecognitionInstance | null = null;
 	let voiceBaseText = '';
 
-	const supportsFieldSizing =
-		typeof CSS !== 'undefined' &&
-		typeof CSS.supports === 'function' &&
-		CSS.supports('field-sizing', 'content');
-
 	function getSpeechRecognitionCtor(): (new () => SpeechRecognitionInstance) | null {
 		if (typeof window === 'undefined') return null;
 		const win = window as unknown as {
@@ -187,10 +182,11 @@
 	});
 
 	$effect(() => {
-		// Vertical auto-resize fallback for WebViews without field-sizing: content
+		// Vertical auto-resize; avoid CSS field-sizing: content which overflows horizontally under page zoom
 		const _text = promptInput;
 		const _open = uiStore.aiOpen;
-		if (!_open || !inputEl || supportsFieldSizing) return;
+		const _zoom = uiStore.zoomLevel;
+		if (!_open || !inputEl) return;
 		inputEl.style.height = 'auto';
 		inputEl.style.height = `${Math.min(inputEl.scrollHeight, 112)}px`;
 	});
@@ -281,7 +277,7 @@
 						aria-label={t('aiConfigure')}
 						onclick={() => {
 							uiStore.closeAi();
-							uiStore.openSettings();
+							uiStore.openSettings('ai');
 						}}
 					>
 						<Settings class="size-3.5" />
@@ -482,7 +478,7 @@
 						oninput={() => {
 							if (voiceHint) voiceHint = null;
 						}}
-						class="min-h-[34px] max-h-28 w-full min-w-0 flex-1 resize-none bg-transparent py-1.5 text-base leading-[1.35] outline-none [field-sizing:content] placeholder:text-muted-foreground/70 sm:text-[13px]"
+						class="min-h-9 max-h-28 w-full min-w-0 flex-1 resize-none overflow-x-hidden overflow-y-auto bg-transparent py-1.5 text-base leading-6 outline-none [overflow-wrap:anywhere] placeholder:text-muted-foreground/70 sm:min-h-8 sm:text-[13px] sm:leading-5"
 					></textarea>
 
 					<div class="flex shrink-0 items-center gap-1.5">
