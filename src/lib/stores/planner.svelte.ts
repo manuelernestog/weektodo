@@ -1353,7 +1353,12 @@ class PlannerStore {
 					(anchor.scheduledDate !== null && dragged.scheduledDate === anchor.scheduledDate));
 
 			if (sameContainer && !isVirtualTaskId(draggedTaskId)) {
-				await commands.updateTask(realId, { sortOrder: nextSortOrder });
+				await commands.updateTask(realId, {
+					sortOrder: nextSortOrder,
+					...(anchor.startMinute === null && dragged.startMinute !== null
+						? { startMinute: null, durationMinutes: null }
+						: {})
+				});
 			} else if (anchor.listId) {
 				await commands.moveTask(realId, {
 					type: 'list',
@@ -1369,7 +1374,8 @@ class PlannerStore {
 				await commands.moveTask(realId, {
 					type: 'day',
 					scheduledDate: anchor.scheduledDate,
-					sortOrder: nextSortOrder
+					sortOrder: nextSortOrder,
+					...(anchor.startMinute === null ? { startMinute: null, durationMinutes: null } : {})
 				});
 			} else {
 				return;

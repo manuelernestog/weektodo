@@ -69,7 +69,7 @@
 
   const subtasks = $derived(plannerStore.getSubtasksFromCache(block.id));
   const hasBlockIcons = $derived(
-    Boolean(block.recurrenceId || block.reminderAt !== null || block.notes || subtasks.length > 0),
+    Boolean(block.recurrenceId || block.reminderAt !== null || block.notes || subtasks.length > 0 || linkedProg),
   );
 
   let isEditing = $state(false);
@@ -147,6 +147,7 @@
       onOpenSubtasks={() => uiStore.openTaskDetail(block.id, true)}
     />
   {/if}
+  {@render linkedBadge()}
 {/snippet}
 
 {#snippet linkedBadge()}
@@ -289,14 +290,12 @@
               <span>{formatTimeRange(displayStart, displayDur, uiStore.timeFormat)}</span>
               {@render blockIcons()}
             </div>
-            {@render linkedBadge()}
           </div>
         {:else}
-          <div class="flex items-center justify-between gap-1">
-            <span class={cn("truncate text-xs font-medium leading-tight", block.completed && "line-through")}>
+          <div class="truncate text-xs font-medium leading-tight">
+            <span class={cn(block.completed && "line-through")}>
               {block.title}
             </span>
-            {@render linkedBadge()}
           </div>
           <div
             class={cn(
