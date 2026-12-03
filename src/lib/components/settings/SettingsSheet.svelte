@@ -107,7 +107,7 @@
 			</header>
 
 			<nav class="flex shrink-0 gap-1 overflow-x-auto border-b bg-muted/20 px-3 py-2 sm:hidden">
-				{#each SECTIONS as section (section.id)}
+				{#each SECTIONS.filter((s) => s.id !== 'shortcuts') as section (section.id)}
 					{@const Icon = section.icon}
 					<button
 						type="button"

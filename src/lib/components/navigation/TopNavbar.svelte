@@ -370,7 +370,7 @@
 								uiStore.setSettingsSection('shortcuts');
 								uiStore.openSettings();
 							}}
-							class="flex cursor-pointer items-center justify-between gap-3 rounded-lg px-2.5 py-1.5 text-xs outline-none data-[highlighted]:bg-accent"
+							class="hidden cursor-pointer items-center justify-between gap-3 rounded-lg px-2.5 py-1.5 text-xs outline-none data-[highlighted]:bg-accent sm:flex"
 						>
 							<span class="flex items-center gap-2">
 								<Keyboard class="size-3.5 text-muted-foreground" />
