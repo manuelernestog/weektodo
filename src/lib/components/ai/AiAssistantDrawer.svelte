@@ -12,6 +12,7 @@
 	import type { AiChatMessage, AiProposedAction } from '$lib/ai/types';
 	import { Button } from '$lib/components/ui/button';
 	import { Checkbox } from '$lib/components/ui/checkbox';
+	import { isTauriRuntime } from '$lib/db';
 	import { i18n, t } from '$lib/i18n';
 	import { aiStore } from '$lib/stores/ai.svelte';
 	import { plannerStore } from '$lib/stores/planner.svelte';
@@ -61,6 +62,20 @@
 		return win.SpeechRecognition ?? win.webkitSpeechRecognition ?? null;
 	}
 
+	function isVoiceInputAvailable(): boolean {
+		// Unbundled macOS Tauri dev binaries lack a signed .app bundle, so macOS TCC
+		// terminates the process with SIGABRT when WKWebView starts SpeechRecognition.
+		const isMacDevTauri =
+			import.meta.env.DEV &&
+			isTauriRuntime() &&
+			typeof navigator !== 'undefined' &&
+			/Mac/i.test(navigator.platform || navigator.userAgent);
+		if (isMacDevTauri) return false;
+		return getSpeechRecognitionCtor() !== null;
+	}
+
+	const voiceAvailable = isVoiceInputAvailable();
+
 	function resolveSpeechLang(): string {
 		const nav = typeof navigator !== 'undefined' ? navigator.language : '';
 		if (nav && nav.toLowerCase().startsWith(i18n.locale)) return nav;
@@ -90,6 +105,12 @@
 		if (isListening) {
 			stopVoiceInput();
 			inputEl?.focus();
+			return;
+		}
+
+		if (!isVoiceInputAvailable()) {
+			inputEl?.focus();
+			voiceHint = t('aiVoiceUnavailable');
 			return;
 		}
 
@@ -482,28 +503,30 @@
 					></textarea>
 
 					<div class="flex shrink-0 items-center gap-1.5">
-						<Button
-							type="button"
-							variant={isListening ? 'destructive' : 'ghost'}
-							size="icon"
-							class={cn(
-								'size-9 shrink-0 rounded-full transition-all sm:size-8',
-								!isListening &&
-									'text-muted-foreground hover:bg-background hover:text-foreground',
-								isListening && 'animate-pulse shadow-sm'
-							)}
-							title={isListening ? t('aiVoiceStop') : t('aiVoiceStart')}
-							aria-label={isListening ? t('aiVoiceStop') : t('aiVoiceStart')}
-							aria-pressed={isListening}
-							disabled={aiStore.isLoading}
-							onclick={toggleVoiceInput}
-						>
-							{#if isListening}
-								<Square class="size-3 fill-current" aria-hidden="true" />
-							{:else}
-								<Mic class="size-4" aria-hidden="true" />
-							{/if}
-						</Button>
+						{#if voiceAvailable}
+							<Button
+								type="button"
+								variant={isListening ? 'destructive' : 'ghost'}
+								size="icon"
+								class={cn(
+									'size-9 shrink-0 rounded-full transition-all sm:size-8',
+									!isListening &&
+										'text-muted-foreground hover:bg-background hover:text-foreground',
+									isListening && 'animate-pulse shadow-sm'
+								)}
+								title={isListening ? t('aiVoiceStop') : t('aiVoiceStart')}
+								aria-label={isListening ? t('aiVoiceStop') : t('aiVoiceStart')}
+								aria-pressed={isListening}
+								disabled={aiStore.isLoading}
+								onclick={toggleVoiceInput}
+							>
+								{#if isListening}
+									<Square class="size-3 fill-current" aria-hidden="true" />
+								{:else}
+									<Mic class="size-4" aria-hidden="true" />
+								{/if}
+							</Button>
+						{/if}
 
 						<Button
 							type="submit"
