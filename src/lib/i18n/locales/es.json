@@ -393,5 +393,20 @@
 	"restore": "Restaurar",
 	"deletePermanently": "Eliminar",
 	"archiveSearchPlaceholder": "Filtrar archivados...",
-	"archiveNoResults": "Sin coincidencias"
+	"archiveNoResults": "Sin coincidencias",
+	"moveCompletedToBottom": "Mover completadas al final",
+	"moveCompletedToBottomDesc": "Coloca automáticamente las tareas completadas al final de listas y días.",
+	"duplicateList": "Duplicar lista",
+	"listDuplicated": "Lista duplicada",
+	"listCopySuffix": "copia",
+	"moveListToBoard": "Mover a tablero",
+	"listMovedToBoard": "Lista movida",
+	"completeAllTasks": "Completar todas",
+	"allTasksCompleted": "Todas las tareas completadas",
+	"dayActions": "Acciones del día",
+	"movePendingToToday": "Pasar a Hoy",
+	"postponePending": "Posponer",
+	"pendingTasksMoved": "Tareas pendientes movidas",
+	"clearDay": "Vaciar día",
+	"dayCleared": "Día vaciado"
 }

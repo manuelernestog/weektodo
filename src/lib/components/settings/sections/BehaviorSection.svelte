@@ -57,6 +57,17 @@
 
 		<div class="flex items-start justify-between gap-3 p-3.5">
 			<div class="space-y-0.5">
+				<div class="text-xs font-medium">{t('moveCompletedToBottom')}</div>
+				<p class="text-[11px] text-muted-foreground">{t('moveCompletedToBottomDesc')}</p>
+			</div>
+			<Switch
+				checked={uiStore.moveCompletedToBottom}
+				onCheckedChange={(val) => uiStore.setMoveCompletedToBottom(Boolean(val))}
+			/>
+		</div>
+
+		<div class="flex items-start justify-between gap-3 p-3.5">
+			<div class="space-y-0.5">
 				<div class="text-xs font-medium">{t('startupSummaryNotif')}</div>
 				<p class="text-[11px] text-muted-foreground">{t('startupSummaryNotifDesc')}</p>
 			</div>

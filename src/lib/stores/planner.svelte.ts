@@ -577,6 +577,214 @@ class PlannerStore {
 		});
 	}
 
+	async moveListToSpace(id: string, targetSpaceId: string | null): Promise<void> {
+		await this.runAction(async () => {
+			const source = this.allLists.find((l) => l.id === id) ?? this.lists.find((l) => l.id === id);
+			if (!source || source.spaceId === targetSpaceId) return;
+
+			const prevSpaceId = source.spaceId;
+			const prevSortOrder = source.sortOrder;
+			const targetLists = this.allLists.filter((l) => l.spaceId === targetSpaceId);
+			const nextSortOrder =
+				targetLists.reduce((max, l) => Math.max(max, l.sortOrder), 0) + 1000;
+
+			await commands.updateList(id, { spaceId: targetSpaceId, sortOrder: nextSortOrder });
+			await Promise.all([this.refreshSpaces(), this.refreshLists(uiStore.activeSpaceId)]);
+			toastStore.show(t('listMovedToBoard'), {
+				undoLabel: t('undo'),
+				onUndo: async () => {
+					await commands.updateList(id, { spaceId: prevSpaceId, sortOrder: prevSortOrder });
+					await Promise.all([this.refreshSpaces(), this.refreshLists(uiStore.activeSpaceId)]);
+				}
+			});
+		});
+	}
+
+	async duplicateList(id: string): Promise<void> {
+		await this.runAction(async () => {
+			const source = this.allLists.find((l) => l.id === id) ?? this.lists.find((l) => l.id === id);
+			if (!source) return;
+
+			const created = await commands.createList({
+				title: `${source.title} (${t('listCopySuffix')})`,
+				spaceId: source.spaceId,
+				description: source.description,
+				color: source.color,
+				icon: source.icon
+			});
+
+			const tasksInList = await commands.listTasksForLists([id]);
+			const roots = tasksInList
+				.filter((task) => task.parentId === null)
+				.sort((a, b) => a.sortOrder - b.sortOrder || a.id.localeCompare(b.id));
+			const subtasksByParent = new Map<string, Task[]>();
+			for (const task of tasksInList) {
+				if (!task.parentId) continue;
+				const bucket = subtasksByParent.get(task.parentId) ?? [];
+				bucket.push(task);
+				subtasksByParent.set(task.parentId, bucket);
+			}
+
+			for (const root of roots) {
+				const newRoot = await commands.createTask({
+					title: root.title,
+					notes: root.notes,
+					listId: created.id,
+					color: root.color
+				});
+				const children = (subtasksByParent.get(root.id) ?? []).sort(
+					(a, b) => a.sortOrder - b.sortOrder || a.id.localeCompare(b.id)
+				);
+				for (const sub of children) {
+					await commands.createTask({
+						title: sub.title,
+						notes: sub.notes,
+						parentId: newRoot.id,
+						color: sub.color
+					});
+				}
+			}
+
+			await Promise.all([this.refreshSpaces(), this.refreshLists(uiStore.activeSpaceId)]);
+			toastStore.show(t('listDuplicated'));
+		});
+	}
+
+	async completeAllListTasks(id: string): Promise<void> {
+		await this.runAction(async () => {
+			const pendingIds = this.getRootTasksForList(id)
+				.filter((task) => !task.completed)
+				.map((task) => task.id);
+			if (pendingIds.length === 0) return;
+
+			await Promise.all(pendingIds.map((taskId) => commands.toggleTask(taskId, true)));
+			await Promise.all([this.refreshAllTaskViews(), this.refreshOverdueCount()]);
+			toastStore.show(t('allTasksCompleted'), {
+				undoLabel: t('undo'),
+				onUndo: async () => {
+					await Promise.all(pendingIds.map((taskId) => commands.toggleTask(taskId, false)));
+					await Promise.all([this.refreshAllTaskViews(), this.refreshOverdueCount()]);
+				}
+			});
+		});
+	}
+
+	async movePendingDayTasks(fromDateKey: string, toDateKey: string): Promise<void> {
+		if (fromDateKey === toDateKey) return;
+		await this.runAction(async () => {
+			const pendingTasks = this.getRootTasksForDay(fromDateKey).filter((task) => !task.completed);
+			if (pendingTasks.length === 0) return;
+
+			const movedSnapshots: Array<{
+				id: string;
+				startMinute: number | null;
+				durationMinutes: number | null;
+			}> = [];
+
+			for (const task of pendingTasks) {
+				const materialized = await this.ensureMaterialized(task.id);
+				const realId = materialized ? materialized.id : task.id;
+				await commands.moveTask(realId, {
+					type: 'day',
+					scheduledDate: toDateKey,
+					startMinute: task.startMinute,
+					durationMinutes: task.durationMinutes
+				});
+				movedSnapshots.push({
+					id: realId,
+					startMinute: task.startMinute,
+					durationMinutes: task.durationMinutes
+				});
+			}
+
+			await Promise.all([this.refreshAllTaskViews(), this.refreshOverdueCount()]);
+			toastStore.show(t('pendingTasksMoved'), {
+				undoLabel: t('undo'),
+				onUndo: async () => {
+					for (const item of movedSnapshots) {
+						await commands.moveTask(item.id, {
+							type: 'day',
+							scheduledDate: fromDateKey,
+							startMinute: item.startMinute,
+							durationMinutes: item.durationMinutes
+						});
+					}
+					await Promise.all([this.refreshAllTaskViews(), this.refreshOverdueCount()]);
+				}
+			});
+		});
+	}
+
+	async completeAllDayTasks(dateKey: string): Promise<void> {
+		await this.runAction(async () => {
+			const pendingTasks = this.getRootTasksForDay(dateKey).filter((task) => !task.completed);
+			if (pendingTasks.length === 0) return;
+
+			const completedIds: string[] = [];
+			for (const task of pendingTasks) {
+				const materialized = await this.ensureMaterialized(task.id, { completed: true });
+				if (materialized) {
+					completedIds.push(materialized.id);
+				} else {
+					await commands.toggleTask(task.id, true);
+					completedIds.push(task.id);
+				}
+			}
+
+			await Promise.all([this.refreshAllTaskViews(), this.refreshOverdueCount()]);
+			toastStore.show(t('allTasksCompleted'), {
+				undoLabel: t('undo'),
+				onUndo: async () => {
+					await Promise.all(completedIds.map((taskId) => commands.toggleTask(taskId, false)));
+					await Promise.all([this.refreshAllTaskViews(), this.refreshOverdueCount()]);
+				}
+			});
+		});
+	}
+
+	async clearDay(dateKey: string): Promise<void> {
+		await this.runAction(async () => {
+			const rootTasks = this.getRootTasksForDay(dateKey);
+			if (rootTasks.length === 0) return;
+
+			const realIds: string[] = [];
+			const skippedVirtual: Array<{ ruleId: string; occurrenceDate: string }> = [];
+
+			for (const task of rootTasks) {
+				if (isVirtualTaskId(task.id)) {
+					const parsed = parseVirtualTaskId(task.id);
+					if (parsed) skippedVirtual.push(parsed);
+				} else {
+					realIds.push(task.id);
+				}
+			}
+
+			if (uiStore.selectedTaskId && realIds.includes(uiStore.selectedTaskId)) {
+				uiStore.closeTaskDetail();
+			}
+
+			await Promise.all([
+				...realIds.map((taskId) => commands.deleteTask(taskId)),
+				...skippedVirtual.map((v) =>
+					commands.materializeRecurrenceOccurrence(v.ruleId, v.occurrenceDate, { isSkipped: true })
+				)
+			]);
+			await Promise.all([this.refreshAllTaskViews(), this.refreshOverdueCount()]);
+
+			if (realIds.length > 0) {
+				toastStore.show(t('dayCleared'), {
+					undoLabel: t('undo'),
+					onUndo: async () => {
+						await Promise.all(realIds.map((taskId) => commands.restoreTask(taskId)));
+						await Promise.all([this.refreshAllTaskViews(), this.refreshOverdueCount()]);
+					}
+				});
+			} else {
+				toastStore.show(t('dayCleared'));
+			}
+		});
+	}
+
 	async createTaskInDay(scheduledDate: string, title: string): Promise<Task> {
 		return this.runAction(async () => {
 			const created = await commands.createTask({ title, scheduledDate });
@@ -699,8 +907,67 @@ class PlannerStore {
 			if (!materialized) {
 				await commands.toggleTask(id, completed);
 			}
+			const realId = materialized ? materialized.id : id;
+			if (uiStore.moveCompletedToBottom) {
+				await this.repositionRootTaskOnToggle(realId, completed);
+			}
 			await this.refreshAllTaskViews();
 		});
+	}
+
+	private async repositionRootTaskOnToggle(realId: string, completed: boolean): Promise<void> {
+		const toggled = await this.resolveTask(realId);
+		if (!toggled || toggled.parentId !== null) return;
+
+		const siblings = toggled.listId
+			? this.getRootTasksForList(toggled.listId)
+			: toggled.scheduledDate
+				? this.getRootTasksForDay(toggled.scheduledDate)
+				: [];
+		const others = siblings.filter((t) => t.id !== realId);
+		if (others.length === 0) return;
+
+		if (completed) {
+			const maxSort = others.reduce((max, t) => Math.max(max, t.sortOrder), 0);
+			if (toggled.sortOrder <= maxSort) {
+				await commands.updateTask(realId, { sortOrder: maxSort + 1000 });
+			}
+			return;
+		}
+
+		const pendingOthers = others.filter((t) => !t.completed);
+		const completedOthers = others.filter((t) => t.completed);
+		if (completedOthers.length === 0) return;
+
+		const prev = pendingOthers[pendingOthers.length - 1] ?? null;
+		const next = completedOthers[0] ?? null;
+		if (!next) return;
+
+		if (!prev) {
+			const nextSortOrder = isVirtualTaskId(next.id) ? 1000 : next.sortOrder - 1000;
+			if (toggled.sortOrder >= next.sortOrder) {
+				await commands.updateTask(realId, { sortOrder: nextSortOrder });
+			}
+			return;
+		}
+
+		if (toggled.sortOrder > prev.sortOrder && toggled.sortOrder < next.sortOrder) return;
+
+		if (next.sortOrder - prev.sortOrder > 0.0001 && !isVirtualTaskId(next.id)) {
+			await commands.updateTask(realId, {
+				sortOrder: (prev.sortOrder + next.sortOrder) / 2
+			});
+			return;
+		}
+
+		const reordered = [...pendingOthers, toggled, ...completedOthers].filter(
+			(t) => !isVirtualTaskId(t.id)
+		);
+		await Promise.all(
+			reordered.map((t, idx) =>
+				commands.updateTask(t.id, { sortOrder: (idx + 1) * 1000 })
+			)
+		);
 	}
 
 	async updateTaskTitle(id: string, title: string): Promise<void> {
@@ -1415,16 +1682,20 @@ class PlannerStore {
 		return source.filter((t) => t.parentId === parentId);
 	}
 
+	private compareRootTasks(a: Task, b: Task): number {
+		return a.sortOrder - b.sortOrder || a.id.localeCompare(b.id);
+	}
+
 	getRootTasksForDay(dateKey: string): Task[] {
 		return this.weekTasks
 			.filter((t) => t.parentId === null && t.scheduledDate === dateKey)
-			.sort((a, b) => a.sortOrder - b.sortOrder || a.id.localeCompare(b.id));
+			.sort((a, b) => this.compareRootTasks(a, b));
 	}
 
 	getRootTasksForList(listId: string): Task[] {
 		return this.listTasks
 			.filter((t) => t.parentId === null && t.listId === listId)
-			.sort((a, b) => a.sortOrder - b.sortOrder || a.id.localeCompare(b.id));
+			.sort((a, b) => this.compareRootTasks(a, b));
 	}
 
 	getListTitleById(listId: string | null): string | null {
@@ -1450,9 +1721,9 @@ class PlannerStore {
 	}
 
 	getRootTasksForLinkedList(listId: string): Task[] {
-		return this.getMergedLinkedPool().filter(
-			(t) => t.parentId === null && t.listId === listId
-		);
+		return this.getMergedLinkedPool()
+			.filter((t) => t.parentId === null && t.listId === listId)
+			.sort((a, b) => this.compareRootTasks(a, b));
 	}
 
 	getSubtasksForLinkedTask(parentId: string): Task[] {

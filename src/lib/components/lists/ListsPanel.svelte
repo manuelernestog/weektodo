@@ -1,9 +1,14 @@
 <script lang="ts">
+	import { flip } from 'svelte/animate';
 	import { DropdownMenu } from 'bits-ui';
 	import Archive from 'lucide-svelte/icons/archive';
 	import Check from 'lucide-svelte/icons/check';
+	import CheckCheck from 'lucide-svelte/icons/check-check';
+	import ChevronRight from 'lucide-svelte/icons/chevron-right';
+	import Copy from 'lucide-svelte/icons/copy';
 	import EllipsisVertical from 'lucide-svelte/icons/ellipsis-vertical';
 	import Eraser from 'lucide-svelte/icons/eraser';
+	import FolderInput from 'lucide-svelte/icons/folder-input';
 	import Pencil from 'lucide-svelte/icons/pencil';
 	import Plus from 'lucide-svelte/icons/plus';
 	import Trash2 from 'lucide-svelte/icons/trash-2';
@@ -399,6 +404,61 @@
 														<span>{t('renameList')}</span>
 													</DropdownMenu.Item>
 													<DropdownMenu.Item
+														onSelect={() => void plannerStore.duplicateList(list.id)}
+														class="flex cursor-pointer items-center gap-2 rounded-lg px-2.5 py-1.5 text-xs outline-none data-[highlighted]:bg-accent"
+													>
+														<Copy class="size-3.5 text-muted-foreground" />
+														<span>{t('duplicateList')}</span>
+													</DropdownMenu.Item>
+													<DropdownMenu.Sub>
+														<DropdownMenu.SubTrigger
+															disabled={plannerStore.spaces.length === 0 && list.spaceId === null}
+															class="flex cursor-pointer items-center justify-between gap-2 rounded-lg px-2.5 py-1.5 text-xs outline-none data-[highlighted]:bg-accent data-[state=open]:bg-accent data-[disabled]:pointer-events-none data-[disabled]:opacity-45"
+														>
+															<span class="flex items-center gap-2">
+																<FolderInput class="size-3.5 text-muted-foreground" />
+																<span>{t('moveListToBoard')}</span>
+															</span>
+															<ChevronRight class="size-3.5 text-muted-foreground" />
+														</DropdownMenu.SubTrigger>
+														<DropdownMenu.SubContent
+															sideOffset={4}
+															collisionPadding={8}
+															class="z-50 min-w-[10rem] rounded-xl border bg-popover p-1 text-popover-foreground shadow-md outline-none"
+														>
+															<DropdownMenu.Item
+																disabled={list.spaceId === null}
+																onSelect={() => void plannerStore.moveListToSpace(list.id, null)}
+																class="flex cursor-pointer items-center justify-between gap-2 rounded-lg px-2.5 py-1.5 text-xs outline-none data-[highlighted]:bg-accent data-[disabled]:pointer-events-none data-[disabled]:opacity-45"
+															>
+																<span>{t('principalSpace')}</span>
+																{#if list.spaceId === null}
+																	<Check class="size-3.5 text-muted-foreground" />
+																{/if}
+															</DropdownMenu.Item>
+															{#each plannerStore.spaces as space (space.id)}
+																<DropdownMenu.Item
+																	disabled={list.spaceId === space.id}
+																	onSelect={() => void plannerStore.moveListToSpace(list.id, space.id)}
+																	class="flex cursor-pointer items-center justify-between gap-2 rounded-lg px-2.5 py-1.5 text-xs outline-none data-[highlighted]:bg-accent data-[disabled]:pointer-events-none data-[disabled]:opacity-45"
+																>
+																	<span class="truncate">{space.title}</span>
+																	{#if list.spaceId === space.id}
+																		<Check class="size-3.5 shrink-0 text-muted-foreground" />
+																	{/if}
+																</DropdownMenu.Item>
+															{/each}
+														</DropdownMenu.SubContent>
+													</DropdownMenu.Sub>
+													<DropdownMenu.Item
+														disabled={completedCount >= rootTasks.length}
+														onSelect={() => void plannerStore.completeAllListTasks(list.id)}
+														class="flex cursor-pointer items-center gap-2 rounded-lg px-2.5 py-1.5 text-xs outline-none data-[highlighted]:bg-accent data-[disabled]:pointer-events-none data-[disabled]:opacity-45"
+													>
+														<CheckCheck class="size-3.5 text-muted-foreground" />
+														<span>{t('completeAllTasks')}</span>
+													</DropdownMenu.Item>
+													<DropdownMenu.Item
 														disabled={rootTasks.length === 0}
 														onSelect={() => void plannerStore.clearList(list.id)}
 														class="flex cursor-pointer items-center gap-2 rounded-lg px-2.5 py-1.5 text-xs outline-none data-[highlighted]:bg-accent data-[disabled]:pointer-events-none data-[disabled]:opacity-45"
@@ -437,10 +497,12 @@
 									)}
 								>
 									{#each rootTasks as task (task.id)}
-										<TaskItem
-											{task}
-											subtasks={plannerStore.getSubtasksFor(task.id, plannerStore.listTasks)}
-										/>
+										<div animate:flip={{ duration: 200 }}>
+											<TaskItem
+												{task}
+												subtasks={plannerStore.getSubtasksFor(task.id, plannerStore.listTasks)}
+											/>
+										</div>
 									{/each}
 
 									{#if isPaper}

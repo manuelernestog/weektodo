@@ -393,5 +393,20 @@
 	"restore": "Restore",
 	"deletePermanently": "Delete",
 	"archiveSearchPlaceholder": "Filter archived...",
-	"archiveNoResults": "No matching items"
+	"archiveNoResults": "No matching items",
+	"moveCompletedToBottom": "Move completed tasks to bottom",
+	"moveCompletedToBottomDesc": "Automatically places completed tasks at the end of lists and days.",
+	"duplicateList": "Duplicate list",
+	"listDuplicated": "List duplicated",
+	"listCopySuffix": "copy",
+	"moveListToBoard": "Move to board",
+	"listMovedToBoard": "List moved",
+	"completeAllTasks": "Complete all",
+	"allTasksCompleted": "All tasks completed",
+	"dayActions": "Day actions",
+	"movePendingToToday": "Move to Today",
+	"postponePending": "Postpone",
+	"pendingTasksMoved": "Pending tasks moved",
+	"clearDay": "Clear day",
+	"dayCleared": "Day cleared"
 }

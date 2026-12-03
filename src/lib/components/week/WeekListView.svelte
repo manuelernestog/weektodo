@@ -1,7 +1,15 @@
 <script lang="ts">
+	import { flip } from 'svelte/animate';
+	import { DropdownMenu } from 'bits-ui';
+	import Calendar1 from 'lucide-svelte/icons/calendar-1';
+	import CheckCheck from 'lucide-svelte/icons/check-check';
+	import EllipsisVertical from 'lucide-svelte/icons/ellipsis-vertical';
+	import Eraser from 'lucide-svelte/icons/eraser';
+	import Forward from 'lucide-svelte/icons/forward';
 	import Plus from 'lucide-svelte/icons/plus';
 	import PaperLinesFiller from '$lib/components/tasks/PaperLinesFiller.svelte';
 	import TaskItem from '$lib/components/tasks/TaskItem.svelte';
+	import { addDays, todayDateKey } from '$lib/domain/dates';
 	import { t } from '$lib/i18n';
 	import { plannerStore } from '$lib/stores/planner.svelte';
 	import { uiStore } from '$lib/stores/ui.svelte';
@@ -21,9 +29,11 @@
 	let draftByDay = $state<Record<string, string>>({});
 	let dayInputRefs = $state<Record<string, HTMLInputElement | null>>({});
 	let dragOverDay = $state<string | null>(null);
+	let openMenuDayKey = $state<string | null>(null);
 
 	const dayCount = $derived(Math.max(1, plannerStore.weekDays.length));
 	const isPaper = $derived(uiStore.uiStyle === 'paper');
+	const todayKey = $derived(todayDateKey());
 
 	async function handleTaskDrop(event: DragEvent, scheduledDate: string) {
 		event.preventDefault();
@@ -53,6 +63,7 @@
 	{#each plannerStore.weekDays as day (day.dateKey)}
 		{@const rootTasks = plannerStore.getRootTasksForDay(day.dateKey)}
 		{@const completedCount = rootTasks.filter((t) => t.completed).length}
+		{@const pendingCount = rootTasks.length - completedCount}
 		{@const draggedTaskInThisDay = Boolean(
 			uiStore.draggingTaskId && rootTasks.some((t) => t.id === uiStore.draggingTaskId)
 		)}
@@ -104,14 +115,84 @@
 					)}
 				>
 					<DayHeaderTitle {day} useHeading={true} />
-					<span
-						class={cn(
-							'shrink-0 font-mono text-[11px] tabular-nums',
-							day.isToday ? 'font-medium text-foreground' : 'text-muted-foreground'
-						)}
-					>
-						{completedCount}/{rootTasks.length}
-					</span>
+					<div class="flex shrink-0 items-center gap-1">
+						<span
+							class={cn(
+								'shrink-0 font-mono text-[11px] tabular-nums',
+								day.isToday ? 'font-medium text-foreground' : 'text-muted-foreground'
+							)}
+						>
+							{completedCount}/{rootTasks.length}
+						</span>
+						<DropdownMenu.Root
+							open={openMenuDayKey === day.dateKey}
+							onOpenChange={(open) => {
+								openMenuDayKey = open
+									? day.dateKey
+									: openMenuDayKey === day.dateKey
+										? null
+										: openMenuDayKey;
+							}}
+						>
+							<DropdownMenu.Trigger
+								data-print-hide
+								title={t('dayActions')}
+								aria-label={t('dayActions')}
+								class={cn(
+									'inline-flex shrink-0 items-center justify-center rounded-md text-muted-foreground transition-colors hover:bg-accent hover:text-foreground cursor-pointer print:hidden',
+									isPaper ? 'size-6' : 'size-6 sm:size-5',
+									openMenuDayKey === day.dateKey
+										? 'bg-accent text-foreground'
+										: 'sm:hidden sm:group-hover/col:inline-flex sm:group-focus-within/col:inline-flex'
+								)}
+							>
+								<EllipsisVertical class="size-4" />
+							</DropdownMenu.Trigger>
+							<DropdownMenu.Portal>
+								<DropdownMenu.Content
+									align="end"
+									sideOffset={4}
+									collisionPadding={8}
+									class="z-50 min-w-[12rem] rounded-xl border bg-popover p-1 text-popover-foreground shadow-md outline-none"
+								>
+									<DropdownMenu.Item
+										disabled={pendingCount === 0 || day.dateKey === todayKey}
+										onSelect={() => void plannerStore.movePendingDayTasks(day.dateKey, todayKey)}
+										class="flex cursor-pointer items-center gap-2 rounded-lg px-2.5 py-1.5 text-xs outline-none data-[highlighted]:bg-accent data-[disabled]:pointer-events-none data-[disabled]:opacity-45"
+									>
+										<Calendar1 class="size-3.5 text-muted-foreground" />
+										<span>{t('movePendingToToday')}</span>
+									</DropdownMenu.Item>
+									<DropdownMenu.Item
+										disabled={pendingCount === 0}
+										onSelect={() =>
+											void plannerStore.movePendingDayTasks(day.dateKey, addDays(day.dateKey, 1))}
+										class="flex cursor-pointer items-center gap-2 rounded-lg px-2.5 py-1.5 text-xs outline-none data-[highlighted]:bg-accent data-[disabled]:pointer-events-none data-[disabled]:opacity-45"
+									>
+										<Forward class="size-3.5 text-muted-foreground" />
+										<span>{t('postponePending')}</span>
+									</DropdownMenu.Item>
+									<DropdownMenu.Item
+										disabled={pendingCount === 0}
+										onSelect={() => void plannerStore.completeAllDayTasks(day.dateKey)}
+										class="flex cursor-pointer items-center gap-2 rounded-lg px-2.5 py-1.5 text-xs outline-none data-[highlighted]:bg-accent data-[disabled]:pointer-events-none data-[disabled]:opacity-45"
+									>
+										<CheckCheck class="size-3.5 text-muted-foreground" />
+										<span>{t('completeAllTasks')}</span>
+									</DropdownMenu.Item>
+									<DropdownMenu.Separator class="my-1 h-px bg-border/60" />
+									<DropdownMenu.Item
+										disabled={rootTasks.length === 0}
+										onSelect={() => void plannerStore.clearDay(day.dateKey)}
+										class="flex cursor-pointer items-center gap-2 rounded-lg px-2.5 py-1.5 text-xs outline-none data-[highlighted]:bg-accent data-[disabled]:pointer-events-none data-[disabled]:opacity-45"
+									>
+										<Eraser class="size-3.5 text-muted-foreground" />
+										<span>{t('clearDay')}</span>
+									</DropdownMenu.Item>
+								</DropdownMenu.Content>
+							</DropdownMenu.Portal>
+						</DropdownMenu.Root>
+					</div>
 				</header>
 
 				<div class="relative flex min-h-0 flex-1 flex-col">
@@ -123,10 +204,12 @@
 						)}
 					>
 						{#each rootTasks as task (task.id)}
-							<TaskItem
-								{task}
-								subtasks={plannerStore.getSubtasksFor(task.id, plannerStore.weekTasks)}
-							/>
+							<div animate:flip={{ duration: 200 }}>
+								<TaskItem
+									{task}
+									subtasks={plannerStore.getSubtasksFor(task.id, plannerStore.weekTasks)}
+								/>
+							</div>
 						{/each}
 
 						{#if isPaper}
