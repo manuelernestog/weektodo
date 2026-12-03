@@ -108,7 +108,7 @@
 			<div class="flex min-h-0 flex-1 flex-col">
 				<header
 					class={cn(
-						'flex shrink-0 items-center justify-between gap-1.5 border-b pb-2',
+						'flex min-w-0 shrink-0 items-center justify-between gap-1.5 border-b pb-2',
 						isPaper
 							? cn('px-1.5', day.isToday ? 'border-foreground' : 'border-(--paper-line)')
 							: 'mb-2 border-border/50'
@@ -139,11 +139,11 @@
 								title={t('dayActions')}
 								aria-label={t('dayActions')}
 								class={cn(
-									'inline-flex shrink-0 items-center justify-center rounded-md text-muted-foreground transition-colors hover:bg-accent hover:text-foreground cursor-pointer print:hidden',
+									'inline-flex shrink-0 items-center justify-center rounded-md text-muted-foreground transition-[opacity,background-color,color] hover:bg-accent hover:text-foreground cursor-pointer print:hidden',
 									isPaper ? 'size-6' : 'size-6 sm:size-5',
 									openMenuDayKey === day.dateKey
-										? 'bg-accent text-foreground'
-										: 'sm:hidden sm:group-hover/col:inline-flex sm:group-focus-within/col:inline-flex'
+										? 'bg-accent text-foreground opacity-100'
+										: 'sm:opacity-0 sm:pointer-events-none sm:group-hover/col:opacity-100 sm:group-hover/col:pointer-events-auto sm:group-focus-within/col:opacity-100 sm:group-focus-within/col:pointer-events-auto'
 								)}
 							>
 								<EllipsisVertical class="size-4" />

@@ -45,7 +45,7 @@ export interface AppPreferencesPayload {
 
 export const ZOOM_MIN = 70;
 export const ZOOM_MAX = 150;
-export const ZOOM_STEP = 10;
+export const ZOOM_STEP = 5;
 
 export const NEW_SPACE_OPTION = '__new_space__';
 export const DEFAULT_SPACE_VALUE = '__principal__';
