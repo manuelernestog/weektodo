@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { getContext } from 'svelte';
 	import { flip } from 'svelte/animate';
 	import { DropdownMenu } from 'bits-ui';
 	import Calendar1 from 'lucide-svelte/icons/calendar-1';
@@ -31,6 +32,7 @@
 	let dragOverDay = $state<string | null>(null);
 	let openMenuDayKey = $state<string | null>(null);
 
+	const isPrintMode = getContext<boolean>('printPreview') ?? false;
 	const dayCount = $derived(Math.max(1, plannerStore.weekDays.length));
 	const isPaper = $derived(uiStore.uiStyle === 'paper');
 	const todayKey = $derived(todayDateKey());
@@ -116,16 +118,17 @@
 					class={cn(
 						'flex min-w-0 shrink-0 items-center justify-between gap-1.5 border-b pb-2',
 						isPaper
-							? cn('px-1.5', day.isToday ? 'border-foreground' : 'border-(--paper-line)')
+							? cn('px-1.5', !isPrintMode && day.isToday ? 'border-foreground' : 'border-(--paper-line)')
 							: 'mb-2 border-border/50'
 					)}
 				>
 					<DayHeaderTitle {day} useHeading={true} />
 					<div class="flex shrink-0 items-center gap-1">
 						<span
+							data-print-task-count
 							class={cn(
 								'shrink-0 font-mono text-[11px] tabular-nums',
-								day.isToday ? 'font-medium text-foreground' : 'text-muted-foreground'
+								!isPrintMode && day.isToday ? 'font-medium text-foreground' : 'text-muted-foreground'
 							)}
 						>
 							{completedCount}/{rootTasks.length}
@@ -210,7 +213,7 @@
 						)}
 					>
 						{#each rootTasks as task (task.id)}
-							<div animate:flip={{ duration: 200 }}>
+							<div animate:flip={{ duration: 200 }} data-print-task>
 								<TaskItem
 									{task}
 									subtasks={plannerStore.getSubtasksFor(task.id, plannerStore.weekTasks)}

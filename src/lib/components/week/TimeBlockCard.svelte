@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { getContext } from "svelte";
   import Bell from "lucide-svelte/icons/bell";
   import FileText from "lucide-svelte/icons/file-text";
   import Kanban from "lucide-svelte/icons/kanban";
@@ -103,11 +104,16 @@
     }
   }
 
+  const isPrintMode = getContext<boolean>("printPreview") ?? false;
   const displayStart = $derived(isResizing && previewStart !== null ? previewStart : (block.startMinute ?? 0));
   const displayDur = $derived(isResizing && previewDuration !== null ? previewDuration : block.durationMinutes);
   const effectiveDur = $derived(displayDur && displayDur > 0 ? displayDur : 60);
   const isCurrentBlock = $derived(
-    dayIsToday && !block.completed && nowMinutes >= displayStart && nowMinutes < displayStart + effectiveDur,
+    !isPrintMode &&
+      dayIsToday &&
+      !block.completed &&
+      nowMinutes >= displayStart &&
+      nowMinutes < displayStart + effectiveDur,
   );
 
   const cardHeightPx = $derived(Math.max(hourHeightPx < 36 ? 22 : 24, (effectiveDur / 60) * hourHeightPx));
@@ -221,6 +227,7 @@
 
 {#if block.startMinute !== null}
   <div
+    data-print-task
     role="button"
     tabindex="0"
     draggable={!isResizing && !hoveringHandle && !isEditing}

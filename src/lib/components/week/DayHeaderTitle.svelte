@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { getContext } from 'svelte';
 	import type { WeekDayInfo } from '$lib/domain/dates';
 	import { uiStore } from '$lib/stores/ui.svelte';
 	import { cn } from '$lib/utils';
@@ -10,12 +11,14 @@
 
 	let { day, useHeading = false }: Props = $props();
 
+	const isPrintMode = getContext<boolean>('printPreview') ?? false;
+	const showAsToday = $derived(!isPrintMode && day.isToday);
 	const isPaper = $derived(uiStore.uiStyle === 'paper');
 	const titleClass = $derived(
 		cn(
 			'truncate font-semibold',
 			isPaper ? 'text-base' : 'text-sm',
-			day.isToday ? 'text-foreground' : 'text-foreground/90'
+			showAsToday ? 'text-foreground' : 'text-foreground/90'
 		)
 	);
 </script>
@@ -26,7 +29,7 @@
 	{:else}
 		<span class={titleClass}>{day.weekdayLabel}</span>
 	{/if}
-	{#if day.isToday}
+	{#if showAsToday}
 		<span class="shrink-0 rounded-full bg-primary px-1.5 py-0.5 text-[11px] font-medium leading-none text-primary-foreground">
 			{day.dayNumber} {day.monthShort}
 		</span>

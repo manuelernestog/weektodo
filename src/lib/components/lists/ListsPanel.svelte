@@ -370,7 +370,7 @@
 										</h3>
 									</div>
 									<div class="flex shrink-0 items-center gap-1">
-										<span class="font-mono text-[11px] text-muted-foreground tabular-nums">
+										<span data-print-task-count class="font-mono text-[11px] text-muted-foreground tabular-nums">
 											{completedCount}/{rootTasks.length}
 										</span>
 										<DropdownMenu.Root
@@ -504,7 +504,7 @@
 									)}
 								>
 									{#each rootTasks as task (task.id)}
-										<div animate:flip={{ duration: 200 }}>
+										<div animate:flip={{ duration: 200 }} data-print-task>
 											<TaskItem
 												{task}
 												subtasks={plannerStore.getSubtasksFor(task.id, plannerStore.listTasks)}

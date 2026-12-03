@@ -408,6 +408,7 @@
 	"printScale": "Escala",
 	"printIncludeWeek": "Semana",
 	"printIncludeBoard": "Tablero",
+	"printHideTasks": "Ocultar tareas",
 	"printAction": "Imprimir",
 	"archiveTitle": "Archivo",
 	"archiveList": "Archivar lista",

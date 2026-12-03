@@ -1,5 +1,5 @@
 <script lang="ts">
-	import { onMount } from 'svelte';
+	import { getContext, onMount } from 'svelte';
 	import TaskItem from '$lib/components/tasks/TaskItem.svelte';
 	import { formatHourLabel } from '$lib/domain/dates';
 	import type { Task } from '$lib/domain/types';
@@ -43,6 +43,7 @@
 		return () => clearInterval(timer);
 	});
 
+	const isPrintMode = getContext<boolean>('printPreview') ?? false;
 	const dayCount = $derived(Math.max(1, plannerStore.weekDays.length));
 	const isPaper = $derived(uiStore.uiStyle === 'paper');
 	const timeGutterWidth = $derived(isPaper ? '56px' : '60px');
@@ -405,17 +406,17 @@
 					class={cn(
 						'flex items-center justify-between border-b pb-2',
 						isPaper && 'px-1.5',
-						mDay.isToday ? 'border-foreground' : 'border-(--paper-line)'
+						!isPrintMode && mDay.isToday ? 'border-foreground' : 'border-(--paper-line)'
 					)}
 				>
 					<DayHeaderTitle day={mDay} useHeading={true} />
-					<span class="font-mono text-xs text-muted-foreground tabular-nums">
+					<span data-print-task-count class="font-mono text-xs text-muted-foreground tabular-nums">
 						{mCompleted}/{mRootTasks.length}
 					</span>
 				</div>
 
 				{#if mUntimed.length > 0}
-					<div class="flex items-start gap-2 border-b border-(--paper-line) py-2">
+					<div data-print-task class="flex items-start gap-2 border-b border-(--paper-line) py-2">
 						<span class="w-12 shrink-0 pt-1 text-right text-[11px] text-muted-foreground">
 							{isPaper ? t('allDayShort') : t('untimed')}
 						</span>
@@ -497,6 +498,7 @@
 
 						{#if mDay.isToday && showNowLine}
 							<div
+								data-print-hide
 								style="top: {nowLineMobileTopPx}px;"
 								class="pointer-events-none absolute inset-x-0 z-10 flex items-center"
 							>
@@ -574,18 +576,19 @@
 					class={cn(
 						'flex items-center justify-between gap-1',
 						isPaper
-							? cn('border-b px-1.5 pb-2', day.isToday ? 'border-foreground' : 'border-(--paper-line)')
+							? cn('border-b px-1.5 pb-2', !isPrintMode && day.isToday ? 'border-foreground' : 'border-(--paper-line)')
 							: cn(
 									'border-l border-border/40 px-2.5 py-2 first:border-l-0',
-									day.isToday && 'bg-muted/35'
+									!isPrintMode && day.isToday && 'bg-muted/35'
 								)
 					)}
 				>
 					<DayHeaderTitle {day} />
 					<span
+						data-print-task-count
 						class={cn(
 							'shrink-0 font-mono text-[11px] tabular-nums',
-							day.isToday ? 'font-medium text-foreground' : 'text-muted-foreground'
+							!isPrintMode && day.isToday ? 'font-medium text-foreground' : 'text-muted-foreground'
 						)}
 					>
 						{completedCount}/{dayRootTasks.length}
@@ -652,7 +655,7 @@
 					class={cn(
 						'min-h-7 transition-colors',
 						!isPaper && 'min-h-8 border-l border-border/40 px-1.5 py-1 first:border-l-0',
-						!isPaper && day.isToday && 'bg-muted/25',
+						!isPaper && !isPrintMode && day.isToday && 'bg-muted/25',
 						(dragOverUntimedDay === day.dateKey ||
 							(uiStore.touchDropTarget?.type === 'day' &&
 								uiStore.touchDropTarget.untimed &&
@@ -671,7 +674,7 @@
 									)}
 								>
 									{#if rowTask}
-										<div class="w-full min-w-0">
+										<div data-print-task class="w-full min-w-0">
 											<TaskItem
 												task={rowTask}
 												subtasks={plannerStore.getSubtasksFor(rowTask.id, plannerStore.weekTasks)}
@@ -683,7 +686,7 @@
 							{/each}
 						</div>
 					{:else}
-						<div class="space-y-0.5">
+						<div data-print-task class="space-y-0.5">
 							{#each untimed as task (task.id)}
 								<TaskItem
 									{task}
@@ -732,7 +735,7 @@
 					class={cn(
 						'relative',
 						!isPaper && 'divide-y divide-border/40 border-r border-border/40 last:border-r-0',
-						!isPaper && day.isToday && 'bg-muted/20'
+						!isPaper && !isPrintMode && day.isToday && 'bg-muted/20'
 					)}
 				>
 					{#each hours as hour (hour)}
@@ -807,6 +810,7 @@
 
 					{#if day.isToday && showNowLine}
 						<div
+							data-print-hide
 							style="top: {nowLineTopPx}px;"
 							class="pointer-events-none absolute inset-x-0 z-10 flex items-center"
 						>

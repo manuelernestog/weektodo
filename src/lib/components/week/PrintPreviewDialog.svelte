@@ -1,5 +1,7 @@
 <script lang="ts">
+	import { setContext } from 'svelte';
 	import CalendarDays from 'lucide-svelte/icons/calendar-days';
+	import EyeOff from 'lucide-svelte/icons/eye-off';
 	import Kanban from 'lucide-svelte/icons/kanban';
 	import Minus from 'lucide-svelte/icons/minus';
 	import Plus from 'lucide-svelte/icons/plus';
@@ -22,6 +24,8 @@
 	import { uiStore } from '$lib/stores/ui.svelte';
 	import { cn } from '$lib/utils';
 
+	setContext('printPreview', true);
+
 	const isMac =
 		typeof navigator !== 'undefined' && /Mac|iPhone|iPad/i.test(navigator.platform || navigator.userAgent);
 	const isMacDesktop = isTauriRuntime() && isMac;
@@ -40,6 +44,7 @@
 	let contentScale = $state<number>(90);
 	let printLayoutMode = $state<LayoutMode>('split');
 	let splitRatio = $state<number>(0.55);
+	let hideTasks = $state<boolean>(false);
 
 	let stageWidth = $state<number>(0);
 	let stageHeight = $state<number>(0);
@@ -265,6 +270,21 @@
 						<Plus class="size-3" />
 					</button>
 				</div>
+
+				<button
+					type="button"
+					aria-pressed={hideTasks}
+					onclick={() => (hideTasks = !hideTasks)}
+					class={cn(
+						'inline-flex items-center gap-1.5 rounded-lg border px-2.5 py-1.5 text-[11px] font-medium transition-colors cursor-pointer',
+						hideTasks
+							? 'border-foreground/30 bg-foreground text-background shadow-xs'
+							: 'bg-muted/40 text-muted-foreground hover:text-foreground'
+					)}
+				>
+					<EyeOff class="size-3" />
+					<span>{t('printHideTasks')}</span>
+				</button>
 			</div>
 
 			<div data-no-drag class="flex items-center gap-2">
@@ -298,7 +318,10 @@
 				style="width: {pageWidthPx * previewFitScale}px; height: {pageHeightPx * previewFitScale}px;"
 			>
 				<div
-					class="print-paper-box print-canvas flex flex-col overflow-hidden bg-white select-none"
+					class={cn(
+						'print-paper-box print-canvas flex flex-col overflow-hidden bg-white select-none',
+						hideTasks && 'print-hide-tasks'
+					)}
 					style="width: {pageWidthPx}px; height: {pageHeightPx}px; --preview-scale: {previewFitScale};"
 				>
 					<div

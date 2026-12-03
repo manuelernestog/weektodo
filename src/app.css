@@ -183,6 +183,11 @@
 	display: none !important;
 }
 
+.print-canvas.print-hide-tasks [data-print-task],
+.print-canvas.print-hide-tasks [data-print-task-count] {
+	display: none !important;
+}
+
 .print-canvas .hover-scrollbar {
 	overflow: hidden !important;
 }

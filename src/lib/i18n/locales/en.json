@@ -408,6 +408,7 @@
 	"printScale": "Scale",
 	"printIncludeWeek": "Week",
 	"printIncludeBoard": "Board",
+	"printHideTasks": "Hide tasks",
 	"printAction": "Print",
 	"archiveTitle": "Archive",
 	"archiveList": "Archive list",
