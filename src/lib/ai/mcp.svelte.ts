@@ -10,12 +10,20 @@ import {
 	queryScheduleRange,
 	resolveReminderInput
 } from '$lib/ai/context';
+import {
+	analyzeScheduleRange,
+	applyMemoryUpdatesToMarkdown,
+	getCurrentMinuteOfDay
+} from '$lib/ai/schedule-analysis';
+import type { AiMemorySection, AiMemoryUpdate } from '$lib/ai/types';
 import { commands } from '$lib/commands';
 import { isTauriRuntime } from '$lib/db';
-import { getWeekQueryBounds, todayDateKey } from '$lib/domain/dates';
+import { formatMinutes, getWeekQueryBounds, todayDateKey } from '$lib/domain/dates';
 import { ensureNotificationPermission } from '$lib/domain/notifications';
 import { buildRRule, parseRRule, parseVirtualTaskId } from '$lib/domain/recurrence';
 import type { Task } from '$lib/domain/types';
+import { i18n } from '$lib/i18n';
+import { aiStore } from '$lib/stores/ai.svelte';
 import { plannerStore } from '$lib/stores/planner.svelte';
 import { uiStore } from '$lib/stores/ui.svelte';
 
@@ -752,6 +760,109 @@ class McpStore {
 		if (name === 'rollover_overdue') {
 			await plannerStore.rolloverOverdue();
 			return { ok: true, overdueCount: plannerStore.overdueCount };
+		}
+
+		if (name === 'get_schedule_availability') {
+			if (!isValidDateKey(args.startDate)) {
+				throw new Error('startDate (YYYY-MM-DD) es requerido.');
+			}
+			await aiStore.init();
+			const endDate = isValidDateKey(args.endDate) ? args.endDate : args.startDate;
+			const today = todayDateKey();
+			const nowMinute = getCurrentMinuteOfDay();
+			const minSlotMinutes =
+				typeof args.minSlotMinutes === 'number' && args.minSlotMinutes > 0
+					? Math.round(args.minSlotMinutes)
+					: undefined;
+			const respectCurrentTime =
+				typeof args.respectCurrentTime === 'boolean' ? args.respectCurrentTime : undefined;
+			const schedule = await queryScheduleRange(args.startDate, endDate);
+			const analyzed = analyzeScheduleRange(schedule.days, aiStore.behavior, {
+				todayKey: today,
+				nowMinute,
+				timeFormat: uiStore.timeFormat,
+				minSlotMinutes,
+				respectCurrentTime
+			});
+			return {
+				today,
+				currentTimeMinute: nowMinute,
+				currentTime: formatMinutes(nowMinute, uiStore.timeFormat),
+				startDate: schedule.startDate,
+				endDate: schedule.endDate,
+				planningConfig: aiStore.behavior,
+				totals: analyzed.totals,
+				days: analyzed.days.map((d) => ({
+					date: d.date,
+					label: d.label,
+					isToday: d.isToday,
+					analysis: d.analysis,
+					tasks: d.tasks
+				}))
+			};
+		}
+
+		if (name === 'get_ai_memory') {
+			await aiStore.init();
+			return {
+				enabled: aiStore.behavior.memoryEnabled,
+				memoryMarkdown: aiStore.memoryMarkdown,
+				behavior: aiStore.behavior
+			};
+		}
+
+		if (name === 'update_ai_memory') {
+			await aiStore.init();
+			if (typeof args.memoryMarkdown === 'string') {
+				await aiStore.setMemoryMarkdown(args.memoryMarkdown);
+				return {
+					ok: true,
+					memoryMarkdown: aiStore.memoryMarkdown,
+					applied: [{ op: 'replace_all', text: 'Updated full memory markdown' }]
+				};
+			}
+			const rawUpdates = Array.isArray(args.updates) ? args.updates : [];
+			const sanitized: AiMemoryUpdate[] = [];
+			for (const entry of rawUpdates) {
+				if (!entry || typeof entry !== 'object') continue;
+				const obj = entry as Record<string, unknown>;
+				const sec: AiMemorySection | undefined =
+					obj.section === 'facts' || obj.section === 'preferences' || obj.section === 'rules'
+						? obj.section
+						: undefined;
+				if (obj.op === 'add' && typeof obj.text === 'string' && obj.text.trim()) {
+					sanitized.push({ op: 'add', section: sec ?? 'preferences', text: obj.text.trim() });
+				} else if (
+					obj.op === 'replace' &&
+					typeof obj.match === 'string' &&
+					obj.match.trim() &&
+					typeof obj.text === 'string' &&
+					obj.text.trim()
+				) {
+					sanitized.push({
+						op: 'replace',
+						match: obj.match.trim(),
+						text: obj.text.trim(),
+						...(sec ? { section: sec } : {})
+					});
+				} else if (obj.op === 'remove' && typeof obj.match === 'string' && obj.match.trim()) {
+					sanitized.push({ op: 'remove', match: obj.match.trim() });
+				}
+			}
+			if (sanitized.length === 0) {
+				throw new Error('Debes indicar memoryMarkdown o al menos un elemento válido en updates.');
+			}
+			const { nextMarkdown, applied } = applyMemoryUpdatesToMarkdown(
+				aiStore.memoryMarkdown,
+				sanitized,
+				i18n.locale
+			);
+			await aiStore.setMemoryMarkdown(nextMarkdown);
+			return {
+				ok: true,
+				memoryMarkdown: aiStore.memoryMarkdown,
+				applied
+			};
 		}
 
 		throw new Error(`Herramienta MCP desconocida: ${name}`);

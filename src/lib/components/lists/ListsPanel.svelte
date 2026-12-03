@@ -11,13 +11,15 @@
 	import FolderInput from 'lucide-svelte/icons/folder-input';
 	import Pencil from 'lucide-svelte/icons/pencil';
 	import Plus from 'lucide-svelte/icons/plus';
+	import Sparkles from 'lucide-svelte/icons/sparkles';
 	import Trash2 from 'lucide-svelte/icons/trash-2';
 	import X from 'lucide-svelte/icons/x';
 	import { Button } from '$lib/components/ui/button';
 	import PaperLinesFiller from '$lib/components/tasks/PaperLinesFiller.svelte';
 	import TaskItem from '$lib/components/tasks/TaskItem.svelte';
 	import type { TaskList } from '$lib/domain/types';
-	import { t } from '$lib/i18n';
+	import { i18n, t } from '$lib/i18n';
+	import { aiStore } from '$lib/stores/ai.svelte';
 	import { plannerStore } from '$lib/stores/planner.svelte';
 	import { uiStore } from '$lib/stores/ui.svelte';
 	import { cn, focusOnMount, scrollFade } from '$lib/utils';
@@ -32,6 +34,14 @@
 	let dragOverTaskListId = $state<string | null>(null);
 	let draggingListId = $state<string | null>(null);
 	let listDropTarget = $state<{ listId: string; side: 'before' | 'after' } | null>(null);
+
+	function planListWithAi(list: TaskList) {
+		const prompt =
+			i18n.locale === 'es'
+				? `Revisa las tareas pendientes de mi lista "${list.title}", estima cuánto tiempo tomarían, evalúa si caben en los huecos libres de esta semana y propón cómo planificarlas (moviendo las tareas o creando bloques vinculados a la lista).`
+				: `Review pending tasks in my list "${list.title}", estimate how long they would take, check if they fit into this week's free slots, and propose how to schedule them (either moving tasks or creating linked focus blocks).`;
+		aiStore.openAssistantWithPrompt(prompt, { autoSend: true });
+	}
 
 	const selectedLabel = $derived.by(() => {
 		if (uiStore.activeSpaceId === null) return t('principalSpace');
@@ -495,6 +505,14 @@
 													>
 														<Archive class="size-3.5 text-muted-foreground" />
 														<span>{t('archiveList')}</span>
+													</DropdownMenu.Item>
+													<DropdownMenu.Item
+														disabled={rootTasks.length - completedCount <= 0}
+														onSelect={() => planListWithAi(list)}
+														class="flex cursor-pointer items-center gap-2 rounded-lg px-2.5 py-1.5 text-xs outline-none data-[highlighted]:bg-accent data-[disabled]:pointer-events-none data-[disabled]:opacity-45"
+													>
+														<Sparkles class="size-3.5 text-primary" />
+														<span>{t('aiPlanListAction')}</span>
 													</DropdownMenu.Item>
 													<DropdownMenu.Separator class="my-1 h-px bg-border/60" />
 													<DropdownMenu.Item

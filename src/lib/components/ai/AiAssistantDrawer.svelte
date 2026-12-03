@@ -1,18 +1,23 @@
 <script lang="ts">
 	import { onDestroy } from 'svelte';
 	import ArrowUp from 'lucide-svelte/icons/arrow-up';
+	import Brain from 'lucide-svelte/icons/brain';
 	import Check from 'lucide-svelte/icons/check';
 	import Eraser from 'lucide-svelte/icons/eraser';
 	import Mic from 'lucide-svelte/icons/mic';
 	import Settings from 'lucide-svelte/icons/settings';
 	import Sparkles from 'lucide-svelte/icons/sparkles';
 	import Square from 'lucide-svelte/icons/square';
+	import TriangleAlert from 'lucide-svelte/icons/triangle-alert';
+	import Undo2 from 'lucide-svelte/icons/undo-2';
 	import X from 'lucide-svelte/icons/x';
 	import { describeAiAction, PROVIDER_DEFAULTS } from '$lib/ai/client';
+	import { analyzeDaySchedule, getCurrentMinuteOfDay } from '$lib/ai/schedule-analysis';
 	import type { AiChatMessage, AiProposedAction } from '$lib/ai/types';
 	import { Button } from '$lib/components/ui/button';
 	import { Checkbox } from '$lib/components/ui/checkbox';
 	import { isTauriRuntime } from '$lib/db';
+	import { formatFriendlyDateLabel, getWeekDays, todayDateKey } from '$lib/domain/dates';
 	import { i18n, t } from '$lib/i18n';
 	import { aiStore } from '$lib/stores/ai.svelte';
 	import { plannerStore } from '$lib/stores/planner.svelte';
@@ -191,8 +196,170 @@
 		});
 	}
 
+	const quickSuggestions = $derived.by(() => {
+		if (!uiStore.aiOpen || aiStore.messages.length > 0) return [];
+		const today = todayDateKey();
+		const nowMinute = getCurrentMinuteOfDay();
+		const weekDays = getWeekDays(today, uiStore.weekStartsOn, i18n.locale, uiStore.visibleDays);
+
+		const todayUntimedCount = plannerStore.weekTasks.filter(
+			(task) =>
+				task.parentId === null &&
+				!task.completed &&
+				!task.isSkipped &&
+				task.scheduledDate === today &&
+				task.startMinute === null
+		).length;
+
+		let weekOverlapCount = 0;
+		let overloadedDayCount = 0;
+		for (const day of weekDays) {
+			const dayTasks = plannerStore.weekTasks
+				.filter((task) => task.parentId === null && !task.isSkipped && task.scheduledDate === day.dateKey)
+				.map((task) => ({
+					id: task.id,
+					title: task.title,
+					completed: task.completed,
+					hasSpecificTime: task.startMinute !== null,
+					time: null,
+					startMinute: task.startMinute,
+					durationMinutes: task.durationMinutes,
+					reminderMinute: null,
+					reminderTime: null,
+					notes: task.notes,
+					linkedListId: task.linkedListId,
+					linkedListTitle: null,
+					linkedSpaceId: task.linkedSpaceId,
+					linkedSpaceTitle: null,
+					isRecurring: Boolean(task.recurrenceId),
+					subtasks: []
+				}));
+			const analysis = analyzeDaySchedule(
+				{
+					date: day.dateKey,
+					label: day.weekdayLabel,
+					isToday: day.isToday,
+					taskCount: dayTasks.length,
+					tasks: dayTasks
+				},
+				aiStore.behavior,
+				{
+					todayKey: today,
+					nowMinute,
+					timeFormat: uiStore.timeFormat
+				}
+			);
+			weekOverlapCount += analysis.overlaps.length;
+			if (analysis.overDailyLimit) overloadedDayCount++;
+		}
+
+		const items: { label: string; prompt: string; highlight?: boolean }[] = [];
+		if (plannerStore.overdueCount > 0) {
+			items.push({
+				label: t('aiSuggestOverdue').replace('{count}', String(plannerStore.overdueCount)),
+				prompt: t('aiSuggestOverduePrompt'),
+				highlight: true
+			});
+		}
+		if (todayUntimedCount > 0) {
+			items.push({
+				label: t('aiSuggestTodayUntimed').replace('{count}', String(todayUntimedCount)),
+				prompt: t('aiSuggestTodayUntimedPrompt'),
+				highlight: true
+			});
+		}
+		if (weekOverlapCount > 0) {
+			items.push({
+				label: t('aiSuggestConflicts').replace('{count}', String(weekOverlapCount)),
+				prompt: t('aiSuggestConflictsPrompt'),
+				highlight: true
+			});
+		}
+		if (overloadedDayCount > 0) {
+			items.push({
+				label: t('aiSuggestOverload').replace('{count}', String(overloadedDayCount)),
+				prompt: t('aiSuggestOverloadPrompt'),
+				highlight: true
+			});
+		}
+
+		const evergreen: { label: string; prompt: string }[] = [
+			{ label: t('aiSuggestOrganizeWeek'), prompt: t('aiSuggestOrganizeWeekPrompt') },
+			{ label: t('aiSuggestOptimizeWeek'), prompt: t('aiSuggestOptimizeWeekPrompt') },
+			...(plannerStore.lists.length > 0
+				? [{ label: t('aiSuggestPlanList'), prompt: t('aiSuggestPlanListPrompt') }]
+				: []),
+			{ label: t('aiPromptToday'), prompt: t('aiPromptToday') }
+		];
+
+		for (const candidate of evergreen) {
+			if (items.length >= 4) break;
+			if (!items.some((item) => item.prompt === candidate.prompt)) {
+				items.push(candidate);
+			}
+		}
+
+		return items.slice(0, 5);
+	});
+
+	function groupMessageActions(msg: AiChatMessage): {
+		key: string;
+		dateLabel: string | null;
+		items: { action: AiProposedAction; idx: number }[];
+	}[] {
+		const actions = msg.actions ?? [];
+		if (actions.length === 0) return [];
+
+		const datedCount = actions.filter((_, idx) => Boolean(msg.actionDiffs?.[idx]?.targetDate)).length;
+		if (datedCount < 2) {
+			return [
+				{
+					key: 'all',
+					dateLabel: null,
+					items: actions.map((action, idx) => ({ action, idx }))
+				}
+			];
+		}
+
+		const byDate = new Map<string, { action: AiProposedAction; idx: number }[]>();
+		const other: { action: AiProposedAction; idx: number }[] = [];
+
+		actions.forEach((action, idx) => {
+			const targetDate = msg.actionDiffs?.[idx]?.targetDate;
+			if (targetDate) {
+				const bucket = byDate.get(targetDate);
+				if (bucket) bucket.push({ action, idx });
+				else byDate.set(targetDate, [{ action, idx }]);
+			} else {
+				other.push({ action, idx });
+			}
+		});
+
+		const groups = Array.from(byDate.entries())
+			.sort(([a], [b]) => a.localeCompare(b))
+			.map(([dateKey, items]) => ({
+				key: dateKey,
+				dateLabel: formatFriendlyDateLabel(dateKey, i18n.locale),
+				items
+			}));
+
+		if (other.length > 0) {
+			groups.push({
+				key: 'other',
+				dateLabel: t('aiOtherChanges'),
+				items: other
+			});
+		}
+
+		return groups;
+	}
+
 	$effect(() => {
 		if (uiStore.aiOpen) {
+			const pending = aiStore.consumePendingDraftPrompt();
+			if (pending) {
+				promptInput = pending;
+			}
 			queueMicrotask(() => {
 				inputEl?.focus();
 			});
@@ -324,13 +491,21 @@
 							<p class="text-xs leading-relaxed text-muted-foreground">{t('aiEmptyHint')}</p>
 						</div>
 						<div class="flex flex-col gap-2">
-							{#each [t('aiPromptToday'), t('aiPromptCreateSample'), t('aiPromptScheduleToday')] as sample (sample)}
+							{#each quickSuggestions as suggestion (suggestion.label)}
 								<button
 									type="button"
-									onclick={() => void submitPrompt(sample)}
-									class="rounded-lg border bg-card px-3 py-2 text-left text-xs text-foreground transition-colors hover:bg-accent cursor-pointer"
+									onclick={() => void submitPrompt(suggestion.prompt)}
+									class={cn(
+										'flex items-center justify-between gap-2 rounded-lg border px-3 py-2 text-left text-xs transition-colors hover:bg-accent cursor-pointer',
+										suggestion.highlight
+											? 'border-primary/30 bg-primary/5 text-foreground'
+											: 'bg-card text-foreground'
+									)}
 								>
-									{sample}
+									<span class="min-w-0 flex-1">{suggestion.label}</span>
+									{#if suggestion.highlight}
+										<Sparkles class="size-3.5 shrink-0 text-primary" />
+									{/if}
 								</button>
 							{/each}
 						</div>
@@ -351,13 +526,64 @@
 									</div>
 								{/if}
 
+								{#if msg.memoryChange && msg.memoryChange.applied.length > 0}
+									<div class="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-border/70 bg-muted/35 px-2.5 py-1.5 text-[11px]">
+										<div class="flex min-w-0 flex-1 items-start gap-1.5">
+											<Brain class="mt-0.5 size-3.5 shrink-0 text-primary" />
+											<span
+												class={cn(
+													'min-w-0 text-muted-foreground',
+													msg.memoryChange.undone && 'line-through opacity-60'
+												)}
+											>
+												<strong class="font-medium text-foreground">
+													{msg.memoryChange.undone ? t('aiMemoryReverted') : t('aiMemoryUpdated')}:
+												</strong>
+												{msg.memoryChange.applied.map((c) => c.text).join(' · ')}
+											</span>
+										</div>
+										<div class="flex shrink-0 items-center gap-1">
+											{#if !msg.memoryChange.undone}
+												<button
+													type="button"
+													onclick={() => void aiStore.undoMemoryChange(msg.id)}
+													class="inline-flex items-center gap-1 rounded px-1.5 py-0.5 text-[11px] font-medium text-muted-foreground transition-colors hover:bg-accent hover:text-foreground cursor-pointer"
+												>
+													<Undo2 class="size-3" />
+													{t('undo')}
+												</button>
+											{/if}
+											<button
+												type="button"
+												onclick={() => {
+													aiStore.settingsTab = 'memory';
+													uiStore.closeAi();
+													uiStore.openSettings('ai');
+												}}
+												class="rounded px-1.5 py-0.5 text-[11px] font-medium text-primary transition-colors hover:bg-accent cursor-pointer"
+											>
+												{t('edit')}
+											</button>
+										</div>
+									</div>
+								{/if}
+
 								{#if msg.actions && msg.actions.length > 0}
 									{@const selected = msg.selectedIndices ?? []}
+									{@const actionGroups = groupMessageActions(msg)}
 									<div class="space-y-2 rounded-xl border bg-muted/30 p-3">
-										<div class="flex items-center justify-between gap-2">
-											<span class="text-[11px] font-semibold uppercase tracking-wider text-muted-foreground">
-												{t('aiProposedActions')} ({msg.actions.length})
-											</span>
+										<div class="flex flex-wrap items-center justify-between gap-2">
+											<div class="flex flex-wrap items-center gap-1.5">
+												<span class="text-[11px] font-semibold uppercase tracking-wider text-muted-foreground">
+													{t('aiProposedActions')} ({msg.actions.length})
+												</span>
+												{#if msg.proposalSummary && msg.proposalSummary.conflictCount > 0 && !msg.applied && !msg.cancelled}
+													<span class="inline-flex items-center gap-1 rounded-full bg-amber-500/15 px-2 py-0.5 text-[10px] font-medium text-amber-700 dark:text-amber-300">
+														<TriangleAlert class="size-3" />
+														{msg.proposalSummary.conflictCount}
+													</span>
+												{/if}
+											</div>
 											{#if msg.applied && msg.applySummary}
 												<span class="inline-flex items-center gap-1 text-[11px] font-medium text-emerald-600 dark:text-emerald-400">
 													<Check class="size-3" />
@@ -371,31 +597,58 @@
 											{/if}
 										</div>
 
-										<div class="space-y-1.5">
-											{#each msg.actions as action, idx (`${msg.id}-${idx}`)}
-												{@const checked = selected.includes(idx)}
-												<div
-													class={cn(
-														'flex items-start gap-2 rounded-lg border bg-background px-2.5 py-2 text-xs',
-														action.type === 'delete_task' && 'border-destructive/30'
-													)}
-												>
-													<div class="pt-0.5">
-														<Checkbox
-															{checked}
-															disabled={Boolean(msg.applied || msg.applying || msg.cancelled)}
-															onCheckedChange={() => aiStore.toggleActionSelection(msg.id, idx)}
-														/>
-													</div>
-													<span
-														class={cn(
-															'min-w-0 flex-1 leading-snug',
-															action.type === 'delete_task' && 'text-destructive',
-															msg.cancelled && 'opacity-55 line-through'
-														)}
-													>
-														{describeActionForMessage(action, msg)}
-													</span>
+										<div class="space-y-2">
+											{#each actionGroups as group (group.key)}
+												<div class="space-y-1.5">
+													{#if group.dateLabel}
+														<div class="px-0.5 text-[11px] font-medium text-muted-foreground">
+															{group.dateLabel}
+														</div>
+													{/if}
+													{#each group.items as { action, idx } (`${msg.id}-${idx}`)}
+														{@const checked = selected.includes(idx)}
+														{@const diff = msg.actionDiffs?.[idx]}
+														{@const warnings = msg.actionWarnings?.[idx]}
+														<div
+															class={cn(
+																'flex items-start gap-2 rounded-lg border bg-background px-2.5 py-2 text-xs',
+																action.type === 'delete_task' && 'border-destructive/30',
+																warnings && warnings.length > 0 && !msg.applied && !msg.cancelled && 'border-amber-500/40'
+															)}
+														>
+															<div class="pt-0.5">
+																<Checkbox
+																	{checked}
+																	disabled={Boolean(msg.applied || msg.applying || msg.cancelled)}
+																	onCheckedChange={() => aiStore.toggleActionSelection(msg.id, idx)}
+																/>
+															</div>
+															<div class="min-w-0 flex-1 space-y-0.5">
+																<span
+																	class={cn(
+																		'block leading-snug',
+																		action.type === 'delete_task' && 'text-destructive',
+																		msg.cancelled && 'opacity-55 line-through'
+																	)}
+																>
+																	{describeActionForMessage(action, msg)}
+																</span>
+																{#if diff?.before && diff?.after}
+																	<div class="text-[11px] text-muted-foreground">
+																		{diff.before} → {diff.after}
+																	</div>
+																{/if}
+																{#if warnings && warnings.length > 0 && !msg.applied && !msg.cancelled}
+																	{#each warnings as warning (warning)}
+																		<div class="flex items-center gap-1 text-[11px] text-amber-600 dark:text-amber-400">
+																			<TriangleAlert class="size-3 shrink-0" />
+																			<span>{warning}</span>
+																		</div>
+																	{/each}
+																{/if}
+															</div>
+														</div>
+													{/each}
 												</div>
 											{/each}
 										</div>
@@ -431,7 +684,7 @@
 					{#if aiStore.isLoading}
 						<div class="flex items-center gap-2 text-xs text-muted-foreground">
 							<Sparkles class="size-3.5 animate-pulse" />
-							<span>{t('aiThinking')}</span>
+							<span>{aiStore.loadingStatus ?? t('aiThinking')}</span>
 						</div>
 					{/if}
 				{/if}

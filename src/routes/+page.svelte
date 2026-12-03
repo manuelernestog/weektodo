@@ -18,6 +18,7 @@
 	import { checkDueReminders, sendTaskReminder } from '$lib/domain/notifications';
 	import { t } from '$lib/i18n';
 	import { plannerStore } from '$lib/stores/planner.svelte';
+	import { aiStore } from '$lib/stores/ai.svelte';
 	import { backupStore } from '$lib/stores/backup.svelte';
 	import { syncStore } from '$lib/stores/sync.svelte';
 	import { uiStore } from '$lib/stores/ui.svelte';
@@ -63,6 +64,7 @@
 					await Promise.all([plannerStore.refreshSpaces(), plannerStore.refreshAllTaskViews()]);
 				});
 				await backupStore.init();
+				await aiStore.init();
 				await mcpStore.init();
 			})
 			.catch(() => {

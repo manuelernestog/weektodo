@@ -12,6 +12,7 @@
 	import { todayDateKey } from '$lib/domain/dates';
 	import { i18n, t } from '$lib/i18n';
 	import { backupStore, type BackupFrequency } from '$lib/stores/backup.svelte';
+	import { aiStore } from '$lib/stores/ai.svelte';
 	import { plannerStore } from '$lib/stores/planner.svelte';
 	import { uiStore } from '$lib/stores/ui.svelte';
 
@@ -91,6 +92,7 @@
 				return;
 			}
 			const imported = await plannerStore.importBackup(result.text);
+			await aiStore.init(true);
 			onStatus(`${t('importSuccess')}: ${imported.lists} listas · ${imported.tasks} tareas`, false);
 		} catch (err) {
 			onStatus(err instanceof Error ? err.message : t('importInvalid'), true);
@@ -105,6 +107,7 @@
 		try {
 			const text = await file.text();
 			const result = await plannerStore.importBackup(text);
+			await aiStore.init(true);
 			onStatus(`${t('importSuccess')}: ${result.lists} listas · ${result.tasks} tareas`, false);
 		} catch (err) {
 			onStatus(err instanceof Error ? err.message : t('importInvalid'), true);

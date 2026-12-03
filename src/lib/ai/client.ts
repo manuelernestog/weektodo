@@ -1,9 +1,17 @@
 import { invoke } from '@tauri-apps/api/core';
 import { isTauriRuntime } from '$lib/db';
-import { formatMinutes } from '$lib/domain/dates';
+import { formatMinutes, formatTimeRange } from '$lib/domain/dates';
 import { buildRRule, formatRecurrenceSummary, parseRRule } from '$lib/domain/recurrence';
 import type { Locale } from '$lib/i18n';
-import type { AiConfig, AiContextQuery, AiProposedAction, AiProviderId } from './types';
+import type {
+	AiBehaviorConfig,
+	AiConfig,
+	AiContextQuery,
+	AiMemorySection,
+	AiMemoryUpdate,
+	AiProposedAction,
+	AiProviderId
+} from './types';
 
 export const PROVIDER_DEFAULTS: Record<
 	AiProviderId,
@@ -199,6 +207,33 @@ const AI_READ_TOOLS = [
 			type: 'object',
 			properties: {}
 		}
+	},
+	{
+		name: 'get_schedule_availability',
+		description:
+			'Analyze schedule availability for any date range YYYY-MM-DD using the user planning window, buffer, and daily limit: returns free time slots (freeSlots), busy/free minutes, untimed counts, and overlaps per day.',
+		parameters: {
+			type: 'object',
+			properties: {
+				startDate: {
+					type: 'string',
+					description: 'Start date YYYY-MM-DD (inclusive).'
+				},
+				endDate: {
+					type: 'string',
+					description: 'End date YYYY-MM-DD (inclusive; defaults to startDate).'
+				},
+				minSlotMinutes: {
+					type: 'number',
+					description: 'Minimum free slot length in minutes to include (default 15).'
+				},
+				respectCurrentTime: {
+					type: 'boolean',
+					description: 'If true (default), exclude past hours when startDate includes today.'
+				}
+			},
+			required: ['startDate']
+		}
 	}
 ] as const;
 
@@ -244,6 +279,15 @@ function toolCallToContextQuery(name: string, args: Record<string, unknown>): Ai
 	}
 	if (name === 'get_overdue_tasks') {
 		return { type: 'overdue_tasks' };
+	}
+	if (name === 'get_schedule_availability') {
+		return sanitizeContextQuery({
+			type: 'schedule_availability',
+			startDate: args.startDate,
+			endDate: args.endDate,
+			minSlotMinutes: args.minSlotMinutes,
+			respectCurrentTime: args.respectCurrentTime
+		});
 	}
 	return null;
 }
@@ -335,7 +379,7 @@ async function callProviderRaw(
 		const baseUrl = normalizeBaseUrl(config.baseUrl, PROVIDER_DEFAULTS.anthropic.baseUrl);
 		const body: Record<string, unknown> = {
 			model,
-			max_tokens: 1500,
+			max_tokens: 4096,
 			system: systemPrompt,
 			messages: rawMessages
 		};
@@ -798,6 +842,63 @@ function sanitizeContextQuery(raw: unknown): AiContextQuery | null {
 	if (obj.type === 'overdue_tasks') {
 		return { type: 'overdue_tasks' };
 	}
+	if (obj.type === 'schedule_availability') {
+		const startDate =
+			typeof obj.startDate === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(obj.startDate)
+				? obj.startDate
+				: null;
+		if (!startDate) return null;
+		const endDate =
+			typeof obj.endDate === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(obj.endDate)
+				? obj.endDate
+				: startDate;
+		const minSlotMinutes =
+			typeof obj.minSlotMinutes === 'number' && obj.minSlotMinutes > 0
+				? Math.round(obj.minSlotMinutes)
+				: undefined;
+		const respectCurrentTime =
+			typeof obj.respectCurrentTime === 'boolean' ? obj.respectCurrentTime : undefined;
+		return {
+			type: 'schedule_availability',
+			startDate,
+			endDate,
+			...(minSlotMinutes !== undefined ? { minSlotMinutes } : {}),
+			...(respectCurrentTime !== undefined ? { respectCurrentTime } : {})
+		};
+	}
+	return null;
+}
+
+function sanitizeMemorySection(raw: unknown): AiMemorySection | undefined {
+	if (raw === 'facts' || raw === 'preferences' || raw === 'rules') return raw;
+	return undefined;
+}
+
+function sanitizeMemoryUpdate(raw: unknown): AiMemoryUpdate | null {
+	if (!raw || typeof raw !== 'object') return null;
+	const obj = raw as Record<string, unknown>;
+	if (obj.op === 'add' && typeof obj.text === 'string' && obj.text.trim()) {
+		const section = sanitizeMemorySection(obj.section) ?? 'preferences';
+		return { op: 'add', section, text: obj.text.trim() };
+	}
+	if (
+		obj.op === 'replace' &&
+		typeof obj.match === 'string' &&
+		obj.match.trim() &&
+		typeof obj.text === 'string' &&
+		obj.text.trim()
+	) {
+		const section = sanitizeMemorySection(obj.section);
+		return {
+			op: 'replace',
+			match: obj.match.trim(),
+			text: obj.text.trim(),
+			...(section ? { section } : {})
+		};
+	}
+	if (obj.op === 'remove' && typeof obj.match === 'string' && obj.match.trim()) {
+		return { op: 'remove', match: obj.match.trim() };
+	}
 	return null;
 }
 
@@ -817,30 +918,47 @@ function parseAssistantQuery(rawText: string): AiContextQuery | null {
 	return null;
 }
 
-function parseAssistantJson(rawText: string): { reply: string; actions: AiProposedAction[] } {
+function parseAssistantJson(rawText: string): {
+	reply: string;
+	actions: AiProposedAction[];
+	memoryUpdates: AiMemoryUpdate[];
+} {
 	const cleaned = rawText.trim();
 	for (const candidate of extractJsonCandidates(cleaned)) {
 		try {
-			const parsed = JSON.parse(candidate) as { reply?: unknown; actions?: unknown };
-			if (parsed && typeof parsed === 'object' && ('reply' in parsed || 'actions' in parsed)) {
+			const parsed = JSON.parse(candidate) as {
+				reply?: unknown;
+				actions?: unknown;
+				memoryUpdates?: unknown;
+			};
+			if (
+				parsed &&
+				typeof parsed === 'object' &&
+				('reply' in parsed || 'actions' in parsed || 'memoryUpdates' in parsed)
+			) {
 				const reply = typeof parsed.reply === 'string' ? parsed.reply : '';
 				const rawActions = Array.isArray(parsed.actions) ? parsed.actions : [];
 				const actions = rawActions
 					.map(sanitizeAction)
 					.filter((a): a is AiProposedAction => a !== null);
+				const rawMemory = Array.isArray(parsed.memoryUpdates) ? parsed.memoryUpdates : [];
+				const memoryUpdates = rawMemory
+					.map(sanitizeMemoryUpdate)
+					.filter((m): m is AiMemoryUpdate => m !== null);
 				return {
 					reply: reply || (actions.length > 0 ? '...' : cleaned),
-					actions
+					actions,
+					memoryUpdates
 				};
 			}
 		} catch {
 		}
 	}
 
-	return { reply: cleaned, actions: [] };
+	return { reply: cleaned, actions: [], memoryUpdates: [] };
 }
 
-const MAX_QUERY_ROUNDS = 4;
+const MAX_QUERY_ROUNDS = 6;
 
 export async function requestAiAssistant(
 	config: AiConfig,
@@ -848,28 +966,46 @@ export async function requestAiAssistant(
 	history: { role: 'user' | 'assistant'; content: string }[],
 	contextJson: string,
 	locale: Locale,
-	onQuery?: (query: AiContextQuery) => Promise<{ resultJson: string; titles?: Record<string, string> }>
-): Promise<{ reply: string; actions: AiProposedAction[]; resolvedTitles: Record<string, string> }> {
+	options?: {
+		behavior?: AiBehaviorConfig;
+		memoryMarkdown?: string;
+		onQuery?: (query: AiContextQuery) => Promise<{ resultJson: string; titles?: Record<string, string> }>;
+		onProgress?: (query: AiContextQuery) => void;
+	}
+): Promise<{
+	reply: string;
+	actions: AiProposedAction[];
+	memoryUpdates: AiMemoryUpdate[];
+	resolvedTitles: Record<string, string>;
+}> {
+	const onQuery = options?.onQuery;
+	const onProgress = options?.onProgress;
+	const behavior = options?.behavior;
+	const memoryMarkdown = options?.memoryMarkdown?.trim() ?? '';
+	const memoryEnabled = behavior?.memoryEnabled ?? true;
+
 	const fallbackLang = locale === 'es' ? 'Spanish' : 'English';
 	const langInstruction = `Respond in the same language the user writes in (if unclear, default to ${fallbackLang}).`;
 
-	const systemPrompt = [
-		'You are the planning assistant inside WeekToDo, a minimalist weekly planner & board app.',
+	const systemLines = [
+		'You are the intelligent planning assistant inside WeekToDo, a minimalist, local-first weekly planner & board app.',
 		langInstruction,
 		'Database lookup rules (READ FIRST):',
-		'- The initial JSON context gives you "calendar" (today, currentWeek, nextWeek, currentMonth, nextMonth), "upcomingDays" (this week + next week), "overdueCount" (number of overdue pending tasks), "spaces", and a lightweight "lists" index (id, title, spaceId, pendingCount, completedCount — WITHOUT task items).',
-		'- Whenever the user asks about ANY date, week, or month NOT covered by "upcomingDays" (e.g. next month, a specific future/past date), asks about tasks inside a list or space, asks about overdue tasks (when overdueCount > 0), or searches by keyword, you MUST call the lookup tools FIRST before answering:',
+		'- The initial JSON context gives you "today", "currentTimeMinute", "currentTime", "planningConfig", "calendar" (currentWeek, nextWeek, currentMonth, nextMonth), "upcomingDays" (this week + next week, each day including precomputed "analysis" with freeSlots, busyMinutes, freeMinutes, untimedCount, overlaps, overDailyLimit), "overdueCount", "spaces", and a lightweight "lists" index (id, title, spaceId, pendingCount, completedCount — WITHOUT task items).',
+		'- Whenever the user asks about ANY date, week, or month NOT covered by "upcomingDays", asks about tasks inside a list or space, asks about overdue tasks (when overdueCount > 0), or searches by keyword, you MUST call the lookup tools FIRST before answering:',
 		'  * get_tasks_in_range(startDate, endDate)',
+		'  * get_schedule_availability(startDate, endDate?, minSlotMinutes?, respectCurrentTime?)',
 		'  * get_list_tasks(listId?, listTitle?, spaceId?, spaceTitle?, includeCompleted?)',
 		'  * search_tasks(query)',
 		'  * get_overdue_tasks()',
-		'- If native tool calls are unavailable in your environment, output ONLY {"query":{"type":"schedule_range"|"list_tasks"|"search_tasks"|"overdue_tasks",...}} and wait for the result.',
-		'- NEVER guess list contents from counts alone, NEVER say a date or month is outside your window, and NEVER mention internal JSON names like "upcomingDays", "overdueCount", "activeViewWeek", or "calendar" in your reply.',
+		'- If native tool calls are unavailable in your environment, output ONLY {"query":{"type":"schedule_range"|"schedule_availability"|"list_tasks"|"search_tasks"|"overdue_tasks",...}} and wait for the result.',
+		'- NEVER guess list contents from counts alone, NEVER say a date or month is outside your window, and NEVER mention internal JSON names like "upcomingDays", "overdueCount", "activeViewWeek", "planningConfig", or "freeSlots" in your reply.',
 		'Final output format:',
 		'- Once you have all data you need, reply ONLY with a valid JSON object (no markdown outside JSON):',
-		'  {"reply":"short helpful explanation for the user","actions":[...]}',
-		'- If the user only asks a question or summary, return "actions": [].',
-		'- If the user asks to create, schedule, update, complete, move, or delete tasks/lists, include the exact operations in "actions".',
+		'  {"reply":"short helpful explanation for the user","actions":[...],"memoryUpdates":[...]}',
+		'- "memoryUpdates" is optional (omit or pass [] when nothing durable was learned).',
+		'- If the user only asks a question, review, or suggestions, return "actions": [].',
+		'- If the user asks to create, schedule, update, complete, move, reorganize, or delete tasks/lists, include the exact operations in "actions".',
 		'Supported actions:',
 		'- {"type":"create_task","title":"...","scheduledDate":"YYYY-MM-DD" (OR "listId":"..." OR "listTitle":"..." — NEVER scheduledDate with a list),"startMinute":0..1439 or null,"durationMinutes":number or null,"reminderMinute":0..1439 or null,"reminderOffsetMinutes":number>=0 or null,"linkedListId":optional,"linkedListTitle":optional,"linkedSpaceId":optional,"linkedSpaceTitle":optional,"notes":string or null,"subtasks":["..."],"rrule":string or null,"recurrenceEndDate":"YYYY-MM-DD" or null}',
 		'- {"type":"update_task","taskId":"REAL_ID_FROM_CONTEXT","title":optional,"notes":optional,"startMinute":optional,"durationMinutes":optional,"reminderMinute":0..1439 or null (to clear),"reminderOffsetMinutes":number>=0 or null,"linkedListId":optional,"linkedListTitle":optional,"linkedSpaceId":optional,"linkedSpaceTitle":optional,"rrule":optional (or null to stop repeating),"recurrenceEndDate":optional,"scope":"single"|"future"|"all" (optional for recurring tasks)}',
@@ -882,19 +1018,40 @@ export async function requestAiAssistant(
 		'- {"type":"delete_list","listId":"REAL_LIST_ID"}',
 		'- {"type":"create_subtask","parentTaskId":"REAL_ROOT_TASK_ID","title":"..."}',
 		'- {"type":"rollover_overdue"}',
-		'Rules:',
-		'1. Actions in "actions" are ONLY proposals waiting for the user to review and confirm — they have NOT been executed yet. Whenever "actions" is non-empty, phrase "reply" as a proposal (e.g. "Aquí tienes la propuesta para..." / "Propongo crear..." or "Here is the proposal to...") and invite confirmation. NEVER claim it is already done in past tense (never say "He creado...", "Listo, moví...", "I have created...").',
+		'Planning & scheduling intelligence rules:',
+		'1. Time & Duration Hierarchy: (a) User-specified time/duration always wins; (b) User memory preferences/rules apply next; (c) Semantic common sense from the task itself (e.g. quick call ~15–20m, deep work/study ~60–120m, errands ~30–45m). If a task depends on an unknown external constraint (e.g. picking someone up from work with no known exit time), ask briefly or propose it without a fixed hour (startMinute: null) instead of inventing an arbitrary time; (d) Use planningConfig.defaultDurationMinutes only as fallback when duration is genuinely ambiguous.',
+		'2. Precomputed Availability: Always place new or newly-timed tasks inside analysis.freeSlots (which already respect planStartHour..planEndHour, activeDays, bufferMinutes, and currentTimeMinute on today). Never schedule in the past on today unless the user explicitly asks. Watch analysis.overDailyLimit and avoid overloading a single day when other active days have free capacity.',
+		'3. Reorganizing Untimed Tasks vs Rescheduling Existing Blocks: When organizing untimed tasks or auto-scheduling, fit them into freeSlots WITHOUT moving already-timed blocks. Only propose moving or shortening existing timed blocks when there is no room and the user asks to make space / rebalance (or when planningConfig.allowRescheduleExisting is true). Even then, protect fixed commitments (appointments, meetings, recurring events, tasks with reminders) unless explicitly told otherwise, and clearly list any moved/shortened blocks in "reply".',
+		'4. Auditing & Optimizing the Week: When asked to review/optimize the week without applying edits, return "actions": [] and give specific, actionable observations backed by real tasks (overloaded days vs light days, overlaps, back-to-back blocks without breaks, overdue items, untimed pileups) and offer to prepare a proposal if they want.',
+		'5. Planning a List into a Day or Week: First call get_list_tasks (and get_schedule_availability if outside upcomingDays). Estimate realistic durations for the pending items, sum total required minutes vs available freeMinutes in the requested window, and warn clearly if it does not fit. Support both workflows: (a) moving individual list tasks into scheduled days/slots via move_task, OR (b) creating scheduled focus blocks linked to the list (create_task with linkedListId/linkedListTitle) when the user prefers keeping the list intact or per memory preferences.',
+		'General rules:',
+		'1. Actions in "actions" are ONLY proposals waiting for the user to review and confirm — they have NOT been executed yet. Whenever "actions" is non-empty, phrase "reply" as a proposal (e.g. "Aquí tienes la propuesta..." / "Propongo..." or "Here is the proposal...") and invite confirmation. NEVER claim it is already done in past tense.',
 		'2. NEVER invent a taskId, listId, or spaceId. Use only IDs present in the context or in database query results. When creating a new space AND lists/blocks inside it in the same response, put "create_space" FIRST and set "spaceTitle" / "linkedSpaceTitle". When creating a new list AND creating/moving tasks into it in the same response, put "create_list" FIRST and set "listTitle" to that exact list title on each task (do NOT put a fake id or title inside "listId").',
 		'3. NEVER mention raw IDs or UUIDs in "reply" — always refer to tasks, lists, and spaces by their human-readable "title". Only use IDs inside "actions".',
-		'4. In any returned "days" or "daysWithTasks", each day has "taskCount" and "tasks". Tasks with "startMinute": null / "hasSpecificTime": false ARE scheduled for that day (all-day / unscheduled-hour tasks) and MUST always be counted and listed when answering about a day\'s tasks.',
-		'5. Tasks may include a "subtasks" array ([{id, title, completed}]). Include subtasks when summarizing a task or answering about subtasks; you can also complete, update, delete, or add subtasks using "create_subtask".',
+		'4. In any returned "days" or "daysWithTasks", tasks with "startMinute": null / "hasSpecificTime": false ARE scheduled for that day (all-day / untimed tasks) and MUST always be counted and listed when summarizing a day.',
+		'5. Tasks may include a "subtasks" array ([{id, title, completed}]). Include subtasks when summarizing a task; you can complete, update, delete, or add subtasks using "create_subtask".',
 		'6. For recurring / repeating tasks ("todos los días", "de lunes a viernes", "cada semana", "cada año", etc.), set "rrule" instead of creating duplicate single tasks. RRULE examples: daily -> "FREQ=DAILY"; Mon–Fri -> "FREQ=WEEKLY;BYDAY=MO,TU,WE,TH,FR"; specific weekdays (SU,MO,TU,WE,TH,FR,SA) -> "FREQ=WEEKLY;BYDAY=MO,WE,FR"; monthly -> "FREQ=MONTHLY"; yearly -> "FREQ=YEARLY" (optional ;INTERVAL=N). Recurring tasks MUST use "scheduledDate" (start date, default today), NEVER "listId".',
 		'7. Every create_task must belong EITHER to scheduledDate OR to listId (not both). If no list or date is specified, default to today. Focus blocks scheduled on a day can optionally link to a list (linkedListId/linkedListTitle) or a space (linkedSpaceId/linkedSpaceTitle), mutually exclusive.',
-		'8. startMinute and reminderMinute are minutes since midnight (e.g. 09:00 = 540, 14:30 = 870). If startMinute is set, durationMinutes must be > 0 (default 60). Reminders only apply to scheduled tasks (with scheduledDate): use "reminderMinute" for an exact time or "reminderOffsetMinutes" (e.g. 15 = 15 min before startMinute); set reminderMinute: null to clear. Use "rollover_overdue" when the user asks to move all overdue tasks to today.',
-		'',
-		`Current planner context (JSON):`,
-		contextJson
-	].join('\n');
+		'8. startMinute and reminderMinute are minutes since midnight (e.g. 09:00 = 540, 14:30 = 870). If startMinute is set, durationMinutes must be > 0. Reminders only apply to scheduled tasks (with scheduledDate): use "reminderMinute" for an exact time or "reminderOffsetMinutes" (e.g. 15 = 15 min before startMinute); set reminderMinute: null to clear. Use "rollover_overdue" when the user asks to move all overdue tasks to today.'
+	];
+
+	if (memoryEnabled) {
+		systemLines.push(
+			'User Memory rules:',
+			'- You have a persistent Markdown memory for durable user context across 3 sections: "facts" (stable life/work context), "preferences" (soft scheduling/style preferences), and "rules" (hard scheduling boundaries or recurring window constraints like lunch 13:00-14:00 or Fridays until 14:00).',
+			'- When the user reveals a durable fact, preference, or scheduling rule, emit concise entries in "memoryUpdates":',
+			'  * {"op":"add","section":"facts"|"preferences"|"rules","text":"short bullet"}',
+			'  * {"op":"replace","match":"substring of existing bullet","text":"updated bullet","section":optional}',
+			'  * {"op":"remove","match":"substring of existing bullet"}',
+			'- NEVER save one-off tasks, temporary errands, or greetings in memory. Fixed recurring calendar events (e.g. gym Tue/Thu 18:00) belong in the calendar via create_task with rrule, NOT in memory. Keep memory concise (~25-30 bullets max) by replacing/merging duplicates.'
+		);
+		if (memoryMarkdown) {
+			systemLines.push('', 'Current User Memory (Markdown):', memoryMarkdown);
+		}
+	}
+
+	systemLines.push('', 'Current planner context (JSON):', contextJson);
+	const systemPrompt = systemLines.join('\n');
 
 	const turnMessages: unknown[] = [
 		...history.slice(-8),
@@ -917,6 +1074,7 @@ export async function requestAiAssistant(
 					});
 					continue;
 				}
+				onProgress?.(q);
 				const qr = await onQuery(q);
 				if (qr.titles) {
 					Object.assign(resolvedTitles, qr.titles);
@@ -975,6 +1133,7 @@ export async function requestAiAssistant(
 		const fallbackQuery = parseAssistantQuery(response.text);
 		if (!fallbackQuery) break;
 
+		onProgress?.(fallbackQuery);
 		const queryResult = await onQuery(fallbackQuery);
 		if (queryResult.titles) {
 			Object.assign(resolvedTitles, queryResult.titles);
@@ -986,7 +1145,7 @@ export async function requestAiAssistant(
 				content: [
 					'Database query result (JSON):',
 					queryResult.resultJson,
-					'Now respond to the user request using ONLY valid JSON {"reply":"...","actions":[...]}.'
+					'Now respond to the user request using ONLY valid JSON {"reply":"...","actions":[...],"memoryUpdates":[...]}.'
 				].join('\n')
 			}
 		);
@@ -1067,7 +1226,7 @@ export function describeAiAction(
 	if (action.type === 'create_task') {
 		const where = action.scheduledDate
 			? action.startMinute !== null && action.startMinute !== undefined
-				? `${action.scheduledDate} ${formatMinutes(action.startMinute, lookup.timeFormat)}`
+				? `${action.scheduledDate} ${formatTimeRange(action.startMinute, action.durationMinutes ?? 60, lookup.timeFormat)}`
 				: action.scheduledDate
 			: action.listTitle
 				? action.listTitle
@@ -1129,7 +1288,7 @@ export function describeAiAction(
 		);
 		const dest = action.scheduledDate
 			? action.startMinute !== undefined && action.startMinute !== null
-				? `${action.scheduledDate} ${formatMinutes(action.startMinute, lookup.timeFormat)}`
+				? `${action.scheduledDate} ${formatTimeRange(action.startMinute, action.durationMinutes ?? 60, lookup.timeFormat)}`
 				: action.scheduledDate
 			: action.listTitle
 				? action.listTitle

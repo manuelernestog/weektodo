@@ -14,37 +14,22 @@ import type { RecurrenceRule, Space, Task, TaskList } from '$lib/domain/types';
 import { i18n } from '$lib/i18n';
 import { plannerStore } from '$lib/stores/planner.svelte';
 import { uiStore } from '$lib/stores/ui.svelte';
-import type { AiContextQuery } from './types';
+import type {
+	AiBehaviorConfig,
+	AiContextQuery,
+	AiDaySummary,
+	AiDayTaskItem
+} from './types';
+import {
+	analyzeScheduleRange,
+	defaultAiBehavior,
+	getCurrentMinuteOfDay
+} from './schedule-analysis';
+
+export type { AiDaySummary, AiDayTaskItem };
 
 const MAX_QUERY_RANGE_DAYS = 62;
 const VIRTUAL_SUB_PREFIX = 'virtualsub:';
-
-export interface AiDayTaskItem {
-	id: string;
-	title: string;
-	completed: boolean;
-	hasSpecificTime: boolean;
-	time: string | null;
-	startMinute: number | null;
-	durationMinutes: number | null;
-	reminderMinute: number | null;
-	reminderTime: string | null;
-	notes: string | null;
-	linkedListId: string | null;
-	linkedListTitle: string | null;
-	linkedSpaceId: string | null;
-	linkedSpaceTitle: string | null;
-	isRecurring: boolean;
-	subtasks: { id: string; title: string; completed: boolean }[];
-}
-
-export interface AiDaySummary {
-	date: string;
-	label: string;
-	isToday: boolean;
-	taskCount: number;
-	tasks: AiDayTaskItem[];
-}
 
 export interface AiListSummary {
 	id: string;
@@ -563,11 +548,20 @@ function collectSpaceTitles(spaces: Space[], titles: Record<string, string>) {
 	}
 }
 
-export async function buildFullPlannerContext(): Promise<{
+export async function buildFullPlannerContext(behavior?: AiBehaviorConfig): Promise<{
 	contextJson: string;
 	titles: Record<string, string>;
+	upcomingDays: AiDaySummary[];
 }> {
 	const today = todayDateKey();
+	const nowMinute = getCurrentMinuteOfDay();
+	const effectiveBehavior =
+		behavior ??
+		defaultAiBehavior({
+			startHour: uiStore.blockStartHour,
+			endHour: uiStore.blockEndHour,
+			visibleDays: uiStore.visibleDays
+		});
 
 	const currentWeekBounds = getWeekQueryBounds(today, uiStore.weekStartsOn);
 	const windowStart = currentWeekBounds.startDate;
@@ -614,9 +608,33 @@ export async function buildFullPlannerContext(): Promise<{
 	const currentMonthBounds = formatMonthBounds(currentYear, currentMonthIndex);
 	const nextMonthBounds = formatMonthBounds(nextMonthDate.getFullYear(), nextMonthDate.getMonth());
 
+	const upcomingAnalyzed = analyzeScheduleRange(upcomingSchedule.days, effectiveBehavior, {
+		todayKey: today,
+		nowMinute,
+		timeFormat: uiStore.timeFormat
+	});
+	const activeViewAnalyzed = activeViewWeek
+		? analyzeScheduleRange(activeViewWeek.days, effectiveBehavior, {
+				todayKey: today,
+				nowMinute,
+				timeFormat: uiStore.timeFormat
+			})
+		: null;
+
 	const payload: Record<string, unknown> = {
 		today,
+		currentTimeMinute: nowMinute,
+		currentTime: formatMinutes(nowMinute, uiStore.timeFormat),
 		weekStartsOn: uiStore.weekStartsOn,
+		planningConfig: {
+			planStartHour: effectiveBehavior.planStartHour,
+			planEndHour: effectiveBehavior.planEndHour,
+			activeDays: effectiveBehavior.activeDays,
+			defaultDurationMinutes: effectiveBehavior.defaultDurationMinutes,
+			bufferMinutes: effectiveBehavior.bufferMinutes,
+			maxDailyHours: effectiveBehavior.maxDailyHours,
+			allowRescheduleExisting: effectiveBehavior.allowRescheduleExisting
+		},
 		calendar: {
 			today,
 			currentWeek: currentWeekBounds,
@@ -642,32 +660,85 @@ export async function buildFullPlannerContext(): Promise<{
 		upcomingDays: {
 			startDate: upcomingSchedule.startDate,
 			endDate: upcomingSchedule.endDate,
-			days: upcomingSchedule.days
+			totals: upcomingAnalyzed.totals,
+			days: upcomingAnalyzed.days
 		},
 		overdueCount,
 		spaces: spaces.map((s) => ({ id: s.id, title: s.title })),
 		lists: listsIndex.lists
 	};
 
-	if (activeViewWeek) {
+	if (activeViewWeek && activeViewAnalyzed) {
 		Object.assign(titles, activeViewWeek.titles);
 		payload.activeViewWeek = {
 			startDate: activeViewWeek.startDate,
 			endDate: activeViewWeek.endDate,
-			days: activeViewWeek.days
+			totals: activeViewAnalyzed.totals,
+			days: activeViewAnalyzed.days
 		};
 	}
 
 	return {
 		contextJson: JSON.stringify(payload),
-		titles
+		titles,
+		upcomingDays: upcomingSchedule.days
 	};
 }
 
-export async function executeAiContextQuery(query: AiContextQuery): Promise<{
+export async function executeAiContextQuery(
+	query: AiContextQuery,
+	behavior?: AiBehaviorConfig
+): Promise<{
 	resultJson: string;
 	titles: Record<string, string>;
 }> {
+	if (query.type === 'schedule_availability') {
+		const today = todayDateKey();
+		const nowMinute = getCurrentMinuteOfDay();
+		const effectiveBehavior =
+			behavior ??
+			defaultAiBehavior({
+				startHour: uiStore.blockStartHour,
+				endHour: uiStore.blockEndHour,
+				visibleDays: uiStore.visibleDays
+			});
+		const res = await queryScheduleRange(query.startDate, query.endDate);
+		const analyzed = analyzeScheduleRange(res.days, effectiveBehavior, {
+			todayKey: today,
+			nowMinute,
+			timeFormat: uiStore.timeFormat,
+			minSlotMinutes: query.minSlotMinutes,
+			respectCurrentTime: query.respectCurrentTime
+		});
+		return {
+			resultJson: JSON.stringify({
+				queryType: 'schedule_availability',
+				today,
+				currentTimeMinute: nowMinute,
+				currentTime: formatMinutes(nowMinute, uiStore.timeFormat),
+				startDate: res.startDate,
+				endDate: res.endDate,
+				planningConfig: {
+					planStartHour: effectiveBehavior.planStartHour,
+					planEndHour: effectiveBehavior.planEndHour,
+					activeDays: effectiveBehavior.activeDays,
+					defaultDurationMinutes: effectiveBehavior.defaultDurationMinutes,
+					bufferMinutes: effectiveBehavior.bufferMinutes,
+					maxDailyHours: effectiveBehavior.maxDailyHours,
+					allowRescheduleExisting: effectiveBehavior.allowRescheduleExisting
+				},
+				totals: analyzed.totals,
+				days: analyzed.days.map((d) => ({
+					date: d.date,
+					label: d.label,
+					isToday: d.isToday,
+					analysis: d.analysis,
+					tasks: d.tasks
+				}))
+			}),
+			titles: res.titles
+		};
+	}
 	if (query.type === 'schedule_range') {
 		const res = await queryScheduleRange(query.startDate, query.endDate);
 		const totalTasks = res.days.reduce((sum, d) => sum + d.taskCount, 0);

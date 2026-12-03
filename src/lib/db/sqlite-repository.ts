@@ -1539,21 +1539,26 @@ export class SqliteRepository implements DbRepository {
 
 	async exportBackupData(): Promise<BackupPayload> {
 		const db = this.requireDb();
-		const [spaceRows, listRows, taskRows, ruleRows] = await Promise.all([
-			db.select<SpaceRow[]>('SELECT * FROM spaces WHERE deleted_at IS NULL ORDER BY sort_order ASC'),
-			db.select<ListRow[]>('SELECT * FROM lists WHERE deleted_at IS NULL ORDER BY sort_order ASC'),
-			db.select<TaskRow[]>('SELECT * FROM tasks WHERE deleted_at IS NULL ORDER BY sort_order ASC'),
-			db.select<RecurrenceRuleRow[]>(
-				'SELECT * FROM recurrence_rules WHERE deleted_at IS NULL ORDER BY start_date ASC'
-			)
-		]);
+		const [spaceRows, listRows, taskRows, ruleRows, aiBehaviorJson, aiMemoryMarkdown] =
+			await Promise.all([
+				db.select<SpaceRow[]>('SELECT * FROM spaces WHERE deleted_at IS NULL ORDER BY sort_order ASC'),
+				db.select<ListRow[]>('SELECT * FROM lists WHERE deleted_at IS NULL ORDER BY sort_order ASC'),
+				db.select<TaskRow[]>('SELECT * FROM tasks WHERE deleted_at IS NULL ORDER BY sort_order ASC'),
+				db.select<RecurrenceRuleRow[]>(
+					'SELECT * FROM recurrence_rules WHERE deleted_at IS NULL ORDER BY start_date ASC'
+				),
+				this.getMeta('ai_behavior_json'),
+				this.getMeta('ai_memory_md')
+			]);
 		return {
 			version: 3,
 			exportedAt: nowUtcMs(),
 			spaces: spaceRows.map(mapSpace),
 			lists: listRows.map(mapList),
 			tasks: taskRows.map(mapTask),
-			recurrenceRules: ruleRows.map(mapRecurrenceRule)
+			recurrenceRules: ruleRows.map(mapRecurrenceRule),
+			...(aiBehaviorJson !== null ? { aiBehaviorJson } : {}),
+			...(aiMemoryMarkdown !== null ? { aiMemoryMarkdown } : {})
 		};
 	}
 
@@ -1701,6 +1706,13 @@ export class SqliteRepository implements DbRepository {
 				]
 			);
 			await this.appendOplog('task', nextTask.id, 'upsert', nextTask, now);
+		}
+
+		if (typeof payload.aiBehaviorJson === 'string') {
+			await this.setMeta('ai_behavior_json', payload.aiBehaviorJson);
+		}
+		if (typeof payload.aiMemoryMarkdown === 'string') {
+			await this.setMeta('ai_memory_md', payload.aiMemoryMarkdown);
 		}
 
 		return {

@@ -489,6 +489,52 @@ fn mcp_tools_schema() -> Value {
                 "type": "object",
                 "properties": {}
             }
+        },
+        {
+            "name": "get_schedule_availability",
+            "description": "Analyze schedule availability for any date range YYYY-MM-DD using the user planning window, buffer, and daily limit: returns freeSlots, busy/free minutes, untimed counts, and overlaps per day.",
+            "inputSchema": {
+                "type": "object",
+                "properties": {
+                    "startDate": { "type": "string", "description": "Start date YYYY-MM-DD (inclusive)." },
+                    "endDate": { "type": "string", "description": "Optional end date YYYY-MM-DD (defaults to startDate)." },
+                    "minSlotMinutes": { "type": "number", "description": "Optional minimum free slot length in minutes (default 15)." },
+                    "respectCurrentTime": { "type": "boolean", "description": "If true (default), exclude past hours when startDate includes today." }
+                },
+                "required": ["startDate"]
+            }
+        },
+        {
+            "name": "get_ai_memory",
+            "description": "Read the user's editable AI planning memory (Markdown) and planning behavior configuration.",
+            "inputSchema": {
+                "type": "object",
+                "properties": {}
+            }
+        },
+        {
+            "name": "update_ai_memory",
+            "description": "Update the user's AI planning memory (Markdown) either by replacing the full Markdown text or applying structured bullet updates.",
+            "inputSchema": {
+                "type": "object",
+                "properties": {
+                    "memoryMarkdown": { "type": "string", "description": "Optional full Markdown text to replace the memory document." },
+                    "updates": {
+                        "type": "array",
+                        "description": "Optional list of bullet operations (add, replace, remove).",
+                        "items": {
+                            "type": "object",
+                            "properties": {
+                                "op": { "type": "string", "enum": ["add", "replace", "remove"] },
+                                "section": { "type": "string", "enum": ["facts", "preferences", "rules"] },
+                                "text": { "type": "string" },
+                                "match": { "type": "string" }
+                            },
+                            "required": ["op"]
+                        }
+                    }
+                }
+            }
         }
     ])
 }

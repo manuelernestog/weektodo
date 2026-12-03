@@ -10,6 +10,8 @@ export interface BackupPayload {
 	lists: TaskList[];
 	tasks: Task[];
 	recurrenceRules: RecurrenceRule[];
+	aiBehaviorJson?: string | null;
+	aiMemoryMarkdown?: string | null;
 }
 
 export interface ImportBackupResult {
@@ -456,7 +458,11 @@ export function parseBackupJson(rawText: string): BackupPayload {
 			spaces,
 			lists,
 			tasks,
-			recurrenceRules
+			recurrenceRules,
+			...(typeof obj.aiBehaviorJson === 'string' ? { aiBehaviorJson: obj.aiBehaviorJson } : {}),
+			...(typeof obj.aiMemoryMarkdown === 'string'
+				? { aiMemoryMarkdown: obj.aiMemoryMarkdown }
+				: {})
 		};
 	}
 

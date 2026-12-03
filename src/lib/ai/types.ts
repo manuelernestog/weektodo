@@ -7,6 +7,91 @@ export interface AiConfig {
 	model: string;
 }
 
+export interface AiBehaviorConfig {
+	planStartHour: number;
+	planEndHour: number;
+	activeDays: number[];
+	defaultDurationMinutes: number;
+	bufferMinutes: number;
+	maxDailyHours: number;
+	allowRescheduleExisting: boolean;
+	memoryEnabled: boolean;
+}
+
+export type AiMemorySection = 'facts' | 'preferences' | 'rules';
+
+export type AiMemoryUpdate =
+	| {
+			op: 'add';
+			section: AiMemorySection;
+			text: string;
+	  }
+	| {
+			op: 'replace';
+			match: string;
+			text: string;
+			section?: AiMemorySection;
+	  }
+	| {
+			op: 'remove';
+			match: string;
+	  };
+
+export interface AiMemoryAppliedChange {
+	op: 'add' | 'replace' | 'remove';
+	text: string;
+	section?: AiMemorySection;
+}
+
+export interface AiMemoryChangeRecord {
+	previousMarkdown: string;
+	applied: AiMemoryAppliedChange[];
+	undone: boolean;
+}
+
+export interface AiActionDiff {
+	kind: 'new' | 'moved' | 'updated' | 'completed' | 'deleted' | 'other';
+	before?: string | null;
+	after?: string | null;
+	targetDate?: string | null;
+}
+
+export interface AiProposalSummary {
+	createdCount: number;
+	movedCount: number;
+	updatedCount: number;
+	deletedCount: number;
+	conflictCount: number;
+	totalScheduledMinutes: number;
+}
+
+export interface AiDayTaskItem {
+	id: string;
+	title: string;
+	completed: boolean;
+	hasSpecificTime: boolean;
+	time: string | null;
+	startMinute: number | null;
+	durationMinutes: number | null;
+	reminderMinute: number | null;
+	reminderTime: string | null;
+	notes: string | null;
+	linkedListId: string | null;
+	linkedListTitle: string | null;
+	linkedSpaceId: string | null;
+	linkedSpaceTitle: string | null;
+	isRecurring: boolean;
+	subtasks: { id: string; title: string; completed: boolean }[];
+}
+
+export interface AiDaySummary {
+	date: string;
+	label: string;
+	isToday: boolean;
+	taskCount: number;
+	tasks: AiDayTaskItem[];
+}
+
 export type AiProposedAction =
 	| {
 			type: 'create_task';
@@ -115,6 +200,13 @@ export type AiContextQuery =
 	  }
 	| {
 			type: 'overdue_tasks';
+	  }
+	| {
+			type: 'schedule_availability';
+			startDate: string;
+			endDate: string;
+			minSlotMinutes?: number;
+			respectCurrentTime?: boolean;
 	  };
 
 export interface AiChatMessage {
@@ -124,6 +216,10 @@ export interface AiChatMessage {
 	actions?: AiProposedAction[];
 	selectedIndices?: number[];
 	resolvedTitles?: Record<string, string>;
+	actionDiffs?: Record<number, AiActionDiff>;
+	actionWarnings?: Record<number, string[]>;
+	proposalSummary?: AiProposalSummary | null;
+	memoryChange?: AiMemoryChangeRecord | null;
 	applied?: boolean;
 	cancelled?: boolean;
 	applying?: boolean;

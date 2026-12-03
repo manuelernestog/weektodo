@@ -14,6 +14,7 @@
 	import Maximize2 from 'lucide-svelte/icons/maximize-2';
 	import Minimize2 from 'lucide-svelte/icons/minimize-2';
 	import Repeat from 'lucide-svelte/icons/repeat';
+	import Sparkles from 'lucide-svelte/icons/sparkles';
 	import Trash2 from 'lucide-svelte/icons/trash-2';
 	import X from 'lucide-svelte/icons/x';
 	import LinkifiedText from '$lib/components/ui/LinkifiedText.svelte';
@@ -28,6 +29,7 @@
 	import { hasLinks } from '$lib/domain/links';
 	import { formatRecurrenceSummary } from '$lib/domain/recurrence';
 	import { i18n, t } from '$lib/i18n';
+	import { aiStore } from '$lib/stores/ai.svelte';
 	import { plannerStore } from '$lib/stores/planner.svelte';
 	import { toastStore } from '$lib/stores/toast.svelte';
 	import { uiStore } from '$lib/stores/ui.svelte';
@@ -206,6 +208,30 @@
 		} else {
 			void plannerStore.deleteTask(task.id);
 		}
+	}
+
+	function handleAiSuggestTime() {
+		if (!task) return;
+		moreMenuOpen = false;
+		const es = i18n.locale === 'es';
+		const prompt = task.scheduledDate
+			? es
+				? `Busca el mejor horario disponible para mi tarea "${task.title}" (programada para ${task.scheduledDate}) y propón asignarle una hora.`
+				: `Find the best available time slot for my task "${task.title}" (scheduled on ${task.scheduledDate}) and propose scheduling it.`
+			: es
+				? `Busca el mejor día y horario disponible esta semana para la tarea "${task.title}" (de la lista "${containerLabel}") y propón agendarla.`
+				: `Find the best available day and time slot this week for "${task.title}" (from list "${containerLabel}") and propose scheduling it.`;
+		aiStore.openAssistantWithPrompt(prompt, { autoSend: true });
+	}
+
+	function handleAiSplitSubtasks() {
+		if (!task) return;
+		moreMenuOpen = false;
+		const prompt =
+			i18n.locale === 'es'
+				? `Divide mi tarea "${task.title}" en subtareas concretas y accionables, y propón crearlas dentro de esa tarea.`
+				: `Break down my task "${task.title}" into clear, actionable subtasks and propose adding them to that task.`;
+		aiStore.openAssistantWithPrompt(prompt, { autoSend: true });
 	}
 
 	function togglePanel(panel: TaskInspectorPanel) {
@@ -405,6 +431,32 @@
 									<ClipboardCopy class="size-3.5 text-muted-foreground" />
 									<span>{t('copyTask')}</span>
 								</button>
+
+								{#if isRoot && !task.completed && (task.startMinute === null || !hasLink)}
+									<div class="my-1 border-t border-border/60"></div>
+									{#if task.startMinute === null}
+										<button
+											type="button"
+											role="menuitem"
+											onclick={handleAiSuggestTime}
+											class="flex w-full items-center gap-2 rounded-lg px-2.5 py-1.5 text-left text-xs font-medium transition-colors hover:bg-accent cursor-pointer"
+										>
+											<Sparkles class="size-3.5 text-primary" />
+											<span>{t('aiSuggestTimeAction')}</span>
+										</button>
+									{/if}
+									{#if !hasLink}
+										<button
+											type="button"
+											role="menuitem"
+											onclick={handleAiSplitSubtasks}
+											class="flex w-full items-center gap-2 rounded-lg px-2.5 py-1.5 text-left text-xs font-medium transition-colors hover:bg-accent cursor-pointer"
+										>
+											<Sparkles class="size-3.5 text-primary" />
+											<span>{t('aiSplitSubtasksAction')}</span>
+										</button>
+									{/if}
+								{/if}
 
 								<div class="my-1 border-t border-border/60"></div>
 

@@ -1036,13 +1036,17 @@ export class LocalRepository implements DbRepository {
 	}
 
 	async exportBackupData(): Promise<BackupPayload> {
+		const aiBehaviorJson = this.state.meta?.ai_behavior_json ?? null;
+		const aiMemoryMarkdown = this.state.meta?.ai_memory_md ?? null;
 		return {
 			version: 3,
 			exportedAt: nowUtcMs(),
 			spaces: this.state.spaces.filter((s) => s.deletedAt === null),
 			lists: this.state.lists.filter((l) => l.deletedAt === null),
 			tasks: this.state.tasks.filter((t) => t.deletedAt === null),
-			recurrenceRules: this.state.recurrenceRules.filter((r) => r.deletedAt === null)
+			recurrenceRules: this.state.recurrenceRules.filter((r) => r.deletedAt === null),
+			...(aiBehaviorJson !== null ? { aiBehaviorJson } : {}),
+			...(aiMemoryMarkdown !== null ? { aiMemoryMarkdown } : {})
 		};
 	}
 
@@ -1087,6 +1091,15 @@ export class LocalRepository implements DbRepository {
 			const next: Task = { ...task, updatedAt: now };
 			upsertById(this.state.tasks, next);
 			this.recordOp('task', next.id, 'upsert', next, now);
+		}
+
+		if (typeof payload.aiBehaviorJson === 'string') {
+			if (!this.state.meta) this.state.meta = {};
+			this.state.meta.ai_behavior_json = payload.aiBehaviorJson;
+		}
+		if (typeof payload.aiMemoryMarkdown === 'string') {
+			if (!this.state.meta) this.state.meta = {};
+			this.state.meta.ai_memory_md = payload.aiMemoryMarkdown;
 		}
 
 		this.persist();

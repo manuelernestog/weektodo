@@ -1,4 +1,5 @@
 import {
+	describeAiAction,
 	fetchAvailableModels,
 	PROVIDER_DEFAULTS,
 	requestAiAssistant,
@@ -12,7 +13,22 @@ import {
 	queryOverdueTasks,
 	resolveReminderInput
 } from '$lib/ai/context';
-import type { AiChatMessage, AiConfig, AiProviderId } from '$lib/ai/types';
+import {
+	applyMemoryUpdatesToMarkdown,
+	defaultAiBehavior,
+	getCurrentMinuteOfDay,
+	normalizeAiBehavior,
+	simulateProposedActions,
+	type TaskScheduleSnapshot
+} from '$lib/ai/schedule-analysis';
+import type {
+	AiBehaviorConfig,
+	AiChatMessage,
+	AiConfig,
+	AiContextQuery,
+	AiMemoryChangeRecord,
+	AiProviderId
+} from '$lib/ai/types';
 import { commands } from '$lib/commands';
 import { todayDateKey } from '$lib/domain/dates';
 import { uuidv7 } from '$lib/domain/id';
@@ -24,6 +40,8 @@ import { toastStore } from './toast.svelte';
 import { uiStore } from './ui.svelte';
 
 const STORAGE_KEY = 'weektodo_ai_config';
+const AI_BEHAVIOR_META_KEY = 'ai_behavior_json';
+const AI_MEMORY_META_KEY = 'ai_memory_md';
 
 function defaultAiConfig(): AiConfig {
 	return {
@@ -59,10 +77,110 @@ function readStoredConfig(): AiConfig {
 
 class AiStore {
 	config = $state<AiConfig>(readStoredConfig());
+	behavior = $state<AiBehaviorConfig>(
+		defaultAiBehavior({
+			startHour: uiStore.blockStartHour,
+			endHour: uiStore.blockEndHour,
+			visibleDays: uiStore.visibleDays
+		})
+	);
+	memoryMarkdown = $state<string>('');
+	metaLoaded = $state<boolean>(false);
 	messages = $state<AiChatMessage[]>([]);
 	isLoading = $state<boolean>(false);
+	loadingStatus = $state<string | null>(null);
 	error = $state<string | null>(null);
 	availableModels = $state<string[]>([]);
+	settingsTab = $state<'connection' | 'behavior' | 'memory' | 'mcp'>('connection');
+	pendingDraftPrompt = $state<string | null>(null);
+	private initPromise: Promise<void> | null = null;
+
+	private getUiBehaviorFallback() {
+		return {
+			startHour: uiStore.blockStartHour,
+			endHour: uiStore.blockEndHour,
+			visibleDays: uiStore.visibleDays
+		};
+	}
+
+	async init(force = false): Promise<void> {
+		if (this.metaLoaded && !force) return;
+		if (this.initPromise && !force) return this.initPromise;
+
+		const run = (async () => {
+			try {
+				const [rawBehavior, rawMemory] = await Promise.all([
+					commands.getMeta(AI_BEHAVIOR_META_KEY),
+					commands.getMeta(AI_MEMORY_META_KEY)
+				]);
+				if (rawBehavior) {
+					try {
+						this.behavior = normalizeAiBehavior(JSON.parse(rawBehavior), this.getUiBehaviorFallback());
+					} catch {
+						this.behavior = defaultAiBehavior(this.getUiBehaviorFallback());
+					}
+				} else {
+					this.behavior = defaultAiBehavior(this.getUiBehaviorFallback());
+				}
+				this.memoryMarkdown = rawMemory ?? '';
+				this.metaLoaded = true;
+			} catch {
+				// Keep defaults if repository isn't ready yet
+			} finally {
+				this.initPromise = null;
+			}
+		})();
+
+		this.initPromise = run;
+		return run;
+	}
+
+	async updateBehavior(patch: Partial<AiBehaviorConfig>): Promise<void> {
+		this.behavior = normalizeAiBehavior(
+			{ ...this.behavior, ...patch },
+			this.getUiBehaviorFallback()
+		);
+		this.metaLoaded = true;
+		await commands.setMeta(AI_BEHAVIOR_META_KEY, JSON.stringify(this.behavior));
+	}
+
+	async resetBehavior(): Promise<void> {
+		this.behavior = defaultAiBehavior(this.getUiBehaviorFallback());
+		this.metaLoaded = true;
+		await commands.setMeta(AI_BEHAVIOR_META_KEY, JSON.stringify(this.behavior));
+	}
+
+	async setMemoryMarkdown(markdown: string): Promise<void> {
+		this.memoryMarkdown = markdown;
+		this.metaLoaded = true;
+		await commands.setMeta(AI_MEMORY_META_KEY, markdown);
+	}
+
+	async undoMemoryChange(messageId: string): Promise<void> {
+		const msg = this.messages.find((m) => m.id === messageId);
+		if (!msg?.memoryChange || msg.memoryChange.undone) return;
+		await this.setMemoryMarkdown(msg.memoryChange.previousMarkdown);
+		msg.memoryChange.undone = true;
+	}
+
+	openAssistantWithPrompt(prompt: string, options?: { autoSend?: boolean }) {
+		const clean = prompt.trim();
+		if (!clean) return;
+		uiStore.closeTaskDetail();
+		uiStore.openAi();
+		if (options?.autoSend && !this.isLoading) {
+			this.pendingDraftPrompt = null;
+			void this.sendMessage(clean);
+		} else {
+			this.pendingDraftPrompt = clean;
+		}
+	}
+
+	consumePendingDraftPrompt(): string | null {
+		const draft = this.pendingDraftPrompt;
+		this.pendingDraftPrompt = null;
+		return draft;
+	}
 
 	private persist() {
 		if (typeof localStorage !== 'undefined') {
@@ -127,15 +245,79 @@ class AiStore {
 		return sanitized;
 	}
 
+	private statusForQuery(query: AiContextQuery): string {
+		switch (query.type) {
+			case 'schedule_availability':
+				return t('aiStatusCheckingAvailability');
+			case 'schedule_range':
+				return t('aiStatusCheckingSchedule');
+			case 'list_tasks':
+				return t('aiStatusReadingLists');
+			case 'overdue_tasks':
+				return t('aiStatusCheckingOverdue');
+			case 'search_tasks':
+				return t('aiStatusSearching');
+		}
+	}
+
+	private formatHistoryMessage(
+		msg: AiChatMessage,
+		knownTitles: Record<string, string>
+	): { role: 'user' | 'assistant'; content: string } {
+		if (msg.role !== 'assistant' || !msg.actions || msg.actions.length === 0) {
+			return { role: msg.role, content: msg.content };
+		}
+		const mergedTitles = { ...knownTitles, ...msg.resolvedTitles };
+		const statusLabel = msg.applied
+			? 'applied'
+			: msg.cancelled
+				? 'cancelled'
+				: 'pending confirmation';
+		const actionLines = msg.actions.map((action, idx) => {
+			const desc = describeAiAction(action, {
+				getTaskTitle: (id: string) =>
+					plannerStore.getTaskByIdFromCache(id)?.title ?? mergedTitles[id] ?? null,
+				getListTitle: (id: string) =>
+					plannerStore.getListTitleById(id) ?? mergedTitles[id] ?? null,
+				getSpaceTitle: (id: string) =>
+					plannerStore.getSpaceTitleById(id) ?? mergedTitles[id] ?? null,
+				locale: i18n.locale,
+				timeFormat: uiStore.timeFormat
+			});
+			return `${idx + 1}. ${desc}`;
+		});
+		return {
+			role: 'assistant',
+			content: `${msg.content}\n[Proposed actions (${statusLabel}): ${actionLines.join('; ')}]`
+		};
+	}
+
+	private buildTaskSnapshotMap(): Map<string, TaskScheduleSnapshot> {
+		const map = new Map<string, TaskScheduleSnapshot>();
+		for (const task of [...plannerStore.weekTasks, ...plannerStore.listTasks]) {
+			if (task.parentId !== null) continue;
+			map.set(task.id, {
+				id: task.id,
+				title: task.title,
+				completed: task.completed,
+				scheduledDate: task.scheduledDate,
+				startMinute: task.startMinute,
+				durationMinutes: task.durationMinutes,
+				listId: task.listId
+			});
+		}
+		return map;
+	}
+
 	async sendMessage(rawPrompt: string): Promise<void> {
 		const prompt = rawPrompt.trim();
 		if (!prompt || this.isLoading) return;
 
 		this.error = null;
-		const history = this.messages.map((m) => ({
-			role: m.role,
-			content: m.content
-		}));
+		await this.init();
+
+		const cacheTitles = this.collectKnownTitles();
+		const history = this.messages.map((m) => this.formatHistoryMessage(m, cacheTitles));
 
 		this.messages.push({
 			id: uuidv7(),
@@ -144,22 +326,67 @@ class AiStore {
 		});
 
 		this.isLoading = true;
+		this.loadingStatus = t('aiStatusReadingContext');
 		try {
-			const cacheTitles = this.collectKnownTitles();
-			const { contextJson, titles: dbTitles } = await buildFullPlannerContext();
+			const { contextJson, titles: dbTitles, upcomingDays } = await buildFullPlannerContext(
+				this.behavior
+			);
+			this.loadingStatus = t('aiThinking');
+
 			const res = await requestAiAssistant(
 				this.config,
 				prompt,
 				history,
 				contextJson,
 				i18n.locale,
-				executeAiContextQuery
+				{
+					behavior: this.behavior,
+					memoryMarkdown: this.memoryMarkdown,
+					onQuery: (q) => executeAiContextQuery(q, this.behavior),
+					onProgress: (q) => {
+						this.loadingStatus = this.statusForQuery(q);
+					}
+				}
 			);
+
 			const knownTitles = {
 				...cacheTitles,
 				...dbTitles,
 				...res.resolvedTitles
 			};
+
+			const simulation =
+				res.actions.length > 0
+					? simulateProposedActions({
+							actions: res.actions,
+							existingTasksById: this.buildTaskSnapshotMap(),
+							existingDays: upcomingDays,
+							behavior: this.behavior,
+							todayKey: todayDateKey(),
+							nowMinute: getCurrentMinuteOfDay(),
+							locale: i18n.locale,
+							timeFormat: uiStore.timeFormat
+						})
+					: null;
+
+			let memoryChange: AiMemoryChangeRecord | null = null;
+			if (this.behavior.memoryEnabled && res.memoryUpdates.length > 0) {
+				const previousMarkdown = this.memoryMarkdown;
+				const { nextMarkdown, applied } = applyMemoryUpdatesToMarkdown(
+					previousMarkdown,
+					res.memoryUpdates,
+					i18n.locale
+				);
+				if (applied.length > 0 && nextMarkdown !== previousMarkdown) {
+					await this.setMemoryMarkdown(nextMarkdown);
+					memoryChange = {
+						previousMarkdown,
+						applied,
+						undone: false
+					};
+				}
+			}
+
 			this.messages.push({
 				id: uuidv7(),
 				role: 'assistant',
@@ -167,6 +394,10 @@ class AiStore {
 				actions: res.actions,
 				selectedIndices: res.actions.map((_, idx) => idx),
 				resolvedTitles: knownTitles,
+				actionDiffs: simulation?.actionDiffs,
+				actionWarnings: simulation?.actionWarnings,
+				proposalSummary: simulation?.summary ?? null,
+				memoryChange,
 				applied: false,
 				cancelled: false,
 				applying: false,
@@ -176,6 +407,7 @@ class AiStore {
 			this.error = err instanceof Error ? err.message : String(err);
 		} finally {
 			this.isLoading = false;
+			this.loadingStatus = null;
 		}
 	}
 
