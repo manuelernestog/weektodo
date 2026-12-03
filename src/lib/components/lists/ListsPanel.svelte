@@ -175,11 +175,11 @@
 		'flex h-full min-h-0 flex-col bg-transparent',
 		isPaper
 			? uiStore.layoutMode === 'split'
-				? 'px-4 pt-6 pb-24 sm:px-6 sm:pb-8 sm:pt-6'
-				: 'px-4 pt-6 pb-24 sm:px-6 sm:py-8'
+				? 'px-4 pt-6 pb-4 sm:px-6 sm:pb-8 sm:pt-6'
+				: 'px-4 pt-6 pb-4 sm:px-6 sm:py-8'
 			: uiStore.layoutMode === 'split'
-				? 'px-4 pt-4 pb-24 sm:px-4 sm:pb-4 sm:pt-1.5'
-				: 'px-4 pt-4 pb-24 sm:p-4'
+				? 'px-4 pt-4 pb-2 sm:px-4 sm:pb-4 sm:pt-1.5'
+				: 'px-4 pt-4 pb-4 sm:p-4'
 	)}
 >
 	<div class="hover-scrollbar flex flex-1 min-h-0 flex-col overflow-y-auto print:overflow-hidden sm:overflow-x-auto sm:overflow-y-hidden">
@@ -203,7 +203,7 @@
 				}}
 				ondrop={(e) => void handleDropOnBoardGrid(e)}
 				style="grid-auto-columns: max(156px, calc((100% - ({boardCols} - 1) * {isPaper ? '1.25rem' : '0.75rem'}) / {boardCols}));"
-				class={cn('flex flex-col pb-24 print:grid print:flex-1 print:min-h-0 print:grid-flow-col print:gap-2 print:pb-0 sm:grid sm:flex-1 sm:min-h-0 sm:grid-flow-col sm:grid-rows-[minmax(0,1fr)] sm:pb-0', isPaper ? 'gap-6 sm:gap-5' : 'gap-3')}
+				class={cn('flex flex-col pb-14 print:grid print:flex-1 print:min-h-0 print:grid-flow-col print:gap-2 print:pb-0 sm:grid sm:flex-1 sm:min-h-0 sm:grid-flow-col sm:grid-rows-[minmax(0,1fr)] sm:pb-0', isPaper ? 'gap-6 sm:gap-5' : 'gap-3')}
 			>
 				{#each plannerStore.lists as list (list.id)}
 					{@const rootTasks = plannerStore.getRootTasksForList(list.id)}

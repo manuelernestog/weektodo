@@ -27,11 +27,11 @@
 					: 'sm:p-4'
 			: isPaper
 				? uiStore.layoutMode === 'split'
-					? 'px-4 pt-6 pb-24 sm:px-6 sm:pt-8 sm:pb-6'
-					: 'px-4 pt-6 pb-24 sm:px-6 sm:py-8'
+					? 'px-4 pt-6 pb-4 sm:px-6 sm:pt-8 sm:pb-6'
+					: 'px-4 pt-6 pb-4 sm:px-6 sm:py-8'
 				: uiStore.layoutMode === 'split'
-					? 'px-4 pt-4 pb-24 sm:px-4 sm:pt-4 sm:pb-1.5'
-					: 'px-4 pt-4 pb-24 sm:p-4'
+					? 'px-4 pt-4 pb-2 sm:px-4 sm:pt-4 sm:pb-1.5'
+					: 'px-4 pt-4 pb-4 sm:p-4'
 	)}
 >
 	{#if mode === 'list'}
