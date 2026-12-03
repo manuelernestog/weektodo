@@ -69,6 +69,7 @@
 		)}
 		<article
 			aria-label={`${day.weekdayLabel} ${day.dayNumber}`}
+			data-drop-day-key={day.dateKey}
 			ondragenter={(e) => {
 				if (!uiStore.draggingTaskId) return;
 				e.preventDefault();
@@ -97,10 +98,15 @@
 			class={cn(
 				'group/col flex min-w-0 flex-col transition-colors md:h-full md:min-h-[120px]',
 				isPaper
-					? dragOverDay === day.dateKey && 'rounded-md bg-primary/5 ring-1 ring-inset ring-primary/30'
+					? (dragOverDay === day.dateKey ||
+							(uiStore.touchDropTarget?.type === 'day' &&
+								uiStore.touchDropTarget.dateKey === day.dateKey)) &&
+						'rounded-md bg-primary/5 ring-1 ring-inset ring-primary/30'
 					: cn(
 							'justify-between rounded-xl border border-border/80 bg-card p-3.5 shadow-xs sm:p-3',
-							dragOverDay === day.dateKey &&
+							(dragOverDay === day.dateKey ||
+								(uiStore.touchDropTarget?.type === 'day' &&
+									uiStore.touchDropTarget.dateKey === day.dateKey)) &&
 								'border-primary/60 bg-primary/5 ring-1 ring-inset ring-primary/30'
 						)
 			)}

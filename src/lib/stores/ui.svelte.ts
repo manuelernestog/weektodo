@@ -214,6 +214,18 @@ class UiStore {
 	pendingRecurringDeleteTaskId = $state<string | null>(null);
 	pendingDeleteSpaceId = $state<string | null>(null);
 	draggingTaskId = $state<string | null>(null);
+	touchDropTarget = $state<{
+		type: 'task';
+		taskId: string;
+		position: 'before' | 'inside' | 'after';
+	} | {
+		type: 'list';
+		listId: string;
+	} | {
+		type: 'day';
+		dateKey: string;
+		untimed?: boolean;
+	} | null>(null);
 	autoRollover = $state<boolean>(loadBoolean(KEYS.autoRollover, false));
 	moveCompletedToBottom = $state<boolean>(loadBoolean(KEYS.moveCompletedToBottom, true));
 	dragToSubtask = $state<boolean>(loadBoolean(KEYS.dragToSubtask, true));
@@ -357,6 +369,16 @@ class UiStore {
 
 	setDraggingTask(taskId: string | null) {
 		this.draggingTaskId = taskId;
+	}
+
+	setTouchDropTarget(
+		target:
+			| { type: 'task'; taskId: string; position: 'before' | 'inside' | 'after' }
+			| { type: 'list'; listId: string }
+			| { type: 'day'; dateKey: string; untimed?: boolean }
+			| null
+	) {
+		this.touchDropTarget = target;
 	}
 
 	openSettings(section?: SettingsSectionId) {

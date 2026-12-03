@@ -222,6 +222,104 @@
 		}
 	}
 
+	let touchDragBlockId = $state<string | null>(null);
+	let touchDragPreviewStart = $state<number | null>(null);
+	let touchDragTimer: ReturnType<typeof setTimeout> | null = null;
+	let touchDragPending = false;
+	let touchDragStartX = 0;
+	let touchDragStartY = 0;
+	let touchDragInitialStart = 0;
+	let touchDragDuration = 60;
+	let touchDragHourHeight = HOUR_HEIGHT_PX;
+	let touchDragDateKey = '';
+
+	function cancelPendingTouchDrag() {
+		if (touchDragTimer) {
+			clearTimeout(touchDragTimer);
+			touchDragTimer = null;
+		}
+		touchDragPending = false;
+	}
+
+	function startTouchDrag(event: PointerEvent, block: Task, hourHeightPx: number) {
+		if (event.pointerType === 'mouse' || block.startMinute === null || resizingBlockId) return;
+		cancelPendingTouchDrag();
+		touchDragPending = true;
+		touchDragStartX = event.clientX;
+		touchDragStartY = event.clientY;
+		touchDragInitialStart = block.startMinute;
+		touchDragDuration = block.durationMinutes && block.durationMinutes > 0 ? block.durationMinutes : 60;
+		touchDragHourHeight = hourHeightPx;
+		touchDragDateKey = block.scheduledDate ?? selectedMobileDay?.dateKey ?? '';
+		const targetEl = event.currentTarget as HTMLElement | null;
+		const pointerId = event.pointerId;
+		const blockId = block.id;
+
+		touchDragTimer = setTimeout(() => {
+			touchDragTimer = null;
+			if (!touchDragPending || resizingBlockId) return;
+			touchDragPending = false;
+			touchDragBlockId = blockId;
+			touchDragPreviewStart = touchDragInitialStart;
+			try {
+				targetEl?.setPointerCapture?.(pointerId);
+			} catch {
+				// Ignore if unsupported
+			}
+			if (typeof navigator !== 'undefined' && 'vibrate' in navigator) {
+				try {
+					navigator.vibrate(10);
+				} catch {
+					// Ignore
+				}
+			}
+		}, 260);
+	}
+
+	function handlePointerMove(event: PointerEvent | MouseEvent) {
+		if (resizingBlockId) {
+			handleResizeMove(event);
+			return;
+		}
+		if (touchDragPending) {
+			if (Math.hypot(event.clientX - touchDragStartX, event.clientY - touchDragStartY) > 8) {
+				cancelPendingTouchDrag();
+			}
+			return;
+		}
+		if (!touchDragBlockId) return;
+		if ('preventDefault' in event) event.preventDefault();
+		const deltaPx = event.clientY - touchDragStartY;
+		const rawDeltaMin = (deltaPx / touchDragHourHeight) * 60;
+		const snappedDelta = Math.round(rawDeltaMin / 15) * 15;
+		const minStart = effectiveStartHour * 60;
+		const maxStart = Math.max(minStart, 1440 - 15);
+		touchDragPreviewStart = Math.max(
+			minStart,
+			Math.min(maxStart, touchDragInitialStart + snappedDelta)
+		);
+	}
+
+	async function finishTouchDrag() {
+		cancelPendingTouchDrag();
+		if (!touchDragBlockId) return;
+		const id = touchDragBlockId;
+		const nextStart = touchDragPreviewStart ?? touchDragInitialStart;
+		const dateKey = touchDragDateKey;
+		const changed = nextStart !== touchDragInitialStart;
+
+		touchDragBlockId = null;
+		touchDragPreviewStart = null;
+
+		if (changed && dateKey) {
+			justResized = true;
+			setTimeout(() => {
+				justResized = false;
+			}, 180);
+			await plannerStore.moveTaskToDay(id, dateKey, nextStart, touchDragDuration);
+		}
+	}
+
 	function handleOpenLinked(event: MouseEvent, block: Task) {
 		event.stopPropagation();
 		if (block.linkedListId) {
@@ -242,20 +340,32 @@
 	}
 
 	function handleBlockClick(block: Task) {
-		if (resizingBlockId === block.id || justResized) return;
+		if (resizingBlockId === block.id || touchDragBlockId === block.id || justResized) return;
 		uiStore.openTaskDetail(block.id);
 	}
 </script>
 
 <svelte:window
-	onpointermove={handleResizeMove}
-	onmousemove={handleResizeMove}
-	onpointerup={() => void finishResize()}
-	onmouseup={() => void finishResize()}
-	onpointercancel={(e) => {
-		if (e.pointerType !== 'mouse') void finishResize();
+	onpointermove={handlePointerMove}
+	onmousemove={handlePointerMove}
+	onpointerup={() => {
+		void finishResize();
+		void finishTouchDrag();
 	}}
-	onblur={() => void finishResize()}
+	onmouseup={() => {
+		void finishResize();
+		void finishTouchDrag();
+	}}
+	onpointercancel={(e) => {
+		if (e.pointerType !== 'mouse') {
+			void finishResize();
+			void finishTouchDrag();
+		}
+	}}
+	onblur={() => {
+		void finishResize();
+		void finishTouchDrag();
+	}}
 />
 
 {#if selectedMobileDay}
@@ -403,15 +513,24 @@
 								{effectiveStartHour}
 								{nowMinutes}
 								{isPaper}
-								isResizing={resizingBlockId === block.id}
-								previewStart={resizePreviewStart}
-								previewDuration={resizePreviewDuration}
+								isResizing={resizingBlockId === block.id || touchDragBlockId === block.id}
+								previewStart={resizingBlockId === block.id
+									? resizePreviewStart
+									: touchDragBlockId === block.id
+										? touchDragPreviewStart
+										: null}
+								previewDuration={resizingBlockId === block.id
+									? resizePreviewDuration
+									: touchDragBlockId === block.id
+										? block.durationMinutes
+										: null}
 								hoveringHandle={hoveringHandleBlockId === block.id}
 								onHandleEnter={(id) => (hoveringHandleBlockId = id)}
 								onHandleLeave={(id) => {
 									if (hoveringHandleBlockId === id) hoveringHandleBlockId = null;
 								}}
 								onStartResize={startResize}
+								onTouchDragStart={startTouchDrag}
 								onDragStart={handleBlockDragStart}
 								onClick={handleBlockClick}
 								onOpenLinked={handleOpenLinked}
@@ -504,6 +623,7 @@
 				<div
 					role="region"
 					aria-label={`${t('untimed')} ${day.weekdayLabel} ${day.dayNumber}`}
+					data-drop-untimed-day={day.dateKey}
 					ondragenter={(e) => {
 						if (!uiStore.draggingTaskId) return;
 						e.preventDefault();
@@ -533,7 +653,11 @@
 						'min-h-7 transition-colors',
 						!isPaper && 'min-h-8 border-l border-border/40 px-1.5 py-1 first:border-l-0',
 						!isPaper && day.isToday && 'bg-muted/25',
-						dragOverUntimedDay === day.dateKey && 'rounded bg-primary/10'
+						(dragOverUntimedDay === day.dateKey ||
+							(uiStore.touchDropTarget?.type === 'day' &&
+								uiStore.touchDropTarget.untimed &&
+								uiStore.touchDropTarget.dateKey === day.dateKey)) &&
+							'rounded bg-primary/10'
 					)}
 				>
 					{#if isPaper}

@@ -212,6 +212,7 @@
 						uiStore.draggingTaskId && rootTasks.some((t) => t.id === uiStore.draggingTaskId)
 					)}
 					<article
+						data-drop-list-id={list.id}
 						ondragenter={(e) => {
 							if (draggingListId) {
 								if (draggingListId !== list.id) {
@@ -261,12 +262,18 @@
 							isPaper
 								? cn(
 										draggingListId === list.id && 'opacity-45',
-										dragOverTaskListId === list.id && 'rounded-md bg-primary/5 ring-1 ring-inset ring-primary/30'
+										(dragOverTaskListId === list.id ||
+											(uiStore.touchDropTarget?.type === 'list' &&
+												uiStore.touchDropTarget.listId === list.id)) &&
+											'rounded-md bg-primary/5 ring-1 ring-inset ring-primary/30'
 									)
 								: cn(
 										'justify-between rounded-xl border border-border/80 bg-card p-3.5 shadow-xs sm:p-3',
 										draggingListId === list.id && 'opacity-45',
-										dragOverTaskListId === list.id && 'border-primary/60 bg-primary/5 ring-1 ring-inset ring-primary/30'
+										(dragOverTaskListId === list.id ||
+											(uiStore.touchDropTarget?.type === 'list' &&
+												uiStore.touchDropTarget.listId === list.id)) &&
+											'border-primary/60 bg-primary/5 ring-1 ring-inset ring-primary/30'
 									)
 						)}
 					>

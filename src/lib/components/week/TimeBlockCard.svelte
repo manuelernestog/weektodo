@@ -29,6 +29,7 @@
     onHandleEnter: (blockId: string) => void;
     onHandleLeave: (blockId: string) => void;
     onStartResize: (event: PointerEvent | MouseEvent, block: Task, edge: "top" | "bottom", hourHeightPx: number) => void;
+    onTouchDragStart?: (event: PointerEvent, block: Task, hourHeightPx: number) => void;
     onDragStart: (event: DragEvent, taskId: string) => void;
     onClick: (block: Task) => void;
     onOpenLinked: (event: MouseEvent, block: Task) => void;
@@ -48,6 +49,7 @@
     onHandleEnter,
     onHandleLeave,
     onStartResize,
+    onTouchDragStart,
     onDragStart,
     onClick,
     onOpenLinked,
@@ -188,11 +190,23 @@
       if (!hoveringHandle) onHandleEnter(block.id);
     }}
     onpointerleave={() => onHandleLeave(block.id)}
-    onpointerdown={(e) => onStartResize(e, block, edge, hourHeightPx)}
+    onpointerdown={(e) => {
+      e.stopPropagation();
+      onStartResize(e, block, edge, hourHeightPx);
+    }}
     onclick={(e) => e.stopPropagation()}
     class={cn(
-      "absolute inset-x-0 z-10 flex cursor-ns-resize touch-none items-center justify-center opacity-0 transition-opacity group-hover/block:opacity-100",
-      cardHeightPx < 32 ? "h-1.5" : "h-2",
+      "absolute inset-x-0 z-10 flex cursor-ns-resize touch-none items-center justify-center transition-opacity",
+      edge === "bottom"
+        ? "opacity-75 sm:opacity-0 sm:group-hover/block:opacity-100"
+        : "opacity-0 sm:group-hover/block:opacity-100",
+      cardHeightPx < 32
+        ? edge === "bottom"
+          ? "h-2.5 sm:h-1.5"
+          : "h-1.5"
+        : edge === "bottom"
+          ? "h-3 sm:h-2"
+          : "h-2",
       edge === "top" ? "top-0" : "bottom-0",
     )}
   >
@@ -210,6 +224,11 @@
     role="button"
     tabindex="0"
     draggable={!isResizing && !hoveringHandle && !isEditing}
+    onpointerdown={(e) => {
+      if (e.pointerType !== "mouse" && !isEditing) {
+        onTouchDragStart?.(e, block, hourHeightPx);
+      }
+    }}
     ondragstart={(e) => onDragStart(e, block.id)}
     ondragend={() => uiStore.setDraggingTask(null)}
     onclick={(e) => {
@@ -234,7 +253,7 @@
         : block.completed
           ? "border-border/65 bg-muted/65 text-muted-foreground hover:bg-muted/85"
           : "border-border/85 bg-secondary/78 hover:border-foreground/30 hover:bg-secondary/92",
-      isResizing && "ring-1 ring-primary",
+      isResizing && "ring-1 ring-primary touch-none",
     )}
   >
     {#if isPaper && isCurrentBlock}

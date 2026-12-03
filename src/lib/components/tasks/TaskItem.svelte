@@ -28,6 +28,7 @@
   let { task, subtasks = [], compact = false, onOpenDetail }: Props = $props();
 
   function openTask(focusSubtasks = false) {
+    if (justTouchDragged) return;
     if (onOpenDetail) {
       onOpenDetail(task.id, focusSubtasks);
       return;
@@ -41,6 +42,21 @@
   let editTitle = $state("");
   let dropPosition = $state<DropMode | null>(null);
   let subtaskPreviewOpen = $state(false);
+  let isTouchDragging = $state(false);
+  let justTouchDragged = false;
+  let touchDragTimer: ReturnType<typeof setTimeout> | null = null;
+  let touchDragPending = false;
+  let touchDragStartX = 0;
+  let touchDragStartY = 0;
+  let touchGhostOffsetX = 0;
+  let touchGhostEl: HTMLElement | null = null;
+
+  const effectiveDropPosition = $derived(
+    dropPosition ??
+      (uiStore.touchDropTarget?.type === "task" && uiStore.touchDropTarget.taskId === task.id
+        ? uiStore.touchDropTarget.position
+        : null),
+  );
 
   const isRoot = $derived(task.parentId === null);
   const isPaper = $derived(uiStore.uiStyle === "paper");
@@ -149,6 +165,170 @@
   function handleDragEnd() {
     uiStore.setDraggingTask(null);
     dropPosition = null;
+  }
+
+  function preventTouchScroll(e: TouchEvent) {
+    if (isTouchDragging) {
+      e.preventDefault();
+    }
+  }
+
+  function clearTouchDragState() {
+    if (touchDragTimer) {
+      clearTimeout(touchDragTimer);
+      touchDragTimer = null;
+    }
+    touchDragPending = false;
+    if (typeof window !== "undefined") {
+      window.removeEventListener("touchmove", preventTouchScroll);
+    }
+    if (touchGhostEl) {
+      touchGhostEl.remove();
+      touchGhostEl = null;
+    }
+  }
+
+  function createTouchGhost(sourceEl: HTMLElement, clientX: number, clientY: number) {
+    const rect = sourceEl.getBoundingClientRect();
+    touchGhostOffsetX = Math.max(16, Math.min(rect.width - 16, clientX - rect.left));
+    const ghost = document.createElement("div");
+    ghost.textContent = task.title;
+    ghost.style.position = "fixed";
+    ghost.style.left = `${clientX - touchGhostOffsetX}px`;
+    ghost.style.top = `${clientY - 16}px`;
+    ghost.style.width = `${rect.width}px`;
+    ghost.style.zIndex = "9999";
+    ghost.style.pointerEvents = "none";
+    ghost.className =
+      "truncate rounded-md border border-primary/50 bg-card px-2.5 py-1.5 text-xs font-medium text-foreground shadow-lg opacity-95";
+    document.body.appendChild(ghost);
+    touchGhostEl = ghost;
+  }
+
+  function handleTouchPointerDown(event: PointerEvent) {
+    if (event.pointerType === "mouse" || !isRoot || isEditing) return;
+    const target = event.target as HTMLElement | null;
+    if (target?.closest("button[role='checkbox'], input, textarea")) return;
+
+    clearTouchDragState();
+    touchDragPending = true;
+    touchDragStartX = event.clientX;
+    touchDragStartY = event.clientY;
+    const sourceEl = event.currentTarget as HTMLElement | null;
+    const pointerId = event.pointerId;
+
+    touchDragTimer = setTimeout(() => {
+      touchDragTimer = null;
+      if (!touchDragPending || !sourceEl) return;
+      touchDragPending = false;
+      isTouchDragging = true;
+      uiStore.setDraggingTask(task.id);
+      uiStore.setTouchDropTarget(null);
+      if (typeof window !== "undefined") {
+        window.addEventListener("touchmove", preventTouchScroll, { passive: false });
+      }
+      createTouchGhost(sourceEl, touchDragStartX, touchDragStartY);
+      try {
+        sourceEl.setPointerCapture?.(pointerId);
+      } catch {
+        // Ignore if unsupported
+      }
+      if (typeof navigator !== "undefined" && "vibrate" in navigator) {
+        try {
+          navigator.vibrate(10);
+        } catch {
+          // Ignore
+        }
+      }
+    }, 260);
+  }
+
+  function handleTouchPointerMove(event: PointerEvent) {
+    if (touchDragPending) {
+      if (Math.hypot(event.clientX - touchDragStartX, event.clientY - touchDragStartY) > 8) {
+        clearTouchDragState();
+      }
+      return;
+    }
+    if (!isTouchDragging) return;
+    event.preventDefault();
+    if (touchGhostEl) {
+      touchGhostEl.style.left = `${event.clientX - touchGhostOffsetX}px`;
+      touchGhostEl.style.top = `${event.clientY - 16}px`;
+    }
+
+    const elements = document.elementsFromPoint(event.clientX, event.clientY);
+    const taskHit = elements.find(
+      (el) => el instanceof HTMLElement && el.dataset.taskItemId && el.dataset.taskItemId !== task.id,
+    ) as HTMLElement | undefined;
+
+    if (taskHit) {
+      const targetId = taskHit.dataset.taskItemId!;
+      const rect = taskHit.getBoundingClientRect();
+      const ratioY = (event.clientY - rect.top) / Math.max(1, rect.height);
+      const allowNest = taskHit.dataset.taskCanNest === "1";
+      let pos: "before" | "inside" | "after";
+      if (allowNest) {
+        pos = ratioY < 0.34 ? "before" : ratioY > 0.66 ? "after" : "inside";
+      } else {
+        pos = ratioY < 0.5 ? "before" : "after";
+      }
+      uiStore.setTouchDropTarget({ type: "task", taskId: targetId, position: pos });
+      return;
+    }
+
+    const listHit = elements.find((el) => el instanceof HTMLElement && el.dataset.dropListId) as
+      | HTMLElement
+      | undefined;
+    if (listHit?.dataset.dropListId) {
+      uiStore.setTouchDropTarget({ type: "list", listId: listHit.dataset.dropListId });
+      return;
+    }
+
+    const untimedHit = elements.find((el) => el instanceof HTMLElement && el.dataset.dropUntimedDay) as
+      | HTMLElement
+      | undefined;
+    if (untimedHit?.dataset.dropUntimedDay) {
+      uiStore.setTouchDropTarget({ type: "day", dateKey: untimedHit.dataset.dropUntimedDay, untimed: true });
+      return;
+    }
+
+    const dayHit = elements.find((el) => el instanceof HTMLElement && el.dataset.dropDayKey) as
+      | HTMLElement
+      | undefined;
+    if (dayHit?.dataset.dropDayKey) {
+      uiStore.setTouchDropTarget({ type: "day", dateKey: dayHit.dataset.dropDayKey });
+      return;
+    }
+
+    uiStore.setTouchDropTarget(null);
+  }
+
+  async function finishTouchDrag() {
+    const wasDragging = isTouchDragging;
+    const dropTarget = uiStore.touchDropTarget;
+    clearTouchDragState();
+    isTouchDragging = false;
+    if (wasDragging) {
+      uiStore.setDraggingTask(null);
+      uiStore.setTouchDropTarget(null);
+      justTouchDragged = true;
+      setTimeout(() => {
+        justTouchDragged = false;
+      }, 180);
+      if (!dropTarget) return;
+      if (dropTarget.type === "task" && dropTarget.taskId !== task.id) {
+        if (dropTarget.position === "inside") {
+          await plannerStore.moveTaskToSubtask(task.id, dropTarget.taskId);
+        } else {
+          await plannerStore.moveTaskRelativeTo(task.id, dropTarget.taskId, dropTarget.position);
+        }
+      } else if (dropTarget.type === "list") {
+        await plannerStore.moveTaskToList(task.id, dropTarget.listId);
+      } else if (dropTarget.type === "day") {
+        await plannerStore.moveTaskToDay(task.id, dropTarget.dateKey, dropTarget.untimed ? null : undefined);
+      }
+    }
   }
 
   function handleDragOver(event: DragEvent) {
@@ -282,22 +462,24 @@
   </div>
 {:else}
   <div
+    data-task-item-id={task.id}
+    data-task-can-nest={canAcceptAsSubtask(uiStore.draggingTaskId) ? "1" : "0"}
     class={cn(
       "group/task relative",
       isFloatingCompact && (compact && !isPaper ? "h-6" : "h-7"),
       isPaper && !compact && "border-b border-(--paper-line)",
-      dropPosition === "inside" && "rounded-md bg-primary/10 ring-1 ring-inset ring-primary/50",
+      effectiveDropPosition === "inside" && "rounded-md bg-primary/10 ring-1 ring-inset ring-primary/50",
     )}
   >
-    {#if dropPosition === "before"}
-      <div aria-hidden="true" class="pointer-events-none absolute -top-[1px] inset-x-0.5 z-40 flex items-center opacity-60">
+    {#if effectiveDropPosition === "before"}
+      <div aria-hidden="true" class="pointer-events-none absolute -top-[1px] inset-x-0.5 z-40 flex items-center opacity-90">
         <span class="-ml-0.5 size-1.5 shrink-0 rounded-full bg-primary"></span>
         <span class="h-[2px] flex-1 rounded-full bg-primary"></span>
       </div>
-    {:else if dropPosition === "after"}
+    {:else if effectiveDropPosition === "after"}
       <div
         aria-hidden="true"
-        class="pointer-events-none absolute -bottom-[1px] inset-x-0.5 z-40 flex items-center opacity-60"
+        class="pointer-events-none absolute -bottom-[1px] inset-x-0.5 z-40 flex items-center opacity-90"
       >
         <span class="-ml-0.5 size-1.5 shrink-0 rounded-full bg-primary"></span>
         <span class="h-[2px] flex-1 rounded-full bg-primary"></span>
@@ -305,6 +487,10 @@
     {/if}
     <div
       draggable={!isEditing}
+      onpointerdown={handleTouchPointerDown}
+      onpointermove={handleTouchPointerMove}
+      onpointerup={() => void finishTouchDrag()}
+      onpointercancel={() => void finishTouchDrag()}
       ondragstart={handleDragStart}
       ondragend={handleDragEnd}
       ondragenter={handleDragOver}
@@ -328,6 +514,7 @@
             )
           : "py-1 text-[13px] hover:border-border hover:bg-card hover:shadow-xs",
         task.completed && "text-muted-foreground",
+        isTouchDragging && "touch-none opacity-45 ring-1 ring-primary",
       )}
     >
       <TaskCheckbox
