@@ -14,6 +14,7 @@
 	import { describeAiAction, PROVIDER_DEFAULTS } from '$lib/ai/client';
 	import { analyzeDaySchedule, getCurrentMinuteOfDay } from '$lib/ai/schedule-analysis';
 	import type { AiChatMessage, AiProposedAction } from '$lib/ai/types';
+	import AiMarkdownMessage from './AiMarkdownMessage.svelte';
 	import { Button } from '$lib/components/ui/button';
 	import { Checkbox } from '$lib/components/ui/checkbox';
 	import { isTauriRuntime } from '$lib/db';
@@ -521,8 +522,8 @@
 						{:else}
 							<div class="space-y-2">
 								{#if msg.content && msg.content !== '...'}
-									<div class="rounded-xl border bg-card px-3 py-2.5 text-xs leading-relaxed">
-										<p class="whitespace-pre-wrap">{msg.content}</p>
+									<div class="rounded-xl border bg-card px-3 py-2.5">
+										<AiMarkdownMessage content={msg.content} />
 									</div>
 								{/if}
 
