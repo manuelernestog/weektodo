@@ -38,6 +38,47 @@
   const isPaper = $derived(uiStore.uiStyle === "paper");
 
   let draftByList = $state<Record<string, string>>({});
+  let dragOverListId = $state<string | null>(null);
+
+  function isListDropTarget(listId: string): boolean {
+    return (
+      dragOverListId === listId ||
+      (uiStore.touchDropTarget?.type === "list" && uiStore.touchDropTarget.listId === listId)
+    );
+  }
+
+  function handleListDragEnter(event: DragEvent, listId: string, draggedTaskInThisList: boolean) {
+    if (!uiStore.draggingTaskId) return;
+    event.preventDefault();
+    if (event.dataTransfer) event.dataTransfer.dropEffect = "move";
+    if (!draggedTaskInThisList) dragOverListId = listId;
+  }
+
+  function handleListDragOver(event: DragEvent, listId: string, draggedTaskInThisList: boolean) {
+    if (!uiStore.draggingTaskId) return;
+    event.preventDefault();
+    if (event.dataTransfer) event.dataTransfer.dropEffect = "move";
+    dragOverListId = draggedTaskInThisList ? null : listId;
+  }
+
+  function handleListDragLeave(event: DragEvent, listId: string) {
+    if (
+      event.currentTarget instanceof HTMLElement &&
+      event.currentTarget.contains(event.relatedTarget as Node | null)
+    ) {
+      return;
+    }
+    if (dragOverListId === listId) dragOverListId = null;
+  }
+
+  async function handleDropOnList(event: DragEvent, targetListId: string) {
+    event.preventDefault();
+    dragOverListId = null;
+    const taskId = event.dataTransfer?.getData("text/plain") || uiStore.draggingTaskId;
+    uiStore.setDraggingTask(null);
+    if (!taskId) return;
+    await plannerStore.moveTaskToList(taskId, targetListId);
+  }
 
   async function handleAddTask(event: SubmitEvent, listId: string) {
     event.preventDefault();
@@ -98,7 +139,21 @@
 
     {#if linkedList}
       {@const rootTasks = plannerStore.getRootTasksForLinkedList(linkedList.id)}
-      <div class={cn(!isPaper ? "rounded-lg border bg-muted/20 p-2.5" : "space-y-1")}>
+      {@const draggedTaskInThisList = Boolean(
+        uiStore.draggingTaskId && rootTasks.some((item) => item.id === uiStore.draggingTaskId),
+      )}
+      <article
+        data-drop-list-id={linkedList.id}
+        ondragenter={(e) => handleListDragEnter(e, linkedList.id, draggedTaskInThisList)}
+        ondragover={(e) => handleListDragOver(e, linkedList.id, draggedTaskInThisList)}
+        ondragleave={(e) => handleListDragLeave(e, linkedList.id)}
+        ondrop={(e) => void handleDropOnList(e, linkedList.id)}
+        class={cn(
+          "transition-colors",
+          !isPaper ? "rounded-lg border bg-muted/20 p-2.5" : "space-y-1",
+          isListDropTarget(linkedList.id) && "rounded-lg bg-primary/5 ring-1 ring-inset ring-primary/30",
+        )}
+      >
         {#if rootTasks.length === 0}
           <p class="py-3 text-center text-xs text-muted-foreground">{t("noTasksInList")}</p>
         {:else}
@@ -129,7 +184,7 @@
             />
           </div>
         </form>
-      </div>
+      </article>
     {:else if linkedSpace}
       {#if spaceLists.length === 0}
         <p class="py-3 text-center text-xs text-muted-foreground">{t("noTasksInList")}</p>
@@ -138,7 +193,20 @@
           {#each spaceLists as list (list.id)}
             {@const rootTasks = plannerStore.getRootTasksForLinkedList(list.id)}
             {@const listProg = plannerStore.getListProgress(list.id)}
-            <div class="rounded-lg border bg-muted/20 p-2.5">
+            {@const draggedTaskInThisList = Boolean(
+              uiStore.draggingTaskId && rootTasks.some((item) => item.id === uiStore.draggingTaskId),
+            )}
+            <article
+              data-drop-list-id={list.id}
+              ondragenter={(e) => handleListDragEnter(e, list.id, draggedTaskInThisList)}
+              ondragover={(e) => handleListDragOver(e, list.id, draggedTaskInThisList)}
+              ondragleave={(e) => handleListDragLeave(e, list.id)}
+              ondrop={(e) => void handleDropOnList(e, list.id)}
+              class={cn(
+                "rounded-lg border bg-muted/20 p-2.5 transition-colors",
+                isListDropTarget(list.id) && "bg-primary/5 ring-1 ring-inset ring-primary/30",
+              )}
+            >
               <div class="mb-1.5 flex items-center justify-between gap-2 px-1">
                 <h3 class="truncate text-xs font-semibold">{list.title}</h3>
                 <span class="font-mono text-[11px] text-muted-foreground tabular-nums">
@@ -169,7 +237,7 @@
                   />
                 </div>
               </form>
-            </div>
+            </article>
           {/each}
         </div>
       {/if}

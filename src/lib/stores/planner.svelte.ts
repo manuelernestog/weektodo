@@ -926,7 +926,7 @@ class PlannerStore {
 			toggled.parentId !== null
 				? this.getSubtasksFromCache(toggled.parentId)
 				: toggled.listId
-					? this.getRootTasksForList(toggled.listId)
+					? this.getRootTasksForLinkedList(toggled.listId)
 					: toggled.scheduledDate
 						? this.getRootTasksForDay(toggled.scheduledDate)
 						: [];
@@ -1300,7 +1300,7 @@ class PlannerStore {
 			if (!anchor || anchor.parentId !== null) return;
 
 			const siblings = anchor.listId
-				? this.getRootTasksForList(anchor.listId)
+				? this.getRootTasksForLinkedList(anchor.listId)
 				: anchor.scheduledDate
 					? this.getRootTasksForDay(anchor.scheduledDate)
 					: [];
