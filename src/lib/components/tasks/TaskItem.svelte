@@ -59,6 +59,7 @@
   );
 
   const isRoot = $derived(task.parentId === null);
+  const isHovered = $derived(uiStore.hoveredTaskId === task.id && !uiStore.draggingTaskId);
   const isPaper = $derived(uiStore.uiStyle === "paper");
   const isCompactView = $derived(isRoot && (compact || uiStore.compactTasks));
   const isFloatingCompact = $derived(isCompactView && !isEditing);
@@ -135,7 +136,7 @@
       return;
     }
     event.stopPropagation();
-    uiStore.setDraggingTask(task.id);
+    uiStore.setDraggingTask(task.id, { x: event.clientX, y: event.clientY });
     if (event.dataTransfer) {
       event.dataTransfer.effectAllowed = "move";
       event.dataTransfer.setData("text/plain", task.id);
@@ -222,7 +223,7 @@
       if (!touchDragPending || !sourceEl) return;
       touchDragPending = false;
       isTouchDragging = true;
-      uiStore.setDraggingTask(task.id);
+      uiStore.setDraggingTask(task.id, { x: event.clientX, y: event.clientY });
       uiStore.setTouchDropTarget(null);
       if (typeof window !== "undefined") {
         window.addEventListener("touchmove", preventTouchScroll, { passive: false });
@@ -464,6 +465,7 @@
   <div
     data-task-item-id={task.id}
     data-task-can-nest={canAcceptAsSubtask(uiStore.draggingTaskId) ? "1" : "0"}
+    data-hovered={isHovered ? "true" : undefined}
     class={cn(
       "group/task relative",
       isFloatingCompact && (compact && !isPaper ? "h-6" : "h-7"),
@@ -488,7 +490,26 @@
     <div
       draggable={!isEditing}
       onpointerdown={handleTouchPointerDown}
-      onpointermove={handleTouchPointerMove}
+      onpointerenter={(e) => {
+        if (e.pointerType === "mouse" && !uiStore.draggingTaskId) {
+          uiStore.setHoveredTask(task.id, "enter");
+        }
+      }}
+      onpointermove={(e) => {
+        handleTouchPointerMove(e);
+        if (
+          e.pointerType === "mouse" &&
+          !uiStore.draggingTaskId &&
+          (uiStore.hoveredTaskId !== task.id || uiStore.awaitingPostDragMove)
+        ) {
+          uiStore.setHoveredTask(task.id, "move", { x: e.clientX, y: e.clientY });
+        }
+      }}
+      onpointerleave={(e) => {
+        if (e.pointerType === "mouse" && uiStore.hoveredTaskId === task.id) {
+          uiStore.setHoveredTask(null);
+        }
+      }}
       onpointerup={() => void finishTouchDrag()}
       onpointercancel={() => void finishTouchDrag()}
       ondragstart={handleDragStart}
@@ -505,14 +526,14 @@
               compact && !isPaper ? "min-h-6 py-0.5 text-xs" : "min-h-7 py-1 text-[12.5px]",
               isFloatingCompact &&
                 cn(
-                  "group-hover/task:absolute group-hover/task:inset-x-0 group-hover/task:top-0 group-hover/task:z-30 group-hover/task:border-border group-hover/task:bg-card group-hover/task:shadow-sm group-focus-within/task:absolute group-focus-within/task:inset-x-0 group-focus-within/task:top-0 group-focus-within/task:z-30 group-focus-within/task:border-border group-focus-within/task:bg-card group-focus-within/task:shadow-sm",
+                  "group-data-[hovered=true]/task:absolute group-data-[hovered=true]/task:inset-x-0 group-data-[hovered=true]/task:top-0 group-data-[hovered=true]/task:z-30 group-data-[hovered=true]/task:border-border group-data-[hovered=true]/task:bg-card group-data-[hovered=true]/task:shadow-sm group-has-[:focus-visible]/task:absolute group-has-[:focus-visible]/task:inset-x-0 group-has-[:focus-visible]/task:top-0 group-has-[:focus-visible]/task:z-30 group-has-[:focus-visible]/task:border-border group-has-[:focus-visible]/task:bg-card group-has-[:focus-visible]/task:shadow-sm",
                   subtaskPreviewOpen && "absolute inset-x-0 top-0 z-30 border-border bg-card shadow-sm",
                   compact && !isPaper
-                    ? cn("group-hover/task:pb-1 group-focus-within/task:pb-1", subtaskPreviewOpen && "pb-1")
-                    : cn("group-hover/task:pb-1.5 group-focus-within/task:pb-1.5", subtaskPreviewOpen && "pb-1.5"),
+                    ? cn("group-data-[hovered=true]/task:pb-1 group-has-[:focus-visible]/task:pb-1", subtaskPreviewOpen && "pb-1")
+                    : cn("group-data-[hovered=true]/task:pb-1.5 group-has-[:focus-visible]/task:pb-1.5", subtaskPreviewOpen && "pb-1.5"),
                 ),
             )
-          : "py-1 text-[13px] hover:border-border hover:bg-card hover:shadow-xs",
+          : "py-1 text-[13px] group-data-[hovered=true]/task:border-border group-data-[hovered=true]/task:bg-card group-data-[hovered=true]/task:shadow-xs",
         task.completed && "text-muted-foreground",
         isTouchDragging && "touch-none opacity-45 ring-1 ring-primary",
       )}
@@ -549,7 +570,7 @@
                 class={cn(
                   "min-w-0 flex-1 text-left leading-snug cursor-pointer",
                   isFloatingCompact
-                    ? "truncate group-hover/task:whitespace-normal group-hover/task:overflow-visible group-hover/task:break-words group-focus-within/task:whitespace-normal group-focus-within/task:overflow-visible group-focus-within/task:break-words"
+                    ? "truncate group-data-[hovered=true]/task:whitespace-normal group-data-[hovered=true]/task:overflow-visible group-data-[hovered=true]/task:break-words group-has-[:focus-visible]/task:whitespace-normal group-has-[:focus-visible]/task:overflow-visible group-has-[:focus-visible]/task:break-words"
                     : "break-words",
                   task.completed && "line-through opacity-75",
                 )}
@@ -564,7 +585,7 @@
                 class={cn(
                   "min-w-0 flex-1 text-left leading-snug cursor-pointer",
                   isFloatingCompact
-                    ? "truncate group-hover/task:whitespace-normal group-hover/task:overflow-visible group-hover/task:break-words group-focus-within/task:whitespace-normal group-focus-within/task:overflow-visible group-focus-within/task:break-words"
+                    ? "truncate group-data-[hovered=true]/task:whitespace-normal group-data-[hovered=true]/task:overflow-visible group-data-[hovered=true]/task:break-words group-has-[:focus-visible]/task:whitespace-normal group-has-[:focus-visible]/task:overflow-visible group-has-[:focus-visible]/task:break-words"
                     : "break-words",
                   task.completed && "line-through opacity-75",
                 )}
@@ -575,7 +596,7 @@
             {#if isFloatingCompact && shortTimeLabel}
               <span
                 data-task-short-time
-                class="shrink-0 pt-0.5 font-mono text-[11px] leading-none text-muted-foreground tabular-nums group-hover/task:hidden group-focus-within/task:hidden"
+                class="shrink-0 pt-0.5 font-mono text-[11px] leading-none text-muted-foreground tabular-nums group-data-[hovered=true]/task:hidden group-has-[:focus-visible]/task:hidden"
               >
                 {shortTimeLabel}
               </span>
@@ -589,7 +610,7 @@
             class={cn(
               "mt-1 flex-wrap items-center gap-2 text-[11px] text-muted-foreground",
               isFloatingCompact && !subtaskPreviewOpen
-                ? "hidden group-hover/task:flex group-focus-within/task:flex"
+                ? "hidden group-data-[hovered=true]/task:flex group-has-[:focus-visible]/task:flex"
                 : "flex",
             )}
           >
@@ -647,7 +668,7 @@
       {#if !isEditing}
         <div
           data-task-actions
-          class="absolute right-1 top-1 hidden shrink-0 items-center gap-0.5 rounded-md border border-border/70 bg-card/95 px-0.5 py-0.5 opacity-0 shadow-xs backdrop-blur-xs transition-opacity sm:flex sm:group-hover/task:opacity-100 sm:group-focus-within/task:opacity-100"
+          class="absolute right-1 top-1 hidden shrink-0 items-center gap-0.5 rounded-md border border-border/70 bg-card/95 px-0.5 py-0.5 opacity-0 shadow-xs backdrop-blur-xs transition-opacity sm:flex sm:group-data-[hovered=true]/task:opacity-100 sm:group-has-[:focus-visible]/task:opacity-100"
         >
           <button
             type="button"

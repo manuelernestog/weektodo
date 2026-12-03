@@ -214,6 +214,9 @@ class UiStore {
 	pendingRecurringDeleteTaskId = $state<string | null>(null);
 	pendingDeleteSpaceId = $state<string | null>(null);
 	draggingTaskId = $state<string | null>(null);
+	hoveredTaskId = $state<string | null>(null);
+	awaitingPostDragMove = false;
+	private dragStartPointerPos: { x: number; y: number } | null = null;
 	touchDropTarget = $state<{
 		type: 'task';
 		taskId: string;
@@ -367,8 +370,63 @@ class UiStore {
 		this.pendingDeleteSpaceId = null;
 	}
 
-	setDraggingTask(taskId: string | null) {
+	private blurActiveTaskElement() {
+		if (typeof document === 'undefined') return;
+		const active = document.activeElement;
+		if (
+			active instanceof HTMLElement &&
+			active.tagName !== 'INPUT' &&
+			active.tagName !== 'TEXTAREA' &&
+			active.tagName !== 'SELECT'
+		) {
+			active.blur();
+		}
+	}
+
+	setHoveredTask(
+		taskId: string | null,
+		source: 'enter' | 'move' = 'enter',
+		pointerPos?: { x: number; y: number }
+	) {
+		if (taskId === null) {
+			this.hoveredTaskId = null;
+			return;
+		}
+		if (this.draggingTaskId !== null) return;
+		if (this.awaitingPostDragMove) {
+			if (source === 'enter') return;
+			if (
+				pointerPos &&
+				this.dragStartPointerPos &&
+				Math.hypot(
+					pointerPos.x - this.dragStartPointerPos.x,
+					pointerPos.y - this.dragStartPointerPos.y
+				) < 2
+			) {
+				return;
+			}
+			this.awaitingPostDragMove = false;
+			this.dragStartPointerPos = null;
+		}
+		this.hoveredTaskId = taskId;
+	}
+
+	setDraggingTask(taskId: string | null, pointerPos?: { x: number; y: number }) {
+		const wasDragging = this.draggingTaskId !== null;
 		this.draggingTaskId = taskId;
+		this.hoveredTaskId = null;
+
+		if (taskId !== null) {
+			this.awaitingPostDragMove = true;
+			this.dragStartPointerPos = pointerPos ?? null;
+			this.blurActiveTaskElement();
+			return;
+		}
+
+		if (wasDragging) {
+			this.awaitingPostDragMove = true;
+			this.blurActiveTaskElement();
+		}
 	}
 
 	setTouchDropTarget(
