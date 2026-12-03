@@ -52,8 +52,10 @@ function parseVirtualSubtaskId(
 class PlannerStore {
 	anchorDate = $state<string>(todayDateKey());
 	spaces = $state<Space[]>([]);
+	archivedSpaces = $state<Space[]>([]);
 	lists = $state<TaskList[]>([]);
 	allLists = $state<TaskList[]>([]);
+	archivedLists = $state<TaskList[]>([]);
 	weekTasks = $state<Task[]>([]);
 	listTasks = $state<Task[]>([]);
 	linkedTasks = $state<Task[]>([]);
@@ -473,6 +475,82 @@ class PlannerStore {
 					await Promise.all([this.refreshSpaces(), this.refreshAllTaskViews()]);
 				}
 			});
+		});
+	}
+
+	async refreshArchive(): Promise<void> {
+		await this.runAction(async () => {
+			const [spaces, lists] = await Promise.all([
+				commands.listArchivedSpaces(),
+				commands.listArchivedLists()
+			]);
+			this.archivedSpaces = spaces;
+			this.archivedLists = lists;
+		});
+	}
+
+	async archiveSpace(id: string): Promise<void> {
+		await this.runAction(async () => {
+			await commands.updateSpace(id, { isArchived: true });
+			if (uiStore.activeSpaceId === id) {
+				uiStore.setActiveSpace(null);
+			}
+			await Promise.all([this.refreshSpaces(), this.refreshAllTaskViews(), this.refreshArchive()]);
+			toastStore.show(t('spaceArchived'), {
+				undoLabel: t('undo'),
+				onUndo: async () => {
+					await commands.updateSpace(id, { isArchived: false });
+					await Promise.all([this.refreshSpaces(), this.refreshAllTaskViews(), this.refreshArchive()]);
+				}
+			});
+		});
+	}
+
+	async unarchiveSpace(id: string): Promise<void> {
+		await this.runAction(async () => {
+			await commands.updateSpace(id, { isArchived: false });
+			await Promise.all([this.refreshSpaces(), this.refreshAllTaskViews(), this.refreshArchive()]);
+		});
+	}
+
+	async deleteArchivedSpace(id: string): Promise<void> {
+		await this.runAction(async () => {
+			await commands.deleteSpace(id);
+			await this.refreshArchive();
+		});
+	}
+
+	async archiveList(id: string): Promise<void> {
+		await this.runAction(async () => {
+			await commands.updateList(id, { isArchived: true });
+			await Promise.all([this.refreshSpaces(), this.refreshAllTaskViews(), this.refreshArchive()]);
+			toastStore.show(t('listArchived'), {
+				undoLabel: t('undo'),
+				onUndo: async () => {
+					await commands.updateList(id, { isArchived: false });
+					await Promise.all([this.refreshSpaces(), this.refreshAllTaskViews(), this.refreshArchive()]);
+				}
+			});
+		});
+	}
+
+	async unarchiveList(id: string): Promise<void> {
+		await this.runAction(async () => {
+			const target = this.archivedLists.find((l) => l.id === id);
+			const parentSpaceActive =
+				target?.spaceId && this.spaces.some((s) => s.id === target.spaceId);
+			await commands.updateList(id, {
+				isArchived: false,
+				...(target?.spaceId && !parentSpaceActive ? { spaceId: null } : {})
+			});
+			await Promise.all([this.refreshSpaces(), this.refreshAllTaskViews(), this.refreshArchive()]);
+		});
+	}
+
+	async deleteArchivedList(id: string): Promise<void> {
+		await this.runAction(async () => {
+			await commands.deleteList(id);
+			await this.refreshArchive();
 		});
 	}
 

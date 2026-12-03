@@ -380,5 +380,18 @@
 	"printScale": "Scale",
 	"printIncludeWeek": "Week",
 	"printIncludeBoard": "Board",
-	"printAction": "Print"
+	"printAction": "Print",
+	"archiveTitle": "Archive",
+	"archiveList": "Archive list",
+	"archiveSpace": "Archive board",
+	"listArchived": "List archived",
+	"spaceArchived": "Board archived",
+	"archivedListsTab": "Lists",
+	"archivedSpacesTab": "Boards",
+	"archiveEmptyLists": "No archived lists",
+	"archiveEmptySpaces": "No archived boards",
+	"restore": "Restore",
+	"deletePermanently": "Delete",
+	"archiveSearchPlaceholder": "Filter archived...",
+	"archiveNoResults": "No matching items"
 }

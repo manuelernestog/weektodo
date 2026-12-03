@@ -1,5 +1,6 @@
 <script lang="ts">
 	import { DropdownMenu } from 'bits-ui';
+	import Archive from 'lucide-svelte/icons/archive';
 	import Check from 'lucide-svelte/icons/check';
 	import EllipsisVertical from 'lucide-svelte/icons/ellipsis-vertical';
 	import Eraser from 'lucide-svelte/icons/eraser';
@@ -404,6 +405,13 @@
 													>
 														<Eraser class="size-3.5 text-muted-foreground" />
 														<span>{t('clearList')}</span>
+													</DropdownMenu.Item>
+													<DropdownMenu.Item
+														onSelect={() => void plannerStore.archiveList(list.id)}
+														class="flex cursor-pointer items-center gap-2 rounded-lg px-2.5 py-1.5 text-xs outline-none data-[highlighted]:bg-accent"
+													>
+														<Archive class="size-3.5 text-muted-foreground" />
+														<span>{t('archiveList')}</span>
 													</DropdownMenu.Item>
 													<DropdownMenu.Separator class="my-1 h-px bg-border/60" />
 													<DropdownMenu.Item

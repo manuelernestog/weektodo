@@ -1,4 +1,5 @@
 <script lang="ts">
+	import Archive from 'lucide-svelte/icons/archive';
 	import Check from 'lucide-svelte/icons/check';
 	import Pencil from 'lucide-svelte/icons/pencil';
 	import Plus from 'lucide-svelte/icons/plus';
@@ -149,6 +150,18 @@
 					class="inline-flex size-6 items-center justify-center rounded text-muted-foreground hover:bg-background/80 hover:text-foreground cursor-pointer"
 				>
 					<Pencil class="size-3" />
+				</button>
+				<button
+					type="button"
+					title={t('archiveSpace')}
+					aria-label={t('archiveSpace')}
+					onclick={() => {
+						void plannerStore.archiveSpace(space.id);
+						onClose?.();
+					}}
+					class="inline-flex size-6 items-center justify-center rounded text-muted-foreground hover:bg-background/80 hover:text-foreground cursor-pointer"
+				>
+					<Archive class="size-3" />
 				</button>
 				<button
 					type="button"

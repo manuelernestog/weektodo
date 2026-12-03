@@ -380,5 +380,18 @@
 	"printScale": "Escala",
 	"printIncludeWeek": "Semana",
 	"printIncludeBoard": "Tablero",
-	"printAction": "Imprimir"
+	"printAction": "Imprimir",
+	"archiveTitle": "Archivo",
+	"archiveList": "Archivar lista",
+	"archiveSpace": "Archivar tablero",
+	"listArchived": "Lista archivada",
+	"spaceArchived": "Tablero archivado",
+	"archivedListsTab": "Listas",
+	"archivedSpacesTab": "Tableros",
+	"archiveEmptyLists": "No hay listas archivadas",
+	"archiveEmptySpaces": "No hay tableros archivados",
+	"restore": "Restaurar",
+	"deletePermanently": "Eliminar",
+	"archiveSearchPlaceholder": "Filtrar archivados...",
+	"archiveNoResults": "Sin coincidencias"
 }

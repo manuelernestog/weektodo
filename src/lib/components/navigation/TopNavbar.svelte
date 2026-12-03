@@ -1,5 +1,6 @@
 <script lang="ts">
 	import { DropdownMenu } from 'bits-ui';
+	import Archive from 'lucide-svelte/icons/archive';
 	import CalendarDays from 'lucide-svelte/icons/calendar-days';
 	import ChevronDown from 'lucide-svelte/icons/chevron-down';
 	import ChevronLeft from 'lucide-svelte/icons/chevron-left';
@@ -343,6 +344,15 @@
 							</div>
 						</div>
 						<DropdownMenu.Separator class="my-1 hidden h-px bg-border/60 sm:block" />
+						<DropdownMenu.Item
+							onSelect={() => uiStore.openArchive()}
+							class="flex cursor-pointer items-center justify-between gap-3 rounded-lg px-2.5 py-1.5 text-xs outline-none data-[highlighted]:bg-accent"
+						>
+							<span class="flex items-center gap-2">
+								<Archive class="size-3.5 text-muted-foreground" />
+								<span>{t('archiveTitle')}</span>
+							</span>
+						</DropdownMenu.Item>
 						<DropdownMenu.Item
 							onSelect={() => {
 								uiStore.openPrintPreview();

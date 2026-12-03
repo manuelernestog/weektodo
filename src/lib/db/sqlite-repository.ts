@@ -255,6 +255,14 @@ export class SqliteRepository implements DbRepository {
 		return rows.map(mapSpace);
 	}
 
+	async listArchivedSpaces(): Promise<Space[]> {
+		const db = this.requireDb();
+		const rows = await db.select<SpaceRow[]>(
+			`SELECT * FROM spaces WHERE deleted_at IS NULL AND is_archived = 1 ORDER BY updated_at DESC, id ASC`
+		);
+		return rows.map(mapSpace);
+	}
+
 	async createSpace(input: CreateSpaceInput): Promise<Space> {
 		const db = this.requireDb();
 		const id = uuidv7();
@@ -461,6 +469,14 @@ export class SqliteRepository implements DbRepository {
 		const db = this.requireDb();
 		const rows = await db.select<ListRow[]>(
 			`SELECT * FROM lists WHERE deleted_at IS NULL AND is_archived = 0 ORDER BY sort_order ASC, id ASC`
+		);
+		return rows.map(mapList);
+	}
+
+	async listArchivedTaskLists(): Promise<TaskList[]> {
+		const db = this.requireDb();
+		const rows = await db.select<ListRow[]>(
+			`SELECT * FROM lists WHERE deleted_at IS NULL AND is_archived = 1 ORDER BY updated_at DESC, id ASC`
 		);
 		return rows.map(mapList);
 	}

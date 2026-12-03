@@ -140,6 +140,7 @@ export type MoveTaskTarget =
 export interface DbRepository {
 	init(): Promise<void>;
 	listSpaces(): Promise<Space[]>;
+	listArchivedSpaces(): Promise<Space[]>;
 	createSpace(input: CreateSpaceInput): Promise<Space>;
 	updateSpace(id: string, patch: UpdateSpaceInput): Promise<Space>;
 	deleteSpace(id: string): Promise<void>;
@@ -147,6 +148,7 @@ export interface DbRepository {
 
 	listTaskLists(spaceId?: string | null): Promise<TaskList[]>;
 	listAllTaskLists(): Promise<TaskList[]>;
+	listArchivedTaskLists(): Promise<TaskList[]>;
 	createTaskList(input: CreateListInput): Promise<TaskList>;
 	updateTaskList(id: string, patch: UpdateListInput): Promise<TaskList>;
 	deleteTaskList(id: string): Promise<void>;

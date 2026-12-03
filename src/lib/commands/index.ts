@@ -25,6 +25,7 @@ export interface AppCommands {
 	init(): Promise<void>;
 
 	listSpaces(): Promise<Space[]>;
+	listArchivedSpaces(): Promise<Space[]>;
 	createSpace(input: CreateSpaceInput): Promise<Space>;
 	updateSpace(id: string, patch: UpdateSpaceInput): Promise<Space>;
 	deleteSpace(id: string): Promise<void>;
@@ -32,6 +33,7 @@ export interface AppCommands {
 
 	listLists(spaceId?: string | null): Promise<TaskList[]>;
 	listAllLists(): Promise<TaskList[]>;
+	listArchivedLists(): Promise<TaskList[]>;
 	createList(input: CreateListInput): Promise<TaskList>;
 	updateList(id: string, patch: UpdateListInput): Promise<TaskList>;
 	deleteList(id: string): Promise<void>;
@@ -90,6 +92,7 @@ export function createCommandBus(ctx: CommandContext): AppCommands {
 		},
 
 		listSpaces: async () => (await ctx.getRepo()).listSpaces(),
+		listArchivedSpaces: async () => (await ctx.getRepo()).listArchivedSpaces(),
 		createSpace: async (input) => (await ctx.getRepo()).createSpace(input),
 		updateSpace: async (id, patch) => (await ctx.getRepo()).updateSpace(id, patch),
 		deleteSpace: async (id) => (await ctx.getRepo()).deleteSpace(id),
@@ -97,6 +100,7 @@ export function createCommandBus(ctx: CommandContext): AppCommands {
 
 		listLists: async (spaceId = null) => (await ctx.getRepo()).listTaskLists(spaceId),
 		listAllLists: async () => (await ctx.getRepo()).listAllTaskLists(),
+		listArchivedLists: async () => (await ctx.getRepo()).listArchivedTaskLists(),
 		createList: async (input) => (await ctx.getRepo()).createTaskList(input),
 		updateList: async (id, patch) => (await ctx.getRepo()).updateTaskList(id, patch),
 		deleteList: async (id) => (await ctx.getRepo()).deleteTaskList(id),

@@ -230,6 +230,7 @@ class UiStore {
 	searchOpen = $state<boolean>(false);
 	aiOpen = $state<boolean>(false);
 	printPreviewOpen = $state<boolean>(false);
+	archiveOpen = $state<boolean>(false);
 
 	get showPlanner(): boolean {
 		return this.layoutMode !== 'lists';
@@ -406,6 +407,14 @@ class UiStore {
 
 	closePrintPreview() {
 		this.printPreviewOpen = false;
+	}
+
+	openArchive() {
+		this.archiveOpen = true;
+	}
+
+	closeArchive() {
+		this.archiveOpen = false;
 	}
 
 	toggleAi() {

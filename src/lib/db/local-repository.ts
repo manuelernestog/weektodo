@@ -118,6 +118,12 @@ export class LocalRepository implements DbRepository {
 			.sort((a, b) => a.sortOrder - b.sortOrder || a.id.localeCompare(b.id));
 	}
 
+	async listArchivedSpaces(): Promise<Space[]> {
+		return this.state.spaces
+			.filter((s) => s.deletedAt === null && s.isArchived)
+			.sort((a, b) => b.updatedAt - a.updatedAt || a.id.localeCompare(b.id));
+	}
+
 	async createSpace(input: CreateSpaceInput): Promise<Space> {
 		const now = nowUtcMs();
 		const created: Space = {
@@ -263,6 +269,12 @@ export class LocalRepository implements DbRepository {
 		return this.state.lists
 			.filter((l) => l.deletedAt === null && !l.isArchived)
 			.sort((a, b) => a.sortOrder - b.sortOrder || a.id.localeCompare(b.id));
+	}
+
+	async listArchivedTaskLists(): Promise<TaskList[]> {
+		return this.state.lists
+			.filter((l) => l.deletedAt === null && l.isArchived)
+			.sort((a, b) => b.updatedAt - a.updatedAt || a.id.localeCompare(b.id));
 	}
 
 	async createTaskList(input: CreateListInput): Promise<TaskList> {
