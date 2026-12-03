@@ -19,6 +19,7 @@
     "notification:default",
     "opener:default",
     "autostart:default",
-    "dialog:allow-open"
+    "dialog:allow-open",
+    "dialog:allow-save"
   ]
 }

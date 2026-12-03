@@ -54,6 +54,8 @@ export interface AppCommands {
 	rolloverOverdueTasks(todayDate: string): Promise<number>;
 	exportBackup(): Promise<BackupPayload>;
 	importBackup(payload: BackupPayload): Promise<ImportBackupResult>;
+	exportSqliteBackup(destPath: string, preferencesJson: string | null): Promise<void>;
+	closeDatabase(): Promise<void>;
 
 	listRecurrenceRules(): Promise<RecurrenceRule[]>;
 	createRecurrenceRule(input: CreateRecurrenceRuleInput): Promise<RecurrenceRule>;
@@ -125,6 +127,15 @@ export function createCommandBus(ctx: CommandContext): AppCommands {
 			(await ctx.getRepo()).rolloverOverdueTasks(todayDate),
 		exportBackup: async () => (await ctx.getRepo()).exportBackupData(),
 		importBackup: async (payload) => (await ctx.getRepo()).importBackupData(payload),
+		exportSqliteBackup: async (destPath, preferencesJson) =>
+			(await ctx.getRepo()).exportSqliteBackup(destPath, preferencesJson),
+		closeDatabase: async () => {
+			if (repoPromise) {
+				const repo = await repoPromise;
+				await repo.closeDatabase();
+				repoPromise = null;
+			}
+		},
 
 		listRecurrenceRules: async () => (await ctx.getRepo()).listActiveRecurrenceRules(),
 		createRecurrenceRule: async (input) => (await ctx.getRepo()).createRecurrenceRule(input),

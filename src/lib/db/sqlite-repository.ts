@@ -1520,6 +1520,23 @@ export class SqliteRepository implements DbRepository {
 		return instance;
 	}
 
+	async exportSqliteBackup(destPath: string, preferencesJson: string | null): Promise<void> {
+		const db = this.requireDb();
+		if (preferencesJson !== null) {
+			await this.setMeta('app_preferences_json', preferencesJson);
+		} else {
+			await db.execute('DELETE FROM app_meta WHERE key = $1', ['app_preferences_json']);
+		}
+		await db.execute('VACUUM INTO $1', [destPath]);
+	}
+
+	async closeDatabase(): Promise<void> {
+		if (this.db) {
+			await this.db.close();
+			this.db = null;
+		}
+	}
+
 	async exportBackupData(): Promise<BackupPayload> {
 		const db = this.requireDb();
 		const [spaceRows, listRows, taskRows, ruleRows] = await Promise.all([

@@ -168,6 +168,8 @@ export interface DbRepository {
 	rolloverOverdueTasks(todayDate: string): Promise<number>;
 	exportBackupData(): Promise<BackupPayload>;
 	importBackupData(payload: BackupPayload): Promise<ImportBackupResult>;
+	exportSqliteBackup(destPath: string, preferencesJson: string | null): Promise<void>;
+	closeDatabase(): Promise<void>;
 
 	listActiveRecurrenceRules(): Promise<RecurrenceRule[]>;
 	createRecurrenceRule(input: CreateRecurrenceRuleInput): Promise<RecurrenceRule>;

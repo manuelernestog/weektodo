@@ -1027,6 +1027,14 @@ export class LocalRepository implements DbRepository {
 		return instance;
 	}
 
+	async exportSqliteBackup(_destPath: string, _preferencesJson: string | null): Promise<void> {
+		throw new Error('La exportación SQLite solo está disponible en la app de escritorio.');
+	}
+
+	async closeDatabase(): Promise<void> {
+		// No-op in browser localStorage repository
+	}
+
 	async exportBackupData(): Promise<BackupPayload> {
 		return {
 			version: 3,

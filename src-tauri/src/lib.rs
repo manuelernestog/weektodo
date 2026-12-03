@@ -1,3 +1,4 @@
+mod backup;
 mod mcp_server;
 mod sync_fs;
 mod sync_http;
@@ -162,6 +163,14 @@ pub fn run() {
             sync_http::sync_webdav_delete,
             sync_http::sync_http_request,
             sync_http::sync_oauth_loopback,
+            backup::backup_default_dir,
+            backup::backup_ensure_dir,
+            backup::backup_remove_file_if_exists,
+            backup::backup_list,
+            backup::backup_prune,
+            backup::backup_open_folder,
+            backup::backup_read_text_file,
+            backup::backup_restore_db,
             prepare_print_page
         ])
         .build(tauri::generate_context!())
