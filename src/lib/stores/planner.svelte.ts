@@ -898,6 +898,9 @@ class PlannerStore {
 				const targetSub = await this.resolveVirtualSubtask(virtualSub);
 				if (targetSub) {
 					await commands.toggleTask(targetSub.id, completed);
+					if (uiStore.moveCompletedToBottom) {
+						await this.repositionTaskOnToggle(targetSub.id, completed);
+					}
 				}
 				await this.refreshAllTaskViews();
 				return;
@@ -909,21 +912,24 @@ class PlannerStore {
 			}
 			const realId = materialized ? materialized.id : id;
 			if (uiStore.moveCompletedToBottom) {
-				await this.repositionRootTaskOnToggle(realId, completed);
+				await this.repositionTaskOnToggle(realId, completed);
 			}
 			await this.refreshAllTaskViews();
 		});
 	}
 
-	private async repositionRootTaskOnToggle(realId: string, completed: boolean): Promise<void> {
+	private async repositionTaskOnToggle(realId: string, completed: boolean): Promise<void> {
 		const toggled = await this.resolveTask(realId);
-		if (!toggled || toggled.parentId !== null) return;
+		if (!toggled) return;
 
-		const siblings = toggled.listId
-			? this.getRootTasksForList(toggled.listId)
-			: toggled.scheduledDate
-				? this.getRootTasksForDay(toggled.scheduledDate)
-				: [];
+		const siblings =
+			toggled.parentId !== null
+				? this.getSubtasksFromCache(toggled.parentId)
+				: toggled.listId
+					? this.getRootTasksForList(toggled.listId)
+					: toggled.scheduledDate
+						? this.getRootTasksForDay(toggled.scheduledDate)
+						: [];
 		const others = siblings.filter((t) => t.id !== realId);
 		if (others.length === 0) return;
 
@@ -1720,7 +1726,9 @@ class PlannerStore {
 	}
 
 	getSubtasksFor(parentId: string, source: Task[]): Task[] {
-		return source.filter((t) => t.parentId === parentId);
+		return source
+			.filter((t) => t.parentId === parentId)
+			.sort((a, b) => this.compareRootTasks(a, b));
 	}
 
 	private compareRootTasks(a: Task, b: Task): number {
@@ -1768,7 +1776,9 @@ class PlannerStore {
 	}
 
 	getSubtasksForLinkedTask(parentId: string): Task[] {
-		return this.getMergedLinkedPool().filter((t) => t.parentId === parentId);
+		return this.getMergedLinkedPool()
+			.filter((t) => t.parentId === parentId)
+			.sort((a, b) => this.compareRootTasks(a, b));
 	}
 
 	getListProgress(listId: string): { completed: number; total: number } {

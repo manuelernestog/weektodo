@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { flip } from 'svelte/animate';
 	import ArrowUpLeft from 'lucide-svelte/icons/arrow-up-left';
 	import GripVertical from 'lucide-svelte/icons/grip-vertical';
 	import Plus from 'lucide-svelte/icons/plus';
@@ -94,6 +95,7 @@
 <div class="divide-y border-t pt-1">
 	{#each subtasks as sub (sub.id)}
 		<div
+			animate:flip={{ duration: 200 }}
 			role="listitem"
 			draggable={editingSubId !== sub.id}
 			ondragstart={(e) => handleDragStart(e, sub.id)}

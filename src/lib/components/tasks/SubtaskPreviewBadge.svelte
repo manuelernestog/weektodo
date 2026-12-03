@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { flip } from 'svelte/animate';
 	import { Popover } from 'bits-ui';
 	import ListChecks from 'lucide-svelte/icons/list-checks';
 	import TaskCheckbox from './TaskCheckbox.svelte';
@@ -122,6 +123,7 @@
 			<div class="max-h-48 space-y-1 overflow-y-auto hover-scrollbar pr-0.5">
 				{#each subtasks as sub (sub.id)}
 					<div
+						animate:flip={{ duration: 200 }}
 						class="flex items-start gap-2 rounded-md px-1.5 py-1 text-xs transition-colors hover:bg-accent/60"
 					>
 						<TaskCheckbox
