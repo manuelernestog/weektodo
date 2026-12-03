@@ -271,7 +271,7 @@
 
 		<div
 			data-no-drag
-			class="inline-flex h-7 items-center gap-0.5 sm:h-8 sm:rounded-full sm:border sm:border-border/80 sm:bg-card sm:px-1"
+			class="inline-flex h-7 items-center gap-1 sm:h-8 sm:rounded-full sm:border sm:border-border/80 sm:bg-card sm:px-1"
 		>
 			<Button
 				variant="ghost"
