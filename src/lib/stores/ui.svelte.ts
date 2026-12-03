@@ -38,6 +38,7 @@ export interface AppPreferencesPayload {
 	timeFormat: TimeFormat;
 	autoRollover: boolean;
 	moveCompletedToBottom?: boolean;
+	dragToSubtask?: boolean;
 	startupSummaryNotification: boolean;
 	splitRatio: number;
 	zoomLevel?: number;
@@ -53,6 +54,7 @@ export const DEFAULT_SPACE_VALUE = '__principal__';
 const KEYS = {
 	autoRollover: 'weektodo_auto_rollover',
 	moveCompletedToBottom: 'weektodo_move_completed_to_bottom',
+	dragToSubtask: 'weektodo_drag_to_subtask',
 	darkMode: 'weektodo_dark_mode',
 	accentColor: 'weektodo_accent_color',
 	uiStyle: 'weektodo_ui_style',
@@ -214,6 +216,7 @@ class UiStore {
 	draggingTaskId = $state<string | null>(null);
 	autoRollover = $state<boolean>(loadBoolean(KEYS.autoRollover, false));
 	moveCompletedToBottom = $state<boolean>(loadBoolean(KEYS.moveCompletedToBottom, true));
+	dragToSubtask = $state<boolean>(loadBoolean(KEYS.dragToSubtask, true));
 	startupSummaryNotification = $state<boolean>(
 		loadBoolean(KEYS.startupSummaryNotification, true)
 	);
@@ -467,6 +470,11 @@ class UiStore {
 		writeStorage(KEYS.moveCompletedToBottom, String(enabled));
 	}
 
+	setDragToSubtask(enabled: boolean) {
+		this.dragToSubtask = enabled;
+		writeStorage(KEYS.dragToSubtask, String(enabled));
+	}
+
 	toggleAutoRollover() {
 		this.setAutoRollover(!this.autoRollover);
 	}
@@ -573,6 +581,7 @@ class UiStore {
 			timeFormat: this.timeFormat,
 			autoRollover: this.autoRollover,
 			moveCompletedToBottom: this.moveCompletedToBottom,
+			dragToSubtask: this.dragToSubtask,
 			startupSummaryNotification: this.startupSummaryNotification,
 			splitRatio: this.splitRatio,
 			zoomLevel: this.zoomLevel
@@ -628,6 +637,9 @@ class UiStore {
 		if (typeof parsed.autoRollover === 'boolean') this.setAutoRollover(parsed.autoRollover);
 		if (typeof parsed.moveCompletedToBottom === 'boolean') {
 			this.setMoveCompletedToBottom(parsed.moveCompletedToBottom);
+		}
+		if (typeof parsed.dragToSubtask === 'boolean') {
+			this.setDragToSubtask(parsed.dragToSubtask);
 		}
 		if (typeof parsed.startupSummaryNotification === 'boolean') {
 			this.setStartupSummaryNotification(parsed.startupSummaryNotification);

@@ -1,4 +1,5 @@
 <script lang="ts">
+	import ArrowUpLeft from 'lucide-svelte/icons/arrow-up-left';
 	import GripVertical from 'lucide-svelte/icons/grip-vertical';
 	import Plus from 'lucide-svelte/icons/plus';
 	import Trash2 from 'lucide-svelte/icons/trash-2';
@@ -154,9 +155,18 @@
 			{/if}
 			<button
 				type="button"
+				title={t('convertToTask')}
+				aria-label={t('convertToTask')}
+				onclick={() => void plannerStore.promoteSubtask(sub.id)}
+				class="text-muted-foreground opacity-0 transition-opacity hover:text-foreground group-hover/sub:opacity-100 group-focus-within/sub:opacity-100 cursor-pointer"
+			>
+				<ArrowUpLeft class="size-3.5" />
+			</button>
+			<button
+				type="button"
 				aria-label={t('deleteSubtask')}
 				onclick={() => void plannerStore.deleteTask(sub.id)}
-				class="text-muted-foreground opacity-0 transition-opacity hover:text-destructive group-hover/sub:opacity-100 cursor-pointer"
+				class="text-muted-foreground opacity-0 transition-opacity hover:text-destructive group-hover/sub:opacity-100 group-focus-within/sub:opacity-100 cursor-pointer"
 			>
 				<Trash2 class="size-3.5" />
 			</button>

@@ -4,11 +4,10 @@
   import FileText from "lucide-svelte/icons/file-text";
   import Kanban from "lucide-svelte/icons/kanban";
   import List from "lucide-svelte/icons/list";
-  import ListChecks from "lucide-svelte/icons/list-checks";
   import Pencil from "lucide-svelte/icons/pencil";
-  import Plus from "lucide-svelte/icons/plus";
   import Repeat from "lucide-svelte/icons/repeat";
   import Trash2 from "lucide-svelte/icons/trash-2";
+  import SubtaskPreviewBadge from "./SubtaskPreviewBadge.svelte";
   import TaskCheckbox from "./TaskCheckbox.svelte";
   import LinkifiedText from "$lib/components/ui/LinkifiedText.svelte";
   import { formatDurationLabel, formatMinutes, formatTimeRange } from "$lib/domain/dates";
@@ -41,12 +40,12 @@
   let isEditing = $state(false);
   let editTitle = $state("");
   let dropPosition = $state<DropMode | null>(null);
+  let subtaskPreviewOpen = $state(false);
 
   const isRoot = $derived(task.parentId === null);
   const isPaper = $derived(uiStore.uiStyle === "paper");
   const isCompactView = $derived(isRoot && (compact || uiStore.compactTasks));
   const isFloatingCompact = $derived(isCompactView && !isEditing);
-  const completedSubtasks = $derived(subtasks.filter((s) => s.completed).length);
   const shortTimeLabel = $derived(task.startMinute !== null ? formatMinutes(task.startMinute, uiStore.timeFormat) : null);
   const timeBadge = $derived(
     task.startMinute !== null ? formatTimeRange(task.startMinute, task.durationMinutes, uiStore.timeFormat) : null,
@@ -82,6 +81,7 @@
   );
 
   function canAcceptAsSubtask(draggedId: string | null): boolean {
+    if (!uiStore.dragToSubtask) return false;
     if (!isRoot || !draggedId || draggedId === task.id) return false;
     if (task.linkedListId || task.linkedSpaceId) return false;
     if (plannerStore.hasSubtasks(draggedId)) return false;
@@ -320,9 +320,10 @@
               isFloatingCompact &&
                 cn(
                   "group-hover/task:absolute group-hover/task:inset-x-0 group-hover/task:top-0 group-hover/task:z-30 group-hover/task:border-border group-hover/task:bg-card group-hover/task:shadow-sm group-focus-within/task:absolute group-focus-within/task:inset-x-0 group-focus-within/task:top-0 group-focus-within/task:z-30 group-focus-within/task:border-border group-focus-within/task:bg-card group-focus-within/task:shadow-sm",
+                  subtaskPreviewOpen && "absolute inset-x-0 top-0 z-30 border-border bg-card shadow-sm",
                   compact && !isPaper
-                    ? "group-hover/task:pb-1 group-focus-within/task:pb-1"
-                    : "group-hover/task:pb-1.5 group-focus-within/task:pb-1.5",
+                    ? cn("group-hover/task:pb-1 group-focus-within/task:pb-1", subtaskPreviewOpen && "pb-1")
+                    : cn("group-hover/task:pb-1.5 group-focus-within/task:pb-1.5", subtaskPreviewOpen && "pb-1.5"),
                 ),
             )
           : "py-1 text-[13px] hover:border-border hover:bg-card hover:shadow-xs",
@@ -400,7 +401,9 @@
             data-task-meta
             class={cn(
               "mt-1 flex-wrap items-center gap-2 text-[11px] text-muted-foreground",
-              isFloatingCompact ? "hidden group-hover/task:flex group-focus-within/task:flex" : "flex",
+              isFloatingCompact && !subtaskPreviewOpen
+                ? "hidden group-hover/task:flex group-focus-within/task:flex"
+                : "flex",
             )}
           >
             {#if timeBadge || durationBadge}
@@ -444,15 +447,11 @@
               </span>
             {/if}
             {#if subtasks.length > 0}
-              <button
-                type="button"
-                title={t("subtasks")}
-                onclick={() => openTask(true)}
-                class="inline-flex shrink-0 items-center gap-1 rounded px-1 py-0.2 hover:bg-muted hover:text-foreground cursor-pointer"
-              >
-                <ListChecks class="size-3" />
-                <span class="font-mono text-[10px] tabular-nums">{completedSubtasks}/{subtasks.length}</span>
-              </button>
+              <SubtaskPreviewBadge
+                {subtasks}
+                bind:open={subtaskPreviewOpen}
+                onOpenSubtasks={() => openTask(true)}
+              />
             {/if}
           </div>
         {/if}
@@ -463,15 +462,6 @@
           data-task-actions
           class="absolute right-1 top-1 hidden shrink-0 items-center gap-0.5 rounded-md border border-border/70 bg-card/95 px-0.5 py-0.5 opacity-0 shadow-xs backdrop-blur-xs transition-opacity sm:flex sm:group-hover/task:opacity-100 sm:group-focus-within/task:opacity-100"
         >
-          <button
-            type="button"
-            title={t("addSubtask")}
-            aria-label={t("addSubtask")}
-            onclick={() => openTask(true)}
-            class="rounded p-0.5 text-muted-foreground hover:bg-muted hover:text-foreground cursor-pointer"
-          >
-            <Plus class="size-3" />
-          </button>
           <button
             type="button"
             title={t("rename")}

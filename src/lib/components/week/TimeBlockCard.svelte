@@ -3,10 +3,10 @@
   import FileText from "lucide-svelte/icons/file-text";
   import Kanban from "lucide-svelte/icons/kanban";
   import List from "lucide-svelte/icons/list";
-  import ListChecks from "lucide-svelte/icons/list-checks";
   import Pencil from "lucide-svelte/icons/pencil";
   import Repeat from "lucide-svelte/icons/repeat";
   import Trash2 from "lucide-svelte/icons/trash-2";
+  import SubtaskPreviewBadge from "$lib/components/tasks/SubtaskPreviewBadge.svelte";
   import TaskCheckbox from "$lib/components/tasks/TaskCheckbox.svelte";
   import { formatTimeRange } from "$lib/domain/dates";
   import type { Task } from "$lib/domain/types";
@@ -68,7 +68,6 @@
   });
 
   const subtasks = $derived(plannerStore.getSubtasksFromCache(block.id));
-  const completedSubtasks = $derived(subtasks.filter((s) => s.completed).length);
   const hasBlockIcons = $derived(
     Boolean(block.recurrenceId || block.reminderAt !== null || block.notes || subtasks.length > 0),
   );
@@ -138,21 +137,15 @@
     </span>
   {/if}
   {#if subtasks.length > 0}
-    <button
-      type="button"
-      title={t("subtasks")}
-      onclick={(e) => {
-        e.stopPropagation();
-        uiStore.openTaskDetail(block.id, true);
-      }}
-      class={cn(
-        "inline-flex shrink-0 items-center gap-0.5 rounded px-1 py-0.2 font-mono text-[10px] tabular-nums cursor-pointer",
+    <SubtaskPreviewBadge
+      {subtasks}
+      iconClass="size-2.5"
+      triggerClass={cn(
+        "gap-0.5",
         isCurrentBlock && !isPaper ? "hover:bg-primary-foreground/20" : "hover:bg-muted hover:text-foreground",
       )}
-    >
-      <ListChecks class="size-2.5" />
-      <span>{completedSubtasks}/{subtasks.length}</span>
-    </button>
+      onOpenSubtasks={() => uiStore.openTaskDetail(block.id, true)}
+    />
   {/if}
 {/snippet}
 

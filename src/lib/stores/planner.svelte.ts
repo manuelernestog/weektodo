@@ -1221,6 +1221,47 @@ class PlannerStore {
 		});
 	}
 
+	async promoteSubtask(subtaskId: string): Promise<void> {
+		await this.runAction(async () => {
+			const virtualSub = parseVirtualSubtaskId(subtaskId);
+			let realSub: Task | null = null;
+			if (virtualSub) {
+				realSub = await this.resolveVirtualSubtask(virtualSub);
+			} else {
+				realSub = await this.resolveTask(subtaskId);
+			}
+			if (!realSub || !realSub.parentId) return;
+
+			const parentId = realSub.parentId;
+			const parent = await this.resolveTask(parentId);
+			if (!parent) return;
+
+			if (parent.listId) {
+				await commands.moveTask(realSub.id, { type: 'list', listId: parent.listId });
+			} else if (parent.scheduledDate) {
+				await commands.moveTask(realSub.id, {
+					type: 'day',
+					scheduledDate: parent.scheduledDate,
+					startMinute: null,
+					durationMinutes: null
+				});
+			} else {
+				return;
+			}
+
+			await this.refreshAllTaskViews();
+			await this.moveTaskRelativeTo(realSub.id, parent.id, 'after');
+
+			const promotedId = realSub.id;
+			toastStore.show(t('convertedToTask'), {
+				undoLabel: t('undo'),
+				onUndo: async () => {
+					await this.moveTaskToSubtask(promotedId, parentId);
+				}
+			});
+		});
+	}
+
 	async moveTaskToSubtask(taskId: string, parentId: string): Promise<Task> {
 		return this.runAction(async () => {
 			const cached = await this.resolveTask(taskId);

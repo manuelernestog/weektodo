@@ -408,5 +408,9 @@
 	"postponePending": "Postpone",
 	"pendingTasksMoved": "Pending tasks moved",
 	"clearDay": "Clear day",
-	"dayCleared": "Day cleared"
+	"dayCleared": "Day cleared",
+	"convertToTask": "Convert to task",
+	"convertedToTask": "Converted to task",
+	"dragToSubtask": "Nest tasks by dragging",
+	"dragToSubtaskDesc": "Drop a task onto another task to turn it into a subtask."
 }

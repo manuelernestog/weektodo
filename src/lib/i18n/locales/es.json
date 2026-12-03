@@ -408,5 +408,9 @@
 	"postponePending": "Posponer",
 	"pendingTasksMoved": "Tareas pendientes movidas",
 	"clearDay": "Vaciar día",
-	"dayCleared": "Día vaciado"
+	"dayCleared": "Día vaciado",
+	"convertToTask": "Convertir en tarea",
+	"convertedToTask": "Convertida en tarea",
+	"dragToSubtask": "Anidar tareas al arrastrar",
+	"dragToSubtaskDesc": "Suelta una tarea sobre otra para convertirla en subtarea."
 }
