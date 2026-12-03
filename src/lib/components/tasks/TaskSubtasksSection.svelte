@@ -48,12 +48,29 @@
 		editTitle = '';
 	}
 
-	async function handleAddSubtask(event: SubmitEvent) {
-		event.preventDefault();
+	async function commitAddSubtask() {
 		const trimmed = newSubtaskTitle.trim();
-		if (!trimmed) return;
+		if (!trimmed) {
+			newSubtaskTitle = '';
+			return;
+		}
 		newSubtaskTitle = '';
 		await plannerStore.createSubtask(parentId, trimmed);
+	}
+
+	async function handleAddSubtask(event: SubmitEvent) {
+		event.preventDefault();
+		await commitAddSubtask();
+	}
+
+	function handleNewSubtaskKeydown(event: KeyboardEvent) {
+		if (event.key !== 'Escape') return;
+		event.preventDefault();
+		event.stopPropagation();
+		newSubtaskTitle = '';
+		if (event.currentTarget instanceof HTMLInputElement) {
+			event.currentTarget.blur();
+		}
 	}
 
 	function handleDragStart(event: DragEvent, subId: string) {
@@ -183,6 +200,8 @@
 				bind:this={subtaskInputEl}
 				bind:value={newSubtaskTitle}
 				placeholder={t('newSubtaskPlaceholder')}
+				onblur={() => void commitAddSubtask()}
+				onkeydown={handleNewSubtaskKeydown}
 				class="w-full bg-transparent text-sm placeholder:text-muted-foreground/70 outline-none"
 			/>
 		</form>

@@ -121,8 +121,7 @@
 		newBlockTitle = '';
 	}
 
-	async function submitSlotInput(event: SubmitEvent) {
-		event.preventDefault();
+	async function commitSlotInput() {
 		if (!creatingSlot) return;
 		const title = newBlockTitle.trim();
 		const target = creatingSlot;
@@ -130,6 +129,18 @@
 		newBlockTitle = '';
 		if (!title) return;
 		await plannerStore.createTimedBlock(target.dateKey, target.hour * 60, title, 60);
+	}
+
+	async function submitSlotInput(event: SubmitEvent) {
+		event.preventDefault();
+		await commitSlotInput();
+	}
+
+	function handleSlotKeydown(event: KeyboardEvent) {
+		if (event.key !== 'Escape') return;
+		event.preventDefault();
+		creatingSlot = null;
+		newBlockTitle = '';
 	}
 
 	function handleBlockDragStart(event: DragEvent, taskId: string) {
@@ -476,16 +487,8 @@
 											bind:value={newBlockTitle}
 											placeholder={t('newBlockPlaceholder')}
 											use:focusOnMount
-											onblur={() => {
-												creatingSlot = null;
-												newBlockTitle = '';
-											}}
-											onkeydown={(e) => {
-												if (e.key === 'Escape') {
-													creatingSlot = null;
-													newBlockTitle = '';
-												}
-											}}
+											onblur={() => void commitSlotInput()}
+											onkeydown={handleSlotKeydown}
 											class={cn(
 												'w-full rounded border border-input bg-background px-2 text-xs shadow-xs outline-none focus:border-foreground/45',
 												uiStore.compactBlocks ? 'h-6' : 'h-8'
@@ -788,16 +791,8 @@
 										bind:value={newBlockTitle}
 										placeholder={t('newBlockPlaceholder')}
 										use:focusOnMount
-										onblur={() => {
-											creatingSlot = null;
-											newBlockTitle = '';
-										}}
-										onkeydown={(e) => {
-											if (e.key === 'Escape') {
-												creatingSlot = null;
-												newBlockTitle = '';
-											}
-										}}
+										onblur={() => void commitSlotInput()}
+										onkeydown={handleSlotKeydown}
 										class={cn(
 											'w-full rounded border border-input bg-background px-2 text-xs shadow-xs outline-none focus:border-foreground/45',
 											uiStore.compactBlocks ? 'h-6' : 'h-8'

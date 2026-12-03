@@ -80,13 +80,30 @@
     await plannerStore.moveTaskToList(taskId, targetListId);
   }
 
-  async function handleAddTask(event: SubmitEvent, listId: string) {
-    event.preventDefault();
+  async function commitTaskDraft(listId: string) {
     const title = (draftByList[listId] ?? "").trim();
-    if (!title) return;
+    if (!title) {
+      draftByList[listId] = "";
+      return;
+    }
     draftByList[listId] = "";
     await plannerStore.createTaskInList(listId, title);
     await plannerStore.refreshLinkedTasks();
+  }
+
+  async function handleAddTask(event: SubmitEvent, listId: string) {
+    event.preventDefault();
+    await commitTaskDraft(listId);
+  }
+
+  function handleDraftKeydown(event: KeyboardEvent, listId: string) {
+    if (event.key !== "Escape") return;
+    event.preventDefault();
+    event.stopPropagation();
+    draftByList[listId] = "";
+    if (event.currentTarget instanceof HTMLInputElement) {
+      event.currentTarget.blur();
+    }
   }
 
   function openLinkedItemDetail(taskId: string, focusSubtasks = false) {
@@ -180,6 +197,8 @@
               type="text"
               bind:value={draftByList[linkedList.id]}
               placeholder={t("addTaskPlaceholder")}
+              onblur={() => void commitTaskDraft(linkedList.id)}
+              onkeydown={(e) => handleDraftKeydown(e, linkedList.id)}
               class="w-full bg-transparent text-xs outline-none placeholder:text-muted-foreground/70"
             />
           </div>
@@ -233,6 +252,8 @@
                     type="text"
                     bind:value={draftByList[list.id]}
                     placeholder={t("addTaskPlaceholder")}
+                    onblur={() => void commitTaskDraft(list.id)}
+                    onkeydown={(e) => handleDraftKeydown(e, list.id)}
                     class="w-full bg-transparent text-xs outline-none placeholder:text-muted-foreground/70"
                   />
                 </div>

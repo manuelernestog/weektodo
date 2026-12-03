@@ -45,12 +45,28 @@
 		await plannerStore.moveTaskToDay(taskId, scheduledDate, null);
 	}
 
-	async function handleAddTask(event: SubmitEvent, dateKey: string) {
-		event.preventDefault();
+	async function commitTaskDraft(dateKey: string) {
 		const title = (draftByDay[dateKey] ?? '').trim();
-		if (!title) return;
+		if (!title) {
+			draftByDay[dateKey] = '';
+			return;
+		}
 		draftByDay[dateKey] = '';
 		await plannerStore.createTaskInDay(dateKey, title);
+	}
+
+	async function handleAddTask(event: SubmitEvent, dateKey: string) {
+		event.preventDefault();
+		await commitTaskDraft(dateKey);
+	}
+
+	function handleDraftKeydown(event: KeyboardEvent, dateKey: string) {
+		if (event.key !== 'Escape') return;
+		event.preventDefault();
+		draftByDay[dateKey] = '';
+		if (event.currentTarget instanceof HTMLInputElement) {
+			event.currentTarget.blur();
+		}
 	}
 </script>
 
@@ -240,6 +256,8 @@
 										bind:this={dayInputRefs[day.dateKey]}
 										bind:value={draftByDay[day.dateKey]}
 										placeholder={t('addTaskPlaceholder')}
+										onblur={() => void commitTaskDraft(day.dateKey)}
+										onkeydown={(e) => handleDraftKeydown(e, day.dateKey)}
 										class="w-full bg-transparent text-xs text-foreground outline-none placeholder:text-muted-foreground/75"
 									/>
 								</div>
@@ -270,6 +288,8 @@
 							type="text"
 							bind:value={draftByDay[day.dateKey]}
 							placeholder={t('addTaskPlaceholder')}
+							onblur={() => void commitTaskDraft(day.dateKey)}
+							onkeydown={(e) => handleDraftKeydown(e, day.dateKey)}
 							class="w-full bg-transparent text-xs outline-none placeholder:text-muted-foreground/70"
 						/>
 					</div>

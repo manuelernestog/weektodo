@@ -73,12 +73,28 @@
 		await plannerStore.updateListTitle(listId, title);
 	}
 
-	async function handleAddTask(event: SubmitEvent, listId: string) {
-		event.preventDefault();
+	async function commitTaskDraft(listId: string) {
 		const title = (draftByList[listId] ?? '').trim();
-		if (!title) return;
+		if (!title) {
+			draftByList[listId] = '';
+			return;
+		}
 		draftByList[listId] = '';
 		await plannerStore.createTaskInList(listId, title);
+	}
+
+	async function handleAddTask(event: SubmitEvent, listId: string) {
+		event.preventDefault();
+		await commitTaskDraft(listId);
+	}
+
+	function handleDraftKeydown(event: KeyboardEvent, listId: string) {
+		if (event.key !== 'Escape') return;
+		event.preventDefault();
+		draftByList[listId] = '';
+		if (event.currentTarget instanceof HTMLInputElement) {
+			event.currentTarget.blur();
+		}
 	}
 
 	function handleListDragStart(event: DragEvent, listId: string) {
@@ -531,6 +547,8 @@
 													bind:this={listInputRefs[list.id]}
 													bind:value={draftByList[list.id]}
 													placeholder={t('addTaskPlaceholder')}
+													onblur={() => void commitTaskDraft(list.id)}
+													onkeydown={(e) => handleDraftKeydown(e, list.id)}
 													class="w-full bg-transparent text-xs text-foreground outline-none placeholder:text-muted-foreground/75"
 												/>
 											</div>
@@ -561,6 +579,8 @@
 										type="text"
 										bind:value={draftByList[list.id]}
 										placeholder={t('addTaskPlaceholder')}
+										onblur={() => void commitTaskDraft(list.id)}
+										onkeydown={(e) => handleDraftKeydown(e, list.id)}
 										class="w-full bg-transparent text-xs outline-none placeholder:text-muted-foreground/70"
 									/>
 								</div>
