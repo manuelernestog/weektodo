@@ -793,20 +793,141 @@ function sanitizeAction(raw: unknown): AiProposedAction | null {
 	return null;
 }
 
+function extractFirstBalanced(text: string, openChar: '{' | '[', closeChar: '}' | ']'): string | null {
+	const start = text.indexOf(openChar);
+	if (start === -1) return null;
+	let depth = 0;
+	let inString = false;
+	let escaped = false;
+	for (let i = start; i < text.length; i++) {
+		const ch = text[i];
+		if (inString) {
+			if (escaped) {
+				escaped = false;
+			} else if (ch === '\\') {
+				escaped = true;
+			} else if (ch === '"') {
+				inString = false;
+			}
+			continue;
+		}
+		if (ch === '"') {
+			inString = true;
+		} else if (ch === openChar) {
+			depth++;
+		} else if (ch === closeChar) {
+			depth--;
+			if (depth === 0) {
+				return text.slice(start, i + 1);
+			}
+		}
+	}
+	return null;
+}
+
+function extractFirstBalancedJsonObject(text: string): string | null {
+	return extractFirstBalanced(text, '{', '}');
+}
+
+function repairCommonJsonGlitches(candidate: string): string {
+	return candidate
+		.replace(/\}\s*\]\s*\}\s*\]\s*,\s*"(memoryUpdates|actions)"/g, '}],"$1"')
+		.replace(/\}\s*\]\s*\}\s*,\s*"(memoryUpdates|actions)"/g, '}],"$1"')
+		.replace(/,\s*([}\]])/g, '$1');
+}
+
 function extractJsonCandidates(rawText: string): string[] {
 	const cleaned = rawText.trim();
-	const candidates: string[] = [cleaned];
+	const rawList: string[] = [];
 
 	const fenceMatch = /```(?:json)?\s*([\s\S]*?)```/i.exec(cleaned);
-	if (fenceMatch?.[1]) {
-		candidates.unshift(fenceMatch[1].trim());
+	const fenced = fenceMatch?.[1]?.trim();
+	if (fenced) {
+		rawList.push(fenced);
 	}
+	rawList.push(cleaned);
+
 	const firstBrace = cleaned.indexOf('{');
 	const lastBrace = cleaned.lastIndexOf('}');
-	if (firstBrace !== -1 && lastBrace > firstBrace) {
-		candidates.push(cleaned.slice(firstBrace, lastBrace + 1));
+	const braced =
+		firstBrace !== -1 && lastBrace > firstBrace ? cleaned.slice(firstBrace, lastBrace + 1) : null;
+	if (braced) {
+		rawList.push(braced);
 	}
-	return candidates;
+
+	if (fenced) {
+		const repairedFenced = repairCommonJsonGlitches(fenced);
+		if (repairedFenced !== fenced) rawList.push(repairedFenced);
+	}
+	if (braced) {
+		const repairedBraced = repairCommonJsonGlitches(braced);
+		if (repairedBraced !== braced) rawList.push(repairedBraced);
+	}
+
+	const balanced = extractFirstBalancedJsonObject(cleaned);
+	if (balanced) {
+		rawList.push(balanced);
+	}
+
+	const seen = new Set<string>();
+	const deduped: string[] = [];
+	for (const item of rawList) {
+		if (item && !seen.has(item)) {
+			seen.add(item);
+			deduped.push(item);
+		}
+	}
+	return deduped;
+}
+
+function extractJsonStringField(rawText: string, fieldName: string): string | null {
+	const keyRegex = new RegExp(`"${fieldName}"\\s*:\\s*"`);
+	const match = keyRegex.exec(rawText);
+	if (!match) return null;
+	const quoteStart = match.index + match[0].length - 1;
+	let escaped = false;
+	for (let i = quoteStart + 1; i < rawText.length; i++) {
+		const ch = rawText[i];
+		if (escaped) {
+			escaped = false;
+			continue;
+		}
+		if (ch === '\\') {
+			escaped = true;
+			continue;
+		}
+		if (ch === '"') {
+			const literal = rawText.slice(quoteStart, i + 1);
+			try {
+				const decoded = JSON.parse(literal);
+				return typeof decoded === 'string' ? decoded : null;
+			} catch {
+				return rawText
+					.slice(quoteStart + 1, i)
+					.replace(/\\n/g, '\n')
+					.replace(/\\"/g, '"')
+					.replace(/\\\\/g, '\\');
+			}
+		}
+	}
+	return null;
+}
+
+function extractJsonArrayField(rawText: string, fieldName: string): unknown[] {
+	const keyRegex = new RegExp(`"${fieldName}"\\s*:\\s*\\[`);
+	const match = keyRegex.exec(rawText);
+	if (!match) return [];
+	const sliceFromArray = rawText.slice(match.index + match[0].length - 1);
+	const balanced = extractFirstBalanced(sliceFromArray, '[', ']');
+	if (!balanced) return [];
+	for (const candidate of [balanced, repairCommonJsonGlitches(balanced)]) {
+		try {
+			const parsed = JSON.parse(candidate);
+			if (Array.isArray(parsed)) return parsed;
+		} catch {
+		}
+	}
+	return [];
 }
 
 function sanitizeContextQuery(raw: unknown): AiContextQuery | null {
@@ -955,6 +1076,23 @@ function parseAssistantJson(rawText: string): {
 		}
 	}
 
+	if (/^\s*\{[\s\S]*"reply"\s*:\s*"/.test(cleaned)) {
+		const recoveredReply = extractJsonStringField(cleaned, 'reply');
+		if (recoveredReply !== null) {
+			const actions = extractJsonArrayField(cleaned, 'actions')
+				.map(sanitizeAction)
+				.filter((a): a is AiProposedAction => a !== null);
+			const memoryUpdates = extractJsonArrayField(cleaned, 'memoryUpdates')
+				.map(sanitizeMemoryUpdate)
+				.filter((m): m is AiMemoryUpdate => m !== null);
+			return {
+				reply: recoveredReply || (actions.length > 0 ? '...' : cleaned),
+				actions,
+				memoryUpdates
+			};
+		}
+	}
+
 	return { reply: cleaned, actions: [], memoryUpdates: [] };
 }
 
@@ -1002,8 +1140,8 @@ export async function requestAiAssistant(
 		'- NEVER guess list contents from counts alone, NEVER say a date or month is outside your window, and NEVER mention internal JSON names like "upcomingDays", "overdueCount", "activeViewWeek", "planningConfig", or "freeSlots" in your reply.',
 		'Final output format:',
 		'- Once you have all data you need, reply ONLY with a valid JSON object (no markdown outside JSON):',
-		'  {"reply":"short helpful explanation for the user","actions":[...],"memoryUpdates":[...]}',
-		'- "memoryUpdates" is optional (omit or pass [] when nothing durable was learned).',
+		'  {"reply":"short helpful explanation for the user","actions":[...]}',
+		'- Only include "memoryUpdates":[...] as a sibling key inside that same JSON object when you actually learned a durable fact/preference/rule (omit it otherwise).',
 		'- If the user only asks a question, review, or suggestions, return "actions": [].',
 		'- If the user asks to create, schedule, update, complete, move, reorganize, or delete tasks/lists, include the exact operations in "actions".',
 		'Supported actions:',
@@ -1145,7 +1283,7 @@ export async function requestAiAssistant(
 				content: [
 					'Database query result (JSON):',
 					queryResult.resultJson,
-					'Now respond to the user request using ONLY valid JSON {"reply":"...","actions":[...],"memoryUpdates":[...]}.'
+					'Now respond to the user request using ONLY valid JSON {"reply":"...","actions":[...]} (include "memoryUpdates":[...] inside the same object only when needed).'
 				].join('\n')
 			}
 		);
