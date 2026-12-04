@@ -1,3 +1,5 @@
+import type { TaskKind } from '$lib/domain/types';
+
 export type AiProviderId = 'lmstudio' | 'ollama' | 'openai' | 'gemini' | 'anthropic';
 
 export interface AiConfig {
@@ -67,6 +69,7 @@ export interface AiProposalSummary {
 
 export interface AiDayTaskItem {
 	id: string;
+	kind: TaskKind;
 	title: string;
 	completed: boolean;
 	hasSpecificTime: boolean;
@@ -95,6 +98,7 @@ export interface AiDaySummary {
 export type AiProposedAction =
 	| {
 			type: 'create_task';
+			kind?: TaskKind;
 			title: string;
 			scheduledDate?: string | null;
 			startMinute?: number | null;

@@ -195,6 +195,7 @@ function mapScheduledTaskItem(
 	}
 	return {
 		id: task.id,
+		kind: task.kind,
 		title: task.title,
 		completed: task.completed,
 		hasSpecificTime: task.startMinute !== null,
@@ -387,7 +388,12 @@ export async function queryOverdueTasks(
 	]);
 	const { listTitleById, spaceTitleById } = buildTitleMaps(allLists, spaces);
 	const pendingRoots = raw.filter(
-		(t) => t.parentId === null && !t.completed && !t.isSkipped && t.scheduledDate !== null
+		(t) =>
+			t.parentId === null &&
+			t.kind !== 'event' &&
+			!t.completed &&
+			!t.isSkipped &&
+			t.scheduledDate !== null
 	);
 	const pendingIds = new Set(pendingRoots.map((t) => t.id));
 	const subtasksByParent = new Map<string, Task[]>();
@@ -819,6 +825,7 @@ export async function executeAiContextQuery(
 			query: query.query,
 			tasks: searchRes.tasks.map((m) => ({
 				id: m.task.id,
+				kind: m.task.kind,
 				title: m.task.title,
 				completed: m.task.completed,
 				scheduledDate: m.task.scheduledDate,
@@ -830,6 +837,7 @@ export async function executeAiContextQuery(
 			})),
 			recurrenceRules: searchRes.recurrenceRules.map((r) => ({
 				id: r.id,
+				kind: r.kind,
 				title: r.title,
 				rrule: r.rrule,
 				startDate: r.startDate,

@@ -560,7 +560,8 @@ class AiStore {
 				}
 
 				if (action.type === 'create_task') {
-					const hasListTarget = Boolean(action.listId || action.listTitle);
+					const kind = action.kind === 'event' ? ('event' as const) : ('task' as const);
+					const hasListTarget = kind !== 'event' && Boolean(action.listId || action.listTitle);
 					const resolvedListId = hasListTarget
 						? resolveTargetListId(action.listId, action.listTitle)
 						: null;
@@ -586,6 +587,7 @@ class AiStore {
 							action.durationMinutes ??
 							(action.startMinute !== null && action.startMinute !== undefined ? 60 : null);
 						const createdRule = await commands.createRecurrenceRule({
+							kind,
 							title: action.title,
 							notes: action.notes ?? null,
 							rrule: action.rrule,
@@ -597,7 +599,7 @@ class AiStore {
 							reminderOffsetMinutes: reminder.reminderOffsetMinutes ?? null,
 							linkedListId: linkedPatch.linkedListId ?? null,
 							linkedSpaceId: linkedPatch.linkedSpaceId ?? null,
-							subtaskTemplates: action.subtasks ?? []
+							subtaskTemplates: kind === 'event' ? [] : (action.subtasks ?? [])
 						});
 						await plannerStore.refreshAllTaskViews();
 						executed++;
@@ -625,11 +627,12 @@ class AiStore {
 								dateKey,
 								action.startMinute,
 								action.title,
-								action.durationMinutes ?? 60
+								action.durationMinutes ?? 60,
+								kind
 							);
 							createdId = created.id;
 						} else {
-							const created = await plannerStore.createTaskInDay(dateKey, action.title);
+							const created = await plannerStore.createTaskInDay(dateKey, action.title, kind);
 							createdId = created.id;
 							if (action.durationMinutes) {
 								await plannerStore.updateTask(createdId, {
@@ -657,7 +660,7 @@ class AiStore {
 							});
 						}
 					}
-					if (action.subtasks && action.subtasks.length > 0) {
+					if (kind !== 'event' && action.subtasks && action.subtasks.length > 0) {
 						for (const subTitle of action.subtasks) {
 							await plannerStore.createSubtask(createdId, subTitle);
 						}

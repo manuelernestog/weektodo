@@ -21,7 +21,7 @@ import { isTauriRuntime } from '$lib/db';
 import { formatMinutes, getWeekQueryBounds, todayDateKey } from '$lib/domain/dates';
 import { ensureNotificationPermission } from '$lib/domain/notifications';
 import { buildRRule, parseRRule, parseVirtualTaskId } from '$lib/domain/recurrence';
-import type { Task } from '$lib/domain/types';
+import type { Task, TaskKind } from '$lib/domain/types';
 import { i18n } from '$lib/i18n';
 import { aiStore } from '$lib/stores/ai.svelte';
 import { plannerStore } from '$lib/stores/planner.svelte';
@@ -401,10 +401,14 @@ class McpStore {
 		if (name === 'create_task') {
 			const title = typeof args.title === 'string' ? args.title.trim() : '';
 			if (!title) throw new Error('title es requerido.');
+			const kind: TaskKind = args.kind === 'event' ? 'event' : 'task';
 
 			const rawListId = typeof args.listId === 'string' ? args.listId.trim() : null;
 			const rawListTitle = typeof args.listTitle === 'string' ? args.listTitle.trim() : null;
 			const hasListTarget = Boolean(rawListId || rawListTitle);
+			if (kind === 'event' && hasListTarget) {
+				throw new Error('Un evento debe estar programado en un día y no puede pertenecer a una lista.');
+			}
 			const resolvedListId = hasListTarget
 				? await this.resolveTargetListId(rawListId, rawListTitle)
 				: null;
@@ -506,6 +510,7 @@ class McpStore {
 
 			if (rrule && !resolvedListId) {
 				const rule = await commands.createRecurrenceRule({
+					kind,
 					title,
 					notes,
 					rrule,
@@ -517,7 +522,7 @@ class McpStore {
 					reminderOffsetMinutes: reminder.reminderOffsetMinutes ?? null,
 					linkedListId,
 					linkedSpaceId,
-					subtaskTemplates: subtasks
+					subtaskTemplates: kind === 'event' ? [] : subtasks
 				});
 				await plannerStore.refreshAllTaskViews();
 				return { recurrenceRule: rule };
@@ -534,7 +539,8 @@ class McpStore {
 					scheduledDate,
 					startMinute,
 					title,
-					durationMinutes ?? 60
+					durationMinutes ?? 60,
+					kind
 				);
 				if (notes || color || reminder.reminderAt !== undefined || linkedListId || linkedSpaceId) {
 					created = await plannerStore.updateTask(created.id, {
@@ -546,7 +552,7 @@ class McpStore {
 					});
 				}
 			} else {
-				created = await plannerStore.createTaskInDay(scheduledDate, title);
+				created = await plannerStore.createTaskInDay(scheduledDate, title, kind);
 				if (
 					notes ||
 					color ||
@@ -566,8 +572,10 @@ class McpStore {
 				}
 			}
 
-			for (const subTitle of subtasks) {
-				await plannerStore.createSubtask(created.id, subTitle);
+			if (kind !== 'event') {
+				for (const subTitle of subtasks) {
+					await plannerStore.createSubtask(created.id, subTitle);
+				}
 			}
 			return created;
 		}

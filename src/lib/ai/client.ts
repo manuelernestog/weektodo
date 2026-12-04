@@ -552,6 +552,7 @@ function sanitizeAction(raw: unknown): AiProposedAction | null {
 	const type = obj.type;
 
 	if (type === 'create_task' && typeof obj.title === 'string' && obj.title.trim()) {
+		const kind = obj.kind === 'event' ? ('event' as const) : ('task' as const);
 		const parsedStartMinute = parseMinuteInput(obj.startMinute);
 		const startMinute = typeof parsedStartMinute === 'number' ? parsedStartMinute : null;
 		const durationMinutes =
@@ -565,9 +566,14 @@ function sanitizeAction(raw: unknown): AiProposedAction | null {
 			typeof obj.recurrenceEndDate === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(obj.recurrenceEndDate)
 				? obj.recurrenceEndDate
 				: null;
-		const listId = typeof obj.listId === 'string' && obj.listId.trim() ? obj.listId.trim() : null;
+		const listId =
+			kind !== 'event' && typeof obj.listId === 'string' && obj.listId.trim()
+				? obj.listId.trim()
+				: null;
 		const listTitle =
-			typeof obj.listTitle === 'string' && obj.listTitle.trim() ? obj.listTitle.trim() : null;
+			kind !== 'event' && typeof obj.listTitle === 'string' && obj.listTitle.trim()
+				? obj.listTitle.trim()
+				: null;
 		const hasListContainer = Boolean(listId || listTitle);
 		const linkedListId =
 			!hasListContainer && typeof obj.linkedListId === 'string' && obj.linkedListId.trim()
@@ -603,6 +609,7 @@ function sanitizeAction(raw: unknown): AiProposedAction | null {
 				: undefined;
 		return {
 			type: 'create_task',
+			...(kind === 'event' ? { kind } : {}),
 			title: obj.title.trim(),
 			scheduledDate:
 				typeof obj.scheduledDate === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(obj.scheduledDate)
@@ -620,9 +627,10 @@ function sanitizeAction(raw: unknown): AiProposedAction | null {
 			linkedSpaceTitle,
 			notes: typeof obj.notes === 'string' && obj.notes.trim() ? obj.notes.trim() : null,
 			color: typeof obj.color === 'string' && obj.color.trim() ? obj.color.trim() : null,
-			subtasks: Array.isArray(obj.subtasks)
-				? obj.subtasks.filter((s): s is string => typeof s === 'string' && s.trim().length > 0)
-				: undefined,
+			subtasks:
+				kind !== 'event' && Array.isArray(obj.subtasks)
+					? obj.subtasks.filter((s): s is string => typeof s === 'string' && s.trim().length > 0)
+					: undefined,
 			rrule,
 			recurrenceEndDate
 		};
@@ -1145,7 +1153,7 @@ export async function requestAiAssistant(
 		'- If the user only asks a question, review, or suggestions, return "actions": [].',
 		'- If the user asks to create, schedule, update, complete, move, reorganize, or delete tasks/lists, include the exact operations in "actions".',
 		'Supported actions:',
-		'- {"type":"create_task","title":"...","scheduledDate":"YYYY-MM-DD" (OR "listId":"..." OR "listTitle":"..." — NEVER scheduledDate with a list),"startMinute":0..1439 or null,"durationMinutes":number or null,"reminderMinute":0..1439 or null,"reminderOffsetMinutes":number>=0 or null,"linkedListId":optional,"linkedListTitle":optional,"linkedSpaceId":optional,"linkedSpaceTitle":optional,"notes":string or null,"subtasks":["..."],"rrule":string or null,"recurrenceEndDate":"YYYY-MM-DD" or null}',
+		'- {"type":"create_task","kind":"task"|"event" (optional, default "task"),"title":"...","scheduledDate":"YYYY-MM-DD" (OR "listId":"..." OR "listTitle":"..." — NEVER scheduledDate with a list),"startMinute":0..1439 or null,"durationMinutes":number or null,"reminderMinute":0..1439 or null,"reminderOffsetMinutes":number>=0 or null,"linkedListId":optional,"linkedListTitle":optional,"linkedSpaceId":optional,"linkedSpaceTitle":optional,"notes":string or null,"subtasks":["..."],"rrule":string or null,"recurrenceEndDate":"YYYY-MM-DD" or null}',
 		'- {"type":"update_task","taskId":"REAL_ID_FROM_CONTEXT","title":optional,"notes":optional,"startMinute":optional,"durationMinutes":optional,"reminderMinute":0..1439 or null (to clear),"reminderOffsetMinutes":number>=0 or null,"linkedListId":optional,"linkedListTitle":optional,"linkedSpaceId":optional,"linkedSpaceTitle":optional,"rrule":optional (or null to stop repeating),"recurrenceEndDate":optional,"scope":"single"|"future"|"all" (optional for recurring tasks)}',
 		'- {"type":"complete_task","taskId":"REAL_ID_FROM_CONTEXT","completed":true|false}',
 		'- {"type":"move_task","taskId":"REAL_ID_FROM_CONTEXT","scheduledDate":"YYYY-MM-DD" (OR "listId":"..." OR "listTitle":"..."),"startMinute":optional,"durationMinutes":optional}',
@@ -1170,7 +1178,8 @@ export async function requestAiAssistant(
 		'5. Tasks may include a "subtasks" array ([{id, title, completed}]). Include subtasks when summarizing a task; you can complete, update, delete, or add subtasks using "create_subtask".',
 		'6. For recurring / repeating tasks ("todos los días", "de lunes a viernes", "cada semana", "cada año", etc.), set "rrule" instead of creating duplicate single tasks. RRULE examples: daily -> "FREQ=DAILY"; Mon–Fri -> "FREQ=WEEKLY;BYDAY=MO,TU,WE,TH,FR"; specific weekdays (SU,MO,TU,WE,TH,FR,SA) -> "FREQ=WEEKLY;BYDAY=MO,WE,FR"; monthly -> "FREQ=MONTHLY"; yearly -> "FREQ=YEARLY" (optional ;INTERVAL=N). Recurring tasks MUST use "scheduledDate" (start date, default today), NEVER "listId".',
 		'7. Every create_task must belong EITHER to scheduledDate OR to listId (not both). If no list or date is specified, default to today. Focus blocks scheduled on a day can optionally link to a list (linkedListId/linkedListTitle) or a space (linkedSpaceId/linkedSpaceTitle), mutually exclusive.',
-		'8. startMinute and reminderMinute are minutes since midnight (e.g. 09:00 = 540, 14:30 = 870). If startMinute is set, durationMinutes must be > 0. Reminders only apply to scheduled tasks (with scheduledDate): use "reminderMinute" for an exact time or "reminderOffsetMinutes" (e.g. 15 = 15 min before startMinute); set reminderMinute: null to clear. Use "rollover_overdue" when the user asks to move all overdue tasks to today.'
+		'8. startMinute and reminderMinute are minutes since midnight (e.g. 09:00 = 540, 14:30 = 870). If startMinute is set, durationMinutes must be > 0. Reminders only apply to scheduled tasks (with scheduledDate): use "reminderMinute" for an exact time or "reminderOffsetMinutes" (e.g. 15 = 15 min before startMinute); set reminderMinute: null to clear. Use "rollover_overdue" when the user asks to move all overdue tasks to today.',
+		'9. Tasks vs Events ("kind"): Use kind="event" for calendar events, meetings, appointments, birthdays, classes, or sessions; use kind="task" (default) for actionable to-dos. Events MUST have scheduledDate (NEVER listId/listTitle), have NO completion checkbox (NEVER emit complete_task for an event), and CANNOT have subtasks (NEVER emit subtasks or create_subtask for an event) or be moved to a list. Events CAN have startMinute/durationMinutes (or be all-day with startMinute: null), notes, color, reminders, rrule recurrence, and linkedList*/linkedSpace*. kind is immutable after creation.'
 	];
 
 	if (memoryEnabled) {
@@ -1371,7 +1380,14 @@ export function describeAiAction(
 				: action.listId
 					? resolveDisplayName(lookup.getListTitle(action.listId), action.listId, fallbackList)
 					: '';
-		const prefix = es ? 'Crear' : 'Create';
+		const prefix =
+			action.kind === 'event'
+				? es
+					? 'Crear evento'
+					: 'Create event'
+				: es
+					? 'Crear'
+					: 'Create';
 		const subs = action.subtasks?.length ? ` (+${action.subtasks.length})` : '';
 		const linked = formatLinkedBadge(action);
 		const reminder = formatReminderBadge(action);

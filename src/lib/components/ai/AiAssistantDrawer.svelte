@@ -219,6 +219,7 @@
 				.filter((task) => task.parentId === null && !task.isSkipped && task.scheduledDate === day.dateKey)
 				.map((task) => ({
 					id: task.id,
+					kind: task.kind,
 					title: task.title,
 					completed: task.completed,
 					hasSpecificTime: task.startMinute !== null,

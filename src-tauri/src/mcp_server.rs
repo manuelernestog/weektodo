@@ -331,11 +331,12 @@ fn mcp_tools_schema() -> Value {
         },
         {
             "name": "create_task",
-            "description": "Create a new task or focus block in a specific day (with optional time block, linked list/space, or recurrence) OR in a custom list (by listId or listTitle).",
+            "description": "Create a new task or calendar event in a specific day (with optional time block, linked list/space, or recurrence) OR a task in a custom list (by listId or listTitle).",
             "inputSchema": {
                 "type": "object",
                 "properties": {
-                    "title": { "type": "string", "description": "Task title." },
+                    "kind": { "type": "string", "enum": ["task", "event"], "description": "Optional item kind: 'task' (default) or 'event'. Events have no completion checkbox, no subtasks, and must use scheduledDate (never listId/listTitle)." },
+                    "title": { "type": "string", "description": "Task or event title." },
                     "scheduledDate": { "type": "string", "description": "YYYY-MM-DD day container (mutually exclusive with listId/listTitle)." },
                     "startMinute": { "type": "number", "description": "Start minute 0..1439 (e.g. 540 for 09:00) to schedule a time block." },
                     "durationMinutes": { "type": "number", "description": "Duration in minutes (> 0, default 60 when startMinute is provided)." },
@@ -383,7 +384,7 @@ fn mcp_tools_schema() -> Value {
         },
         {
             "name": "complete_task",
-            "description": "Mark a task or subtask as completed or pending.",
+            "description": "Mark a task or subtask as completed or pending (not valid for events).",
             "inputSchema": {
                 "type": "object",
                 "properties": {
@@ -395,7 +396,7 @@ fn mcp_tools_schema() -> Value {
         },
         {
             "name": "move_task",
-            "description": "Move a root task to another day (scheduledDate + optional startMinute/durationMinutes) OR to a list (listId/listTitle).",
+            "description": "Move a root task or event to another day (scheduledDate + optional startMinute/durationMinutes), OR move a task to a list (listId/listTitle).",
             "inputSchema": {
                 "type": "object",
                 "properties": {
