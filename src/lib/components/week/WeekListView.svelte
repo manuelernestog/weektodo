@@ -61,11 +61,6 @@
 	}
 
 	function handleDraftKeydown(event: KeyboardEvent, dateKey: string) {
-		if (event.key === 'Tab' && !event.shiftKey && !event.altKey && !event.ctrlKey && !event.metaKey) {
-			event.preventDefault();
-			uiStore.toggleAddKind();
-			return;
-		}
 		if (event.key !== 'Escape') return;
 		event.preventDefault();
 		draftByDay[dateKey] = '';

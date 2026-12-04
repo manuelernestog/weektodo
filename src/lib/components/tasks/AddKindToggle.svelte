@@ -7,8 +7,11 @@
 
 	let { class: className }: { class?: string } = $props();
 
+	const isMac =
+		typeof navigator !== 'undefined' && /Mac|iPhone|iPad/i.test(navigator.platform || navigator.userAgent);
+	const shortcutHint = isMac ? '⌘E' : 'Ctrl+E';
 	const isEvent = $derived(uiStore.addKind === 'event');
-	const label = $derived(`${t(isEvent ? 'addKindEvent' : 'addKindTask')} · ${t('switchAddKindHint')}`);
+	const label = $derived(`${t(isEvent ? 'addKindEvent' : 'addKindTask')} (${shortcutHint})`);
 </script>
 
 <button

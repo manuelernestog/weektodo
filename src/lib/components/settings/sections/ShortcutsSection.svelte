@@ -22,6 +22,7 @@
 	];
 
 	const toolShortcuts: ShortcutItem[] = [
+		{ labelKey: 'shortcutToggleAddKind', combos: [[modKey, 'E']] },
 		{ labelKey: 'shortcutSearch', combos: [[modKey, 'K'], ['/']] },
 		{ labelKey: 'shortcutAiAssistant', combos: [[modKey, 'J']] },
 		{ labelKey: 'shortcutSettings', combos: [[modKey, ',']] },

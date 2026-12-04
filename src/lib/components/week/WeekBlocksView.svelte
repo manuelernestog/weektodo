@@ -138,11 +138,6 @@
 	}
 
 	function handleSlotKeydown(event: KeyboardEvent) {
-		if (event.key === 'Tab' && !event.shiftKey && !event.altKey && !event.ctrlKey && !event.metaKey) {
-			event.preventDefault();
-			uiStore.toggleAddKind();
-			return;
-		}
 		if (event.key !== 'Escape') return;
 		event.preventDefault();
 		creatingSlot = null;
@@ -479,7 +474,8 @@
 									}
 								}}
 								class={cn(
-									'border-b border-(--paper-line) transition-colors hover:bg-muted/35',
+									'border-b border-(--paper-line) transition-colors',
+									!isCreatingHere && 'hover:bg-muted/35',
 									dragOverSlot === slotKey && 'bg-primary/15'
 								)}
 							>
@@ -490,8 +486,7 @@
 									>
 										<div
 											class={cn(
-												'flex items-center gap-1.5 rounded px-1.5 text-muted-foreground',
-												isPaper ? 'bg-background' : 'bg-muted',
+												'flex items-center gap-1.5 rounded bg-background px-1.5 text-muted-foreground',
 												uiStore.compactBlocks ? 'h-6' : 'h-8'
 											)}
 										>
@@ -789,7 +784,8 @@
 								void handleTaskDrop(e, day.dateKey, hour * 60);
 							}}
 							class={cn(
-								'transition-colors hover:bg-muted/35',
+								'transition-colors',
+								!isCreatingHere && 'hover:bg-muted/35',
 								dragOverSlot === slotKey && 'bg-primary/15'
 							)}
 						>
@@ -800,8 +796,7 @@
 								>
 									<div
 										class={cn(
-											'flex items-center gap-1.5 rounded px-1.5 text-muted-foreground',
-											isPaper ? 'bg-background' : 'bg-muted',
+											'flex items-center gap-1.5 rounded bg-background px-1.5 text-muted-foreground',
 											uiStore.compactBlocks ? 'h-6' : 'h-8'
 										)}
 									>

@@ -132,6 +132,11 @@
 			uiStore.toggleSearch();
 			return;
 		}
+		if ((event.metaKey || event.ctrlKey) && event.key.toLowerCase() === 'e') {
+			event.preventDefault();
+			uiStore.toggleAddKind();
+			return;
+		}
 		if ((event.metaKey || event.ctrlKey) && event.key.toLowerCase() === 'j') {
 			event.preventDefault();
 			uiStore.toggleAi();
