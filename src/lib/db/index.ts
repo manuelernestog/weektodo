@@ -1,5 +1,5 @@
 import type { BackupPayload, ImportBackupResult } from '$lib/domain/backup';
-import type { RecurrenceRule, Space, SyncOp, Task, TaskList } from '$lib/domain/types';
+import type { RecurrenceRule, Space, SyncOp, Task, TaskKind, TaskList } from '$lib/domain/types';
 
 export interface CreateSpaceInput {
 	title: string;
@@ -36,6 +36,7 @@ export interface UpdateListInput {
 }
 
 export interface CreateTaskInput {
+	kind?: TaskKind;
 	title: string;
 	notes?: string | null;
 	parentId?: string | null;
@@ -65,6 +66,7 @@ export interface UpdateTaskInput {
 }
 
 export interface CreateRecurrenceRuleInput {
+	kind?: TaskKind;
 	title: string;
 	notes?: string | null;
 	rrule: string;

@@ -1,7 +1,7 @@
 import { isTauriRuntime } from '$lib/db';
 import { isAccentColorId, type AccentColorId } from '$lib/domain/colors';
 import type { TimeFormat } from '$lib/domain/dates';
-import type { LayoutMode, WeekViewMode } from '$lib/domain/types';
+import type { LayoutMode, TaskKind, WeekViewMode } from '$lib/domain/types';
 import type { Locale } from '$lib/i18n';
 
 export type MobileTab = 'week' | 'lists';
@@ -214,6 +214,7 @@ class UiStore {
 	pendingRecurringDeleteTaskId = $state<string | null>(null);
 	pendingDeleteSpaceId = $state<string | null>(null);
 	draggingTaskId = $state<string | null>(null);
+	addKind = $state<TaskKind>('task');
 	hoveredTaskId = $state<string | null>(null);
 	awaitingPostDragMove = false;
 	private dragStartPointerPos: { x: number; y: number } | null = null;
@@ -409,6 +410,10 @@ class UiStore {
 			this.dragStartPointerPos = null;
 		}
 		this.hoveredTaskId = taskId;
+	}
+
+	toggleAddKind() {
+		this.addKind = this.addKind === 'task' ? 'event' : 'task';
 	}
 
 	setDraggingTask(taskId: string | null, pointerPos?: { x: number; y: number }) {

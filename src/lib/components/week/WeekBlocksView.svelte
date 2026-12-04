@@ -1,5 +1,6 @@
 <script lang="ts">
 	import { getContext, onMount } from 'svelte';
+	import AddKindToggle from '$lib/components/tasks/AddKindToggle.svelte';
 	import TaskItem from '$lib/components/tasks/TaskItem.svelte';
 	import { formatHourLabel } from '$lib/domain/dates';
 	import type { Task } from '$lib/domain/types';
@@ -128,7 +129,7 @@
 		creatingSlot = null;
 		newBlockTitle = '';
 		if (!title) return;
-		await plannerStore.createTimedBlock(target.dateKey, target.hour * 60, title, 60);
+		await plannerStore.createTimedBlock(target.dateKey, target.hour * 60, title, 60, uiStore.addKind);
 	}
 
 	async function submitSlotInput(event: SubmitEvent) {
@@ -137,6 +138,11 @@
 	}
 
 	function handleSlotKeydown(event: KeyboardEvent) {
+		if (event.key === 'Tab' && !event.shiftKey && !event.altKey && !event.ctrlKey && !event.metaKey) {
+			event.preventDefault();
+			uiStore.toggleAddKind();
+			return;
+		}
 		if (event.key !== 'Escape') return;
 		event.preventDefault();
 		creatingSlot = null;
@@ -482,18 +488,24 @@
 										onsubmit={(e) => void submitSlotInput(e)}
 										class={uiStore.compactBlocks ? 'px-1 py-0.5' : 'p-1'}
 									>
-										<input
-											type="text"
-											bind:value={newBlockTitle}
-											placeholder={t('newBlockPlaceholder')}
-											use:focusOnMount
-											onblur={() => void commitSlotInput()}
-											onkeydown={handleSlotKeydown}
+										<div
 											class={cn(
-												'w-full rounded border border-input bg-background px-2 text-xs shadow-xs outline-none focus:border-foreground/45',
+												'flex items-center gap-1.5 rounded px-1.5 text-muted-foreground',
+												isPaper ? 'bg-background' : 'bg-muted',
 												uiStore.compactBlocks ? 'h-6' : 'h-8'
 											)}
-										/>
+										>
+											<AddKindToggle />
+											<input
+												type="text"
+												bind:value={newBlockTitle}
+												placeholder={t(uiStore.addKind === 'event' ? 'newEventPlaceholder' : 'newBlockPlaceholder')}
+												use:focusOnMount
+												onblur={() => void commitSlotInput()}
+												onkeydown={handleSlotKeydown}
+												class="h-full w-full bg-transparent text-xs text-foreground outline-none placeholder:text-muted-foreground/75"
+											/>
+										</div>
 									</form>
 								{/if}
 							</div>
@@ -786,18 +798,24 @@
 									onsubmit={(e) => void submitSlotInput(e)}
 									class={uiStore.compactBlocks ? 'px-1 py-0.5' : 'p-1'}
 								>
-									<input
-										type="text"
-										bind:value={newBlockTitle}
-										placeholder={t('newBlockPlaceholder')}
-										use:focusOnMount
-										onblur={() => void commitSlotInput()}
-										onkeydown={handleSlotKeydown}
+									<div
 										class={cn(
-											'w-full rounded border border-input bg-background px-2 text-xs shadow-xs outline-none focus:border-foreground/45',
+											'flex items-center gap-1.5 rounded px-1.5 text-muted-foreground',
+											isPaper ? 'bg-background' : 'bg-muted',
 											uiStore.compactBlocks ? 'h-6' : 'h-8'
 										)}
-									/>
+									>
+										<AddKindToggle />
+										<input
+											type="text"
+											bind:value={newBlockTitle}
+											placeholder={t(uiStore.addKind === 'event' ? 'newEventPlaceholder' : 'newBlockPlaceholder')}
+											use:focusOnMount
+											onblur={() => void commitSlotInput()}
+											onkeydown={handleSlotKeydown}
+											class="h-full w-full bg-transparent text-xs text-foreground outline-none placeholder:text-muted-foreground/75"
+										/>
+									</div>
 								</form>
 							{/if}
 						</div>

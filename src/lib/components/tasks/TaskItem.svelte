@@ -8,6 +8,7 @@
   import Repeat from "lucide-svelte/icons/repeat";
   import Trash2 from "lucide-svelte/icons/trash-2";
   import SubtaskPreviewBadge from "./SubtaskPreviewBadge.svelte";
+  import EventMarker from "./EventMarker.svelte";
   import TaskCheckbox from "./TaskCheckbox.svelte";
   import LinkifiedText from "$lib/components/ui/LinkifiedText.svelte";
   import { formatDurationLabel, formatMinutes, formatTimeRange } from "$lib/domain/dates";
@@ -100,6 +101,8 @@
   function canAcceptAsSubtask(draggedId: string | null): boolean {
     if (!uiStore.dragToSubtask) return false;
     if (!isRoot || !draggedId || draggedId === task.id) return false;
+    if (task.kind === "event") return false;
+    if (plannerStore.getTaskByIdFromCache(draggedId)?.kind === "event") return false;
     if (task.linkedListId || task.linkedSpaceId) return false;
     if (plannerStore.hasSubtasks(draggedId)) return false;
     if (subtasks.some((s) => s.id === draggedId)) return false;
@@ -538,14 +541,18 @@
         isTouchDragging && "touch-none opacity-45 ring-1 ring-primary",
       )}
     >
-      <TaskCheckbox
-        color={task.color}
-        checked={task.completed}
-        onCheckedChange={(val) => {
-          void plannerStore.toggleTask(task.id, Boolean(val));
-        }}
-        class={cn("mt-[3px] size-[12px] shrink-0", compact && "size-[12px]", isFloatingCompact && "mt-[3px]")}
-      />
+      {#if task.kind === "event"}
+        <EventMarker color={task.color} class="mt-[3px] size-[12px]" />
+      {:else}
+        <TaskCheckbox
+          color={task.color}
+          checked={task.completed}
+          onCheckedChange={(val) => {
+            void plannerStore.toggleTask(task.id, Boolean(val));
+          }}
+          class={cn("mt-[3px] size-[12px] shrink-0", compact && "size-[12px]", isFloatingCompact && "mt-[3px]")}
+        />
+      {/if}
 
       <div class="min-w-0 flex-1">
         {#if isEditing}

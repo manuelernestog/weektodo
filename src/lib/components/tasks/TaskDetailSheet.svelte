@@ -47,7 +47,9 @@
 	const hasLink = $derived(
 		Boolean(isRoot && task && (task.linkedListId || task.linkedSpaceId))
 	);
-	const showSubtasksSection = $derived(isRoot && (!hasLink || subtasks.length > 0));
+	const showSubtasksSection = $derived(
+		isRoot && task?.kind !== 'event' && (!hasLink || subtasks.length > 0)
+	);
 	const activeRule = $derived(task ? plannerStore.getRecurrenceRuleForTask(task) : null);
 	const hasReminder = $derived(Boolean(task && task.reminderAt !== null));
 
@@ -464,12 +466,14 @@
 
 			<div class="flex-1 space-y-3.5 overflow-y-auto px-5 py-4">
 				<div class="flex items-start gap-2 ml-1">
-					<TaskCheckbox
-						color={task.color}
-						checked={task.completed}
-						onCheckedChange={(val) => void plannerStore.toggleTask(task.id, Boolean(val))}
-						class={cn('mt-1.5 size-4', !task.color && 'border-foreground/35 hover:border-foreground/55')}
-					/>
+					{#if task.kind !== 'event'}
+						<TaskCheckbox
+							color={task.color}
+							checked={task.completed}
+							onCheckedChange={(val) => void plannerStore.toggleTask(task.id, Boolean(val))}
+							class={cn('mt-1.5 size-4', !task.color && 'border-foreground/35 hover:border-foreground/55')}
+						/>
+					{/if}
 					<div
 						class="title-grow-wrap min-w-0 flex-1 text-base font-semibold leading-snug"
 						data-replicated-value={draftTitle}

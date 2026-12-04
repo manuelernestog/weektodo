@@ -7,7 +7,7 @@
 	import EllipsisVertical from 'lucide-svelte/icons/ellipsis-vertical';
 	import Eraser from 'lucide-svelte/icons/eraser';
 	import Forward from 'lucide-svelte/icons/forward';
-	import Plus from 'lucide-svelte/icons/plus';
+	import AddKindToggle from '$lib/components/tasks/AddKindToggle.svelte';
 	import PaperLinesFiller from '$lib/components/tasks/PaperLinesFiller.svelte';
 	import TaskItem from '$lib/components/tasks/TaskItem.svelte';
 	import { addDays, todayDateKey } from '$lib/domain/dates';
@@ -52,7 +52,7 @@
 			return;
 		}
 		draftByDay[dateKey] = '';
-		await plannerStore.createTaskInDay(dateKey, title);
+		await plannerStore.createTaskInDay(dateKey, title, uiStore.addKind);
 	}
 
 	async function handleAddTask(event: SubmitEvent, dateKey: string) {
@@ -61,6 +61,11 @@
 	}
 
 	function handleDraftKeydown(event: KeyboardEvent, dateKey: string) {
+		if (event.key === 'Tab' && !event.shiftKey && !event.altKey && !event.ctrlKey && !event.metaKey) {
+			event.preventDefault();
+			uiStore.toggleAddKind();
+			return;
+		}
 		if (event.key !== 'Escape') return;
 		event.preventDefault();
 		draftByDay[dateKey] = '';
@@ -250,12 +255,12 @@
 											: 'opacity-100 sm:opacity-0 sm:group-hover/col:opacity-100 sm:focus-within:opacity-100'
 									)}
 								>
-									<Plus class="size-3.5 shrink-0" />
+									<AddKindToggle />
 									<input
 										type="text"
 										bind:this={dayInputRefs[day.dateKey]}
 										bind:value={draftByDay[day.dateKey]}
-										placeholder={t('addTaskPlaceholder')}
+										placeholder={t(uiStore.addKind === 'event' ? 'addEventPlaceholder' : 'addTaskPlaceholder')}
 										onblur={() => void commitTaskDraft(day.dateKey)}
 										onkeydown={(e) => handleDraftKeydown(e, day.dateKey)}
 										class="w-full bg-transparent text-xs text-foreground outline-none placeholder:text-muted-foreground/75"
@@ -283,11 +288,11 @@
 			{#if !isPaper}
 				<form onsubmit={(e) => void handleAddTask(e, day.dateKey)} class="mt-2 border-t border-border/40 pt-2 print:hidden">
 					<div class="flex items-center gap-1.5 rounded-md px-1 py-1 text-muted-foreground transition-colors focus-within:bg-muted/60 focus-within:text-foreground">
-						<Plus class="size-3.5 shrink-0" />
+						<AddKindToggle />
 						<input
 							type="text"
 							bind:value={draftByDay[day.dateKey]}
-							placeholder={t('addTaskPlaceholder')}
+							placeholder={t(uiStore.addKind === 'event' ? 'addEventPlaceholder' : 'addTaskPlaceholder')}
 							onblur={() => void commitTaskDraft(day.dateKey)}
 							onkeydown={(e) => handleDraftKeydown(e, day.dateKey)}
 							class="w-full bg-transparent text-xs outline-none placeholder:text-muted-foreground/70"

@@ -132,6 +132,7 @@ function extractV2Items(
 		const rootId = uuidv7();
 		const rootTask: Task = {
 			id: rootId,
+			kind: 'task',
 			parentId: null,
 			title,
 			notes,
@@ -175,6 +176,7 @@ function extractV2Items(
 			const subDone = Boolean(sub.checked ?? sub.completed);
 			const subTask: Task = {
 				id: uuidv7(),
+				kind: 'task',
 				parentId: rootId,
 				title: subTitle,
 				notes: null,
@@ -286,6 +288,7 @@ function parseV2Backup(raw: Record<string, unknown>): BackupPayload | null {
 			const ruleId = uuidv7();
 			recurrenceRules.push({
 				id: ruleId,
+				kind: 'task',
 				title,
 				notes,
 				rrule,

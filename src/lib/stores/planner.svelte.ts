@@ -25,7 +25,7 @@ import {
 	makeVirtualTaskId,
 	parseVirtualTaskId
 } from '$lib/domain/recurrence';
-import type { RecurrenceRule, Space, Task, TaskList } from '$lib/domain/types';
+import type { RecurrenceRule, Space, Task, TaskKind, TaskList } from '$lib/domain/types';
 import { i18n, t } from '$lib/i18n';
 import { syncStore } from './sync.svelte';
 import { toastStore } from './toast.svelte';
@@ -170,6 +170,7 @@ class PlannerStore {
 						: null;
 				virtualTasks.push({
 					id: virtualId,
+					kind: rule.kind === 'event' ? 'event' : 'task',
 					parentId: null,
 					title: rule.title,
 					notes: rule.notes,
@@ -194,6 +195,7 @@ class PlannerStore {
 				rule.subtaskTemplates.forEach((subTitle, idx) => {
 					virtualTasks.push({
 						id: makeVirtualSubtaskId(rule.id, dateKey, idx),
+						kind: 'task',
 						parentId: virtualId,
 						title: subTitle,
 						notes: null,
@@ -785,9 +787,9 @@ class PlannerStore {
 		});
 	}
 
-	async createTaskInDay(scheduledDate: string, title: string): Promise<Task> {
+	async createTaskInDay(scheduledDate: string, title: string, kind: TaskKind = 'task'): Promise<Task> {
 		return this.runAction(async () => {
-			const created = await commands.createTask({ title, scheduledDate });
+			const created = await commands.createTask({ title, scheduledDate, kind });
 			await Promise.all([this.refreshWeek(), this.refreshOverdueCount()]);
 			return created;
 		});
@@ -797,14 +799,16 @@ class PlannerStore {
 		scheduledDate: string,
 		startMinute: number,
 		title: string,
-		durationMinutes = 60
+		durationMinutes = 60,
+		kind: TaskKind = 'task'
 	): Promise<Task> {
 		return this.runAction(async () => {
 			const created = await commands.createTask({
 				title,
 				scheduledDate,
 				startMinute,
-				durationMinutes
+				durationMinutes,
+				kind
 			});
 			await Promise.all([this.refreshWeek(), this.refreshOverdueCount()]);
 			return created;
@@ -1008,6 +1012,7 @@ class PlannerStore {
 
 			const buildVirtualFallback = (targetId: string, sourceRule: RecurrenceRule): Task => ({
 				id: targetId,
+				kind: sourceRule.kind === 'event' ? 'event' : 'task',
 				parentId: null,
 				title: sourceRule.title,
 				notes: sourceRule.notes,
@@ -1117,6 +1122,7 @@ class PlannerStore {
 				});
 				await commands.deleteTasksForRuleFromDate(rule.id, cutoffDate);
 				const newRule = await commands.createRecurrenceRule({
+					kind: rule.kind,
 					title: nextTitle,
 					notes: nextNotes,
 					rrule: rule.rrule,
@@ -1624,6 +1630,7 @@ class PlannerStore {
 					reminderOffsetMinutes = Math.max(0, task.startMinute - remMin);
 				}
 				const createdRule = await commands.createRecurrenceRule({
+					kind: task.kind,
 					title: task.title,
 					notes: task.notes,
 					rrule,

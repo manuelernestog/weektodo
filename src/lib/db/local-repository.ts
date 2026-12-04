@@ -8,6 +8,7 @@ import type {
 	SyncOp,
 	SyncOpAction,
 	Task,
+	TaskKind,
 	TaskList
 } from '$lib/domain/types';
 import { normalizeTitle, validateTaskInvariants } from '$lib/domain/validation';
@@ -452,6 +453,7 @@ export class LocalRepository implements DbRepository {
 		const durationMinutes = input.durationMinutes ?? null;
 		const linkedListId = input.linkedListId ?? null;
 		const linkedSpaceId = input.linkedSpaceId ?? null;
+		const kind: TaskKind = input.kind === 'event' ? 'event' : 'task';
 
 		const parentTask = parentId ? await this.getTaskById(parentId) : null;
 		if (parentId && !parentTask) {
@@ -460,6 +462,7 @@ export class LocalRepository implements DbRepository {
 
 		validateTaskInvariants(
 			{
+				kind,
 				parentId,
 				listId,
 				scheduledDate,
@@ -481,6 +484,7 @@ export class LocalRepository implements DbRepository {
 		const now = nowUtcMs();
 		const created: Task = {
 			id: uuidv7(),
+			kind,
 			parentId,
 			title,
 			notes: input.notes ?? null,
@@ -543,6 +547,7 @@ export class LocalRepository implements DbRepository {
 	async toggleTaskCompleted(taskId: string, completed: boolean): Promise<Task> {
 		const idx = this.state.tasks.findIndex((t) => t.id === taskId && t.deletedAt === null);
 		if (idx === -1) throw new Error('Tarea no encontrada.');
+		if (this.state.tasks[idx].kind === 'event') throw new Error('Un evento no se puede completar.');
 		const now = nowUtcMs();
 		const updated: Task = {
 			...this.state.tasks[idx],
@@ -690,6 +695,7 @@ export class LocalRepository implements DbRepository {
 			(t) =>
 				t.deletedAt === null &&
 				t.parentId === null &&
+				t.kind !== 'event' &&
 				!t.completed &&
 				!t.isSkipped &&
 				t.scheduledDate !== null &&
@@ -704,6 +710,7 @@ export class LocalRepository implements DbRepository {
 			if (
 				task.deletedAt === null &&
 				task.parentId === null &&
+				task.kind !== 'event' &&
 				!task.completed &&
 				!task.isSkipped &&
 				task.scheduledDate !== null &&
@@ -736,8 +743,10 @@ export class LocalRepository implements DbRepository {
 			throw new Error('linkedListId y linkedSpaceId son mutuamente excluyentes.');
 		}
 		const now = nowUtcMs();
+		const kind: TaskKind = input.kind === 'event' ? 'event' : 'task';
 		const created: RecurrenceRule = {
 			id: uuidv7(),
+			kind,
 			title: normalizeTitle(input.title, 'título de la regla recurrente'),
 			notes: input.notes ?? null,
 			rrule: input.rrule,
@@ -749,7 +758,8 @@ export class LocalRepository implements DbRepository {
 			reminderOffsetMinutes: input.reminderOffsetMinutes ?? null,
 			linkedListId,
 			linkedSpaceId,
-			subtaskTemplates: (input.subtaskTemplates ?? []).map((s) => s.trim()).filter(Boolean),
+			subtaskTemplates:
+				kind === 'event' ? [] : (input.subtaskTemplates ?? []).map((s) => s.trim()).filter(Boolean),
 			updatedAt: now,
 			deletedAt: null
 		};
@@ -960,6 +970,7 @@ export class LocalRepository implements DbRepository {
 		const completed = overrides.completed ?? false;
 		const instance: Task = {
 			id: uuidv7(),
+			kind: rule.kind === 'event' ? 'event' : 'task',
 			parentId: null,
 			title: overrides.title !== undefined ? normalizeTitle(overrides.title) : rule.title,
 			notes: overrides.notes !== undefined ? overrides.notes : rule.notes,
@@ -998,6 +1009,7 @@ export class LocalRepository implements DbRepository {
 				const subTitle = normalizeTitle(rawSub);
 				const subTask: Task = {
 					id: uuidv7(),
+					kind: 'task',
 					parentId: instance.id,
 					title: subTitle,
 					notes: null,

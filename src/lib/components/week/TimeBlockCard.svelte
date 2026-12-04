@@ -277,20 +277,22 @@
         block.completed && "opacity-65",
       )}
     >
-      <div role="presentation" onclick={(e) => e.stopPropagation()} class={cn("shrink-0", !isDenseCard && "mt-0.5")}>
-        <TaskCheckbox
-          color={block.color}
-          checked={block.completed}
-          onCheckedChange={(val) => void plannerStore.toggleTask(block.id, Boolean(val))}
-          class={cn(
-            "size-3",
-            isCurrentBlock &&
-              !isPaper &&
-              !block.color &&
-              "border-primary-foreground/75 data-[state=checked]:border-primary-foreground/75 data-[state=checked]:bg-transparent data-[state=checked]:text-primary-foreground",
-          )}
-        />
-      </div>
+      {#if block.kind !== "event"}
+        <div role="presentation" onclick={(e) => e.stopPropagation()} class={cn("shrink-0", !isDenseCard && "mt-0.5")}>
+          <TaskCheckbox
+            color={block.color}
+            checked={block.completed}
+            onCheckedChange={(val) => void plannerStore.toggleTask(block.id, Boolean(val))}
+            class={cn(
+              "size-3",
+              isCurrentBlock &&
+                !isPaper &&
+                !block.color &&
+                "border-primary-foreground/75 data-[state=checked]:border-primary-foreground/75 data-[state=checked]:bg-transparent data-[state=checked]:text-primary-foreground",
+            )}
+          />
+        </div>
+      {/if}
       <div class="min-w-0 flex-1">
         {#if isEditing}
           <input

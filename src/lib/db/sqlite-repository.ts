@@ -9,6 +9,7 @@ import type {
 	SyncOp,
 	SyncOpAction,
 	Task,
+	TaskKind,
 	TaskList
 } from '$lib/domain/types';
 import { normalizeTitle, validateTaskInvariants } from '$lib/domain/validation';
@@ -58,6 +59,7 @@ interface ListRow {
 
 interface TaskRow {
 	id: string;
+	kind: string | null;
 	parent_id: string | null;
 	title: string;
 	notes: string | null;
@@ -81,6 +83,7 @@ interface TaskRow {
 
 interface RecurrenceRuleRow {
 	id: string;
+	kind: string | null;
 	title: string;
 	notes: string | null;
 	rrule: string;
@@ -129,6 +132,7 @@ function mapList(row: ListRow): TaskList {
 function mapTask(row: TaskRow): Task {
 	return {
 		id: row.id,
+		kind: row.kind === 'event' ? 'event' : 'task',
 		parentId: row.parent_id,
 		title: row.title,
 		notes: row.notes,
@@ -165,6 +169,7 @@ function mapRecurrenceRule(row: RecurrenceRuleRow): RecurrenceRule {
 	}
 	return {
 		id: row.id,
+		kind: row.kind === 'event' ? 'event' : 'task',
 		title: row.title,
 		notes: row.notes,
 		rrule: row.rrule,
@@ -712,6 +717,7 @@ export class SqliteRepository implements DbRepository {
 		const durationMinutes = input.durationMinutes ?? null;
 		const linkedListId = input.linkedListId ?? null;
 		const linkedSpaceId = input.linkedSpaceId ?? null;
+		const kind: TaskKind = input.kind === 'event' ? 'event' : 'task';
 
 		const parentTask = parentId ? await this.getTaskById(parentId) : null;
 		if (parentId && !parentTask) {
@@ -720,6 +726,7 @@ export class SqliteRepository implements DbRepository {
 
 		validateTaskInvariants(
 			{
+				kind,
 				parentId,
 				listId,
 				scheduledDate,
@@ -752,12 +759,12 @@ export class SqliteRepository implements DbRepository {
 				id, parent_id, title, notes, completed, completed_at,
 				scheduled_date, start_minute, duration_minutes, color, reminder_at,
 				list_id, linked_list_id, linked_space_id, recurrence_id, occurrence_date,
-				is_skipped, sort_order, updated_at, deleted_at
+				is_skipped, sort_order, updated_at, deleted_at, kind
 			) VALUES (
 				$1, $2, $3, $4, 0, NULL,
 				$5, $6, $7, $8, $9,
 				$10, $11, $12, NULL, NULL,
-				0, $13, $14, NULL
+				0, $13, $14, NULL, $15
 			)`,
 			[
 				id,
@@ -773,12 +780,14 @@ export class SqliteRepository implements DbRepository {
 				linkedListId,
 				linkedSpaceId,
 				sortOrder,
-				now
+				now,
+				kind
 			]
 		);
 
 		const created: Task = {
 			id,
+			kind,
 			parentId,
 			title,
 			notes: input.notes ?? null,
@@ -862,6 +871,7 @@ export class SqliteRepository implements DbRepository {
 		const db = this.requireDb();
 		const current = await this.getTaskById(taskId);
 		if (!current) throw new Error('Tarea no encontrada.');
+		if (current.kind === 'event') throw new Error('Un evento no se puede completar.');
 
 		const now = nowUtcMs();
 		const completedAt = completed ? now : null;
@@ -1040,6 +1050,7 @@ export class SqliteRepository implements DbRepository {
 			`SELECT COUNT(*) AS cnt FROM tasks
 			 WHERE deleted_at IS NULL
 			   AND parent_id IS NULL
+			   AND kind = 'task'
 			   AND completed = 0
 			   AND is_skipped = 0
 			   AND scheduled_date IS NOT NULL
@@ -1055,6 +1066,7 @@ export class SqliteRepository implements DbRepository {
 			`SELECT * FROM tasks
 			 WHERE deleted_at IS NULL
 			   AND parent_id IS NULL
+			   AND kind = 'task'
 			   AND completed = 0
 			   AND is_skipped = 0
 			   AND scheduled_date IS NOT NULL
@@ -1069,6 +1081,7 @@ export class SqliteRepository implements DbRepository {
 			 SET scheduled_date = $1, start_minute = NULL, updated_at = $2
 			 WHERE deleted_at IS NULL
 			   AND parent_id IS NULL
+			   AND kind = 'task'
 			   AND completed = 0
 			   AND is_skipped = 0
 			   AND scheduled_date IS NOT NULL
@@ -1108,15 +1121,17 @@ export class SqliteRepository implements DbRepository {
 		if (linkedListId && linkedSpaceId) {
 			throw new Error('linkedListId y linkedSpaceId son mutuamente excluyentes.');
 		}
-		const subtaskTemplates = (input.subtaskTemplates ?? []).map((s) => s.trim()).filter(Boolean);
+		const kind: TaskKind = input.kind === 'event' ? 'event' : 'task';
+		const subtaskTemplates =
+			kind === 'event' ? [] : (input.subtaskTemplates ?? []).map((s) => s.trim()).filter(Boolean);
 		const now = nowUtcMs();
 
 		await db.execute(
 			`INSERT INTO recurrence_rules (
 				id, title, notes, rrule, start_date, end_date,
 				start_minute, duration_minutes, color, reminder_offset_minutes,
-				linked_list_id, linked_space_id, subtask_templates_json, updated_at, deleted_at
-			) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, NULL)`,
+				linked_list_id, linked_space_id, subtask_templates_json, updated_at, deleted_at, kind
+			) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, NULL, $15)`,
 			[
 				id,
 				title,
@@ -1131,12 +1146,14 @@ export class SqliteRepository implements DbRepository {
 				linkedListId,
 				linkedSpaceId,
 				JSON.stringify(subtaskTemplates),
-				now
+				now,
+				kind
 			]
 		);
 
 		const created: RecurrenceRule = {
 			id,
+			kind,
 			title,
 			notes: input.notes ?? null,
 			rrule: input.rrule,
@@ -1415,6 +1432,7 @@ export class SqliteRepository implements DbRepository {
 
 		const instance: Task = {
 			id: instanceId,
+			kind: rule.kind === 'event' ? 'event' : 'task',
 			parentId: null,
 			title: overrides.title !== undefined ? normalizeTitle(overrides.title) : rule.title,
 			notes: overrides.notes !== undefined ? overrides.notes : rule.notes,
@@ -1444,12 +1462,12 @@ export class SqliteRepository implements DbRepository {
 				id, parent_id, title, notes, completed, completed_at,
 				scheduled_date, start_minute, duration_minutes, color, reminder_at,
 				list_id, linked_list_id, linked_space_id, recurrence_id, occurrence_date,
-				is_skipped, sort_order, updated_at, deleted_at
+				is_skipped, sort_order, updated_at, deleted_at, kind
 			) VALUES (
 				$1, NULL, $2, $3, $4, $5,
 				$6, $7, $8, $9, $10,
 				NULL, $11, $12, $13, $14,
-				$15, $16, $17, NULL
+				$15, $16, $17, NULL, $18
 			)`,
 			[
 				instance.id,
@@ -1468,7 +1486,8 @@ export class SqliteRepository implements DbRepository {
 				instance.occurrenceDate,
 				instance.isSkipped ? 1 : 0,
 				instance.sortOrder,
-				now
+				now,
+				instance.kind
 			]
 		);
 		await this.appendOplog('task', instance.id, 'upsert', instance, now);
@@ -1479,6 +1498,7 @@ export class SqliteRepository implements DbRepository {
 				const subTitle = normalizeTitle(rule.subtaskTemplates[i]);
 				const subTask: Task = {
 					id: subId,
+					kind: 'task',
 					parentId: instance.id,
 					title: subTitle,
 					notes: null,
@@ -1620,9 +1640,10 @@ export class SqliteRepository implements DbRepository {
 			if (rule.deletedAt !== null) continue;
 			const nextRule: RecurrenceRule = { ...rule, updatedAt: now };
 			await db.execute(
-				`INSERT INTO recurrence_rules (id, title, notes, rrule, start_date, end_date, start_minute, duration_minutes, color, reminder_offset_minutes, linked_list_id, linked_space_id, subtask_templates_json, updated_at, deleted_at)
-				 VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, NULL)
+				`INSERT INTO recurrence_rules (id, title, notes, rrule, start_date, end_date, start_minute, duration_minutes, color, reminder_offset_minutes, linked_list_id, linked_space_id, subtask_templates_json, updated_at, deleted_at, kind)
+				 VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, NULL, $15)
 				 ON CONFLICT(id) DO UPDATE SET
+				   kind = excluded.kind,
 				   title = excluded.title, notes = excluded.notes, rrule = excluded.rrule,
 				   start_date = excluded.start_date, end_date = excluded.end_date,
 				   start_minute = excluded.start_minute, duration_minutes = excluded.duration_minutes,
@@ -1644,7 +1665,8 @@ export class SqliteRepository implements DbRepository {
 					nextRule.linkedListId,
 					nextRule.linkedSpaceId,
 					JSON.stringify(nextRule.subtaskTemplates),
-					now
+					now,
+					nextRule.kind === 'event' ? 'event' : 'task'
 				]
 			);
 			await this.appendOplog('recurrence_rule', nextRule.id, 'upsert', nextRule, now);
@@ -1991,9 +2013,10 @@ export class SqliteRepository implements DbRepository {
 				: null;
 
 		await db.execute(
-			`INSERT INTO recurrence_rules (id, title, notes, rrule, start_date, end_date, start_minute, duration_minutes, color, reminder_offset_minutes, linked_list_id, linked_space_id, subtask_templates_json, updated_at, deleted_at)
-			 VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15)
+			`INSERT INTO recurrence_rules (id, title, notes, rrule, start_date, end_date, start_minute, duration_minutes, color, reminder_offset_minutes, linked_list_id, linked_space_id, subtask_templates_json, updated_at, deleted_at, kind)
+			 VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16)
 			 ON CONFLICT(id) DO UPDATE SET
+			   kind = excluded.kind,
 			   title = excluded.title, notes = excluded.notes, rrule = excluded.rrule,
 			   start_date = excluded.start_date, end_date = excluded.end_date,
 			   start_minute = excluded.start_minute, duration_minutes = excluded.duration_minutes,
@@ -2016,7 +2039,8 @@ export class SqliteRepository implements DbRepository {
 				linkedSpaceId,
 				JSON.stringify(rule.subtaskTemplates ?? []),
 				rule.updatedAt,
-				rule.deletedAt
+				rule.deletedAt,
+				rule.kind === 'event' ? 'event' : 'task'
 			]
 		);
 		return true;
@@ -2063,12 +2087,12 @@ export class SqliteRepository implements DbRepository {
 				id, parent_id, title, notes, completed, completed_at,
 				scheduled_date, start_minute, duration_minutes, color, reminder_at,
 				list_id, linked_list_id, linked_space_id, recurrence_id, occurrence_date,
-				is_skipped, sort_order, updated_at, deleted_at
+				is_skipped, sort_order, updated_at, deleted_at, kind
 			) VALUES (
 				$1, $2, $3, $4, $5, $6,
 				$7, $8, $9, $10, $11,
 				$12, $13, $14, $15, $16,
-				$17, $18, $19, $20
+				$17, $18, $19, $20, $21
 			)
 			ON CONFLICT(id) DO UPDATE SET
 				parent_id = excluded.parent_id, title = excluded.title, notes = excluded.notes,
@@ -2079,7 +2103,8 @@ export class SqliteRepository implements DbRepository {
 				linked_list_id = excluded.linked_list_id, linked_space_id = excluded.linked_space_id,
 				recurrence_id = excluded.recurrence_id, occurrence_date = excluded.occurrence_date,
 				is_skipped = excluded.is_skipped, sort_order = excluded.sort_order,
-				updated_at = excluded.updated_at, deleted_at = excluded.deleted_at`,
+				updated_at = excluded.updated_at, deleted_at = excluded.deleted_at,
+				kind = excluded.kind`,
 			[
 				sanitized.id,
 				sanitized.parentId,
@@ -2100,7 +2125,8 @@ export class SqliteRepository implements DbRepository {
 				sanitized.isSkipped ? 1 : 0,
 				sanitized.sortOrder,
 				sanitized.updatedAt,
-				sanitized.deletedAt
+				sanitized.deletedAt,
+				sanitized.kind === 'event' ? 'event' : 'task'
 			]
 		);
 		return true;

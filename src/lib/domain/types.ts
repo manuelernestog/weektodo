@@ -26,8 +26,11 @@ export interface TaskList {
 	deletedAt: number | null;
 }
 
+export type TaskKind = 'task' | 'event';
+
 export interface Task {
 	id: string;
+	kind: TaskKind;
 	parentId: string | null;
 	title: string;
 	notes: string | null;
@@ -51,6 +54,7 @@ export interface Task {
 
 export interface RecurrenceRule {
 	id: string;
+	kind: TaskKind;
 	title: string;
 	notes: string | null;
 	rrule: string;

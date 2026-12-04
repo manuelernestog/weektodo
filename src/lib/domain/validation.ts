@@ -1,6 +1,7 @@
 import type { Task } from '$lib/domain/types';
 
 export interface TaskInvariantShape {
+	kind?: 'task' | 'event';
 	parentId: string | null;
 	listId: string | null;
 	scheduledDate: string | null;
@@ -23,6 +24,7 @@ export function validateTaskInvariants(
 	parentTask?: Task | null
 ): void {
 	const {
+		kind = 'task',
 		parentId,
 		listId,
 		scheduledDate,
@@ -36,7 +38,19 @@ export function validateTaskInvariants(
 		throw new Error('La duración debe ser un entero mayor que 0 minutos.');
 	}
 
+	if (kind === 'event') {
+		if (parentId !== null) {
+			throw new Error('Un evento no puede ser una subtarea.');
+		}
+		if (scheduledDate === null || listId !== null) {
+			throw new Error('Un evento debe estar programado en un día y no puede pertenecer a una lista.');
+		}
+	}
+
 	if (parentId !== null) {
+		if (parentTask?.kind === 'event') {
+			throw new Error('Un evento no puede tener subtareas.');
+		}
 		if (parentTask && parentTask.parentId !== null) {
 			throw new Error('Las subtareas tienen profundidad máxima de 1 nivel.');
 		}

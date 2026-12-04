@@ -40,7 +40,7 @@
 	$effect(() => {
 		if (task.id !== lastInitializedTaskId) {
 			lastInitializedTaskId = task.id;
-			activeTab = task.listId ? 'list' : 'date';
+			activeTab = task.listId && task.kind !== 'event' ? 'list' : 'date';
 			const refDate = task.scheduledDate ? parseDateKey(task.scheduledDate) : new Date();
 			viewYear = refDate.getFullYear();
 			viewMonth = refDate.getMonth();
@@ -93,34 +93,36 @@
 </script>
 
 <div class="space-y-3">
-	<div class="grid grid-cols-2 rounded-lg border bg-muted/40 p-0.5">
-		<button
-			type="button"
-			onclick={() => (activeTab = 'date')}
-			class={cn(
-				'rounded-md py-1 text-center text-xs font-medium transition-colors cursor-pointer',
-				activeTab === 'date'
-					? 'bg-background text-foreground shadow-xs'
-					: 'text-muted-foreground hover:text-foreground'
-			)}
-		>
-			{t('moveTabDate')}
-		</button>
-		<button
-			type="button"
-			onclick={() => (activeTab = 'list')}
-			class={cn(
-				'rounded-md py-1 text-center text-xs font-medium transition-colors cursor-pointer',
-				activeTab === 'list'
-					? 'bg-background text-foreground shadow-xs'
-					: 'text-muted-foreground hover:text-foreground'
-			)}
-		>
-			{t('moveTabList')}
-		</button>
-	</div>
+	{#if task.kind !== 'event'}
+		<div class="grid grid-cols-2 rounded-lg border bg-muted/40 p-0.5">
+			<button
+				type="button"
+				onclick={() => (activeTab = 'date')}
+				class={cn(
+					'rounded-md py-1 text-center text-xs font-medium transition-colors cursor-pointer',
+					activeTab === 'date'
+						? 'bg-background text-foreground shadow-xs'
+						: 'text-muted-foreground hover:text-foreground'
+				)}
+			>
+				{t('moveTabDate')}
+			</button>
+			<button
+				type="button"
+				onclick={() => (activeTab = 'list')}
+				class={cn(
+					'rounded-md py-1 text-center text-xs font-medium transition-colors cursor-pointer',
+					activeTab === 'list'
+						? 'bg-background text-foreground shadow-xs'
+						: 'text-muted-foreground hover:text-foreground'
+				)}
+			>
+				{t('moveTabList')}
+			</button>
+		</div>
+	{/if}
 
-	{#if activeTab === 'date'}
+	{#if activeTab === 'date' || task.kind === 'event'}
 		<div class="grid grid-cols-2 gap-1.5">
 			{#each [
 				{ label: t('today'), dateKey: todayKey },

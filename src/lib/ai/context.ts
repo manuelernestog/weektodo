@@ -277,6 +277,7 @@ export async function queryScheduleRange(
 					: null;
 			virtualTasks.push({
 				id: virtualId,
+				kind: rule.kind === 'event' ? 'event' : 'task',
 				parentId: null,
 				title: rule.title,
 				notes: rule.notes,
@@ -301,6 +302,7 @@ export async function queryScheduleRange(
 			rule.subtaskTemplates.forEach((subTitle, idx) => {
 				virtualTasks.push({
 					id: makeVirtualSubId(rule.id, dateKey, idx),
+					kind: 'task',
 					parentId: virtualId,
 					title: subTitle,
 					notes: null,
