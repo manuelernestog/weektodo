@@ -10,6 +10,7 @@
 	import Eraser from 'lucide-svelte/icons/eraser';
 	import FolderInput from 'lucide-svelte/icons/folder-input';
 	import Pencil from 'lucide-svelte/icons/pencil';
+	import CirclePlus from 'lucide-svelte/icons/circle-plus';
 	import Plus from 'lucide-svelte/icons/plus';
 	import Trash2 from 'lucide-svelte/icons/trash-2';
 	import X from 'lucide-svelte/icons/x';
@@ -541,7 +542,7 @@
 														: 'opacity-100 sm:opacity-0 sm:group-hover/list:opacity-100 sm:focus-within:opacity-100'
 												)}
 											>
-												<Plus class="size-3.5 shrink-0" />
+												<CirclePlus class="size-3.5 shrink-0 text-muted-foreground/70" strokeWidth={1.75} />
 												<input
 													type="text"
 													bind:this={listInputRefs[list.id]}
@@ -574,7 +575,7 @@
 						{#if !isPaper}
 							<form onsubmit={(e) => void handleAddTask(e, list.id)} class="mt-2 border-t border-border/40 pt-2 print:hidden">
 								<div class="flex items-center gap-1.5 rounded-md px-1 py-1 text-muted-foreground transition-colors focus-within:bg-muted/60 focus-within:text-foreground">
-									<Plus class="size-3.5 shrink-0" />
+									<CirclePlus class="size-3.5 shrink-0 text-muted-foreground/70" strokeWidth={1.75} />
 									<input
 										type="text"
 										bind:value={draftByList[list.id]}

@@ -2,7 +2,7 @@
   import ArrowUpRight from "lucide-svelte/icons/arrow-up-right";
   import Kanban from "lucide-svelte/icons/kanban";
   import List from "lucide-svelte/icons/list";
-  import Plus from "lucide-svelte/icons/plus";
+  import CirclePlus from "lucide-svelte/icons/circle-plus";
   import TaskItem from "$lib/components/tasks/TaskItem.svelte";
   import { Button } from "$lib/components/ui/button";
   import type { Task } from "$lib/domain/types";
@@ -192,7 +192,7 @@
           <div
             class="flex items-center gap-1.5 rounded px-1 py-0.5 text-muted-foreground focus-within:text-foreground"
           >
-            <Plus class="size-3.5 shrink-0" />
+            <CirclePlus class="size-3.5 shrink-0 text-muted-foreground/70" strokeWidth={1.75} />
             <input
               type="text"
               bind:value={draftByList[linkedList.id]}
@@ -247,7 +247,7 @@
                 <div
                   class="flex items-center gap-1.5 rounded px-1 py-0.5 text-muted-foreground focus-within:text-foreground"
                 >
-                  <Plus class="size-3 shrink-0" />
+                  <CirclePlus class="size-3 shrink-0 text-muted-foreground/70" strokeWidth={1.75} />
                   <input
                     type="text"
                     bind:value={draftByList[list.id]}

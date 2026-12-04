@@ -495,7 +495,7 @@
 											<input
 												type="text"
 												bind:value={newBlockTitle}
-												placeholder={t(uiStore.addKind === 'event' ? 'newEventPlaceholder' : 'newBlockPlaceholder')}
+												placeholder={t(uiStore.addKind === 'event' ? 'addEventPlaceholder' : 'addTaskPlaceholder')}
 												use:focusOnMount
 												onblur={() => void commitSlotInput()}
 												onkeydown={handleSlotKeydown}
@@ -806,7 +806,7 @@
 										<input
 											type="text"
 											bind:value={newBlockTitle}
-											placeholder={t(uiStore.addKind === 'event' ? 'newEventPlaceholder' : 'newBlockPlaceholder')}
+											placeholder={t(uiStore.addKind === 'event' ? 'addEventPlaceholder' : 'addTaskPlaceholder')}
 											use:focusOnMount
 											onblur={() => void commitSlotInput()}
 											onkeydown={handleSlotKeydown}
