@@ -118,6 +118,7 @@
 	}
 
 	function openSlotInput(dateKey: string, hour: number) {
+		if (creatingSlot?.dateKey === dateKey && creatingSlot?.hour === hour) return;
 		creatingSlot = { dateKey, hour };
 		newBlockTitle = '';
 	}
