@@ -357,10 +357,6 @@
 
 	$effect(() => {
 		if (uiStore.aiOpen) {
-			const pending = aiStore.consumePendingDraftPrompt();
-			if (pending) {
-				promptInput = pending;
-			}
 			queueMicrotask(() => {
 				inputEl?.focus();
 			});

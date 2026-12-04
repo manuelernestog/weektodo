@@ -92,7 +92,6 @@ class AiStore {
 	error = $state<string | null>(null);
 	availableModels = $state<string[]>([]);
 	settingsTab = $state<'connection' | 'behavior' | 'memory' | 'mcp'>('connection');
-	pendingDraftPrompt = $state<string | null>(null);
 	private initPromise: Promise<void> | null = null;
 
 	private getUiBehaviorFallback() {
@@ -161,25 +160,6 @@ class AiStore {
 		if (!msg?.memoryChange || msg.memoryChange.undone) return;
 		await this.setMemoryMarkdown(msg.memoryChange.previousMarkdown);
 		msg.memoryChange.undone = true;
-	}
-
-	openAssistantWithPrompt(prompt: string, options?: { autoSend?: boolean }) {
-		const clean = prompt.trim();
-		if (!clean) return;
-		uiStore.closeTaskDetail();
-		uiStore.openAi();
-		if (options?.autoSend && !this.isLoading) {
-			this.pendingDraftPrompt = null;
-			void this.sendMessage(clean);
-		} else {
-			this.pendingDraftPrompt = clean;
-		}
-	}
-
-	consumePendingDraftPrompt(): string | null {
-		const draft = this.pendingDraftPrompt;
-		this.pendingDraftPrompt = null;
-		return draft;
 	}
 
 	private persist() {
