@@ -490,6 +490,8 @@
 	"movePendingToToday": "Move to Today",
 	"postponePending": "Postpone",
 	"pendingTasksMoved": "Pending tasks moved",
+	"sortDay": "Sort day",
+	"daySorted": "Day sorted",
 	"clearDay": "Clear day",
 	"dayCleared": "Day cleared",
 	"convertToTask": "Convert to task",

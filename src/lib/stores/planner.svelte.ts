@@ -748,6 +748,55 @@ class PlannerStore {
 		});
 	}
 
+	async sortDayTasks(dateKey: string): Promise<void> {
+		await this.runAction(async () => {
+			const rootTasks = this.getRootTasksForDay(dateKey);
+			if (rootTasks.length < 2) return;
+
+			const sorted = [...rootTasks].sort((a, b) => {
+				if (a.completed !== b.completed) return a.completed ? 1 : -1;
+				const aHasTime = a.startMinute !== null;
+				const bHasTime = b.startMinute !== null;
+				if (aHasTime !== bHasTime) return aHasTime ? 1 : -1;
+				if (a.startMinute !== null && b.startMinute !== null && a.startMinute !== b.startMinute) {
+					return a.startMinute - b.startMinute;
+				}
+				return a.sortOrder - b.sortOrder || a.id.localeCompare(b.id);
+			});
+
+			const alreadySorted = sorted.every((task, idx) => task.id === rootTasks[idx].id);
+			if (alreadySorted) return;
+
+			const prevSnapshots: Array<{ id: string; sortOrder: number }> = [];
+			const updates: Array<Promise<unknown>> = [];
+
+			for (let idx = 0; idx < sorted.length; idx++) {
+				const task = sorted[idx];
+				const nextOrder = (idx + 1) * 1000;
+				const materialized = await this.ensureMaterialized(task.id);
+				const realId = materialized ? materialized.id : task.id;
+				const prevSortOrder = materialized ? materialized.sortOrder : task.sortOrder;
+				prevSnapshots.push({ id: realId, sortOrder: prevSortOrder });
+				if (prevSortOrder !== nextOrder) {
+					updates.push(commands.updateTask(realId, { sortOrder: nextOrder }));
+				}
+			}
+
+			if (updates.length === 0) return;
+			await Promise.all(updates);
+			await this.refreshWeek();
+			toastStore.show(t('daySorted'), {
+				undoLabel: t('undo'),
+				onUndo: async () => {
+					await Promise.all(
+						prevSnapshots.map((item) => commands.updateTask(item.id, { sortOrder: item.sortOrder }))
+					);
+					await this.refreshWeek();
+				}
+			});
+		});
+	}
+
 	async clearDay(dateKey: string): Promise<void> {
 		await this.runAction(async () => {
 			const rootTasks = this.getRootTasksForDay(dateKey);

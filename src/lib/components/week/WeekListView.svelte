@@ -2,6 +2,7 @@
 	import { getContext } from 'svelte';
 	import { flip } from 'svelte/animate';
 	import { DropdownMenu } from 'bits-ui';
+	import ArrowUpDown from 'lucide-svelte/icons/arrow-up-down';
 	import Calendar1 from 'lucide-svelte/icons/calendar-1';
 	import CheckCheck from 'lucide-svelte/icons/check-check';
 	import EllipsisVertical from 'lucide-svelte/icons/ellipsis-vertical';
@@ -205,6 +206,14 @@
 									>
 										<CheckCheck class="size-3.5 text-muted-foreground" />
 										<span>{t('completeAllTasks')}</span>
+									</DropdownMenu.Item>
+									<DropdownMenu.Item
+										disabled={rootTasks.length < 2}
+										onSelect={() => void plannerStore.sortDayTasks(day.dateKey)}
+										class="flex cursor-pointer items-center gap-2 rounded-lg px-2.5 py-1.5 text-xs outline-none data-[highlighted]:bg-accent data-[disabled]:pointer-events-none data-[disabled]:opacity-45"
+									>
+										<ArrowUpDown class="size-3.5 text-muted-foreground" />
+										<span>{t('sortDay')}</span>
 									</DropdownMenu.Item>
 									<DropdownMenu.Separator class="my-1 h-px bg-border/60" />
 									<DropdownMenu.Item

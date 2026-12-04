@@ -490,6 +490,8 @@
 	"movePendingToToday": "Pasar a Hoy",
 	"postponePending": "Posponer",
 	"pendingTasksMoved": "Tareas pendientes movidas",
+	"sortDay": "Ordenar día",
+	"daySorted": "Día ordenado",
 	"clearDay": "Vaciar día",
 	"dayCleared": "Día vaciado",
 	"convertToTask": "Convertir en tarea",
