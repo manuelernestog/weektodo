@@ -384,7 +384,8 @@
 {#if selectedMobileDay}
 	{@const mDay = selectedMobileDay}
 	{@const mRootTasks = plannerStore.getRootTasksForDay(mDay.dateKey)}
-	{@const mCompleted = mRootTasks.filter((t) => t.completed).length}
+	{@const mCompletable = mRootTasks.filter((t) => t.kind !== 'event')}
+	{@const mCompleted = mCompletable.filter((t) => t.completed).length}
 	{@const mUntimed = mRootTasks.filter((t) => t.startMinute === null)}
 	{@const mTimed = mRootTasks.filter((t) => t.startMinute !== null)}
 	<div class="flex flex-1 min-h-0 flex-col sm:hidden">
@@ -423,7 +424,7 @@
 				>
 					<DayHeaderTitle day={mDay} useHeading={true} />
 					<span data-print-task-count class="font-mono text-xs text-muted-foreground tabular-nums">
-						{mCompleted}/{mRootTasks.length}
+						{mCompleted}/{mCompletable.length}
 					</span>
 				</div>
 
@@ -581,7 +582,8 @@
 		>
 			{#each plannerStore.weekDays as day (day.dateKey)}
 				{@const dayRootTasks = plannerStore.getRootTasksForDay(day.dateKey)}
-				{@const completedCount = dayRootTasks.filter((t) => t.completed).length}
+				{@const dayCompletable = dayRootTasks.filter((t) => t.kind !== 'event')}
+				{@const completedCount = dayCompletable.filter((t) => t.completed).length}
 				<div
 					class={cn(
 						'flex items-center justify-between gap-1',
@@ -601,7 +603,7 @@
 							!isPrintMode && day.isToday ? 'font-medium text-foreground' : 'text-muted-foreground'
 						)}
 					>
-						{completedCount}/{dayRootTasks.length}
+						{completedCount}/{dayCompletable.length}
 					</span>
 				</div>
 			{/each}

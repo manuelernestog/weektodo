@@ -80,8 +80,9 @@
 >
 	{#each plannerStore.weekDays as day (day.dateKey)}
 		{@const rootTasks = plannerStore.getRootTasksForDay(day.dateKey)}
-		{@const completedCount = rootTasks.filter((t) => t.completed).length}
-		{@const pendingCount = rootTasks.length - completedCount}
+		{@const completableTasks = rootTasks.filter((t) => t.kind !== 'event')}
+		{@const completedCount = completableTasks.filter((t) => t.completed).length}
+		{@const pendingCount = completableTasks.length - completedCount}
 		{@const draggedTaskInThisDay = Boolean(
 			uiStore.draggingTaskId && rootTasks.some((t) => t.id === uiStore.draggingTaskId)
 		)}
@@ -147,7 +148,7 @@
 								!isPrintMode && day.isToday ? 'font-medium text-foreground' : 'text-muted-foreground'
 							)}
 						>
-							{completedCount}/{rootTasks.length}
+							{completedCount}/{completableTasks.length}
 						</span>
 						<DropdownMenu.Root
 							open={openMenuDayKey === day.dateKey}

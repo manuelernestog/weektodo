@@ -655,7 +655,7 @@ class PlannerStore {
 	async completeAllListTasks(id: string): Promise<void> {
 		await this.runAction(async () => {
 			const pendingIds = this.getRootTasksForList(id)
-				.filter((task) => !task.completed)
+				.filter((task) => task.kind !== 'event' && !task.completed)
 				.map((task) => task.id);
 			if (pendingIds.length === 0) return;
 
@@ -674,7 +674,9 @@ class PlannerStore {
 	async movePendingDayTasks(fromDateKey: string, toDateKey: string): Promise<void> {
 		if (fromDateKey === toDateKey) return;
 		await this.runAction(async () => {
-			const pendingTasks = this.getRootTasksForDay(fromDateKey).filter((task) => !task.completed);
+			const pendingTasks = this.getRootTasksForDay(fromDateKey).filter(
+				(task) => task.kind !== 'event' && !task.completed
+			);
 			if (pendingTasks.length === 0) return;
 
 			const movedSnapshots: Array<{
@@ -719,7 +721,9 @@ class PlannerStore {
 
 	async completeAllDayTasks(dateKey: string): Promise<void> {
 		await this.runAction(async () => {
-			const pendingTasks = this.getRootTasksForDay(dateKey).filter((task) => !task.completed);
+			const pendingTasks = this.getRootTasksForDay(dateKey).filter(
+				(task) => task.kind !== 'event' && !task.completed
+			);
 			if (pendingTasks.length === 0) return;
 
 			const completedIds: string[] = [];
