@@ -386,7 +386,7 @@
 											{list.title}
 										</h3>
 									</div>
-									<div class="flex shrink-0 items-center gap-1">
+									<div class="flex shrink-0 items-center gap-1 sm:gap-0">
 										<span data-print-task-count class="font-mono text-[11px] text-muted-foreground tabular-nums">
 											{completedCount}/{rootTasks.length}
 										</span>
@@ -401,11 +401,16 @@
 												title={t('listActions')}
 												aria-label={t('listActions')}
 												class={cn(
-													'inline-flex shrink-0 items-center justify-center rounded-md text-muted-foreground transition-[opacity,background-color,color] hover:bg-accent hover:text-foreground cursor-pointer',
-													isPaper ? 'size-6' : 'size-6 sm:size-5',
+													'inline-flex shrink-0 items-center justify-center rounded-md text-muted-foreground transition-[width,margin,opacity,background-color,color] duration-150 hover:bg-accent hover:text-foreground cursor-pointer',
+													isPaper ? 'h-6 w-6' : 'h-6 w-6 sm:h-5',
 													openMenuListId === list.id
-														? 'bg-accent text-foreground opacity-100'
-														: 'sm:opacity-0 sm:pointer-events-none sm:group-hover/list:opacity-100 sm:group-hover/list:pointer-events-auto sm:group-focus-within/list:opacity-100 sm:group-focus-within/list:pointer-events-auto'
+														? cn('bg-accent text-foreground opacity-100 sm:ml-1', isPaper ? 'sm:w-6' : 'sm:w-5')
+														: cn(
+																'sm:ml-0 sm:w-0 sm:overflow-hidden sm:opacity-0 sm:pointer-events-none',
+																isPaper
+																	? 'sm:group-hover/list:ml-1 sm:group-hover/list:w-6 sm:group-hover/list:opacity-100 sm:group-hover/list:pointer-events-auto sm:group-focus-within/list:ml-1 sm:group-focus-within/list:w-6 sm:group-focus-within/list:opacity-100 sm:group-focus-within/list:pointer-events-auto'
+																	: 'sm:group-hover/list:ml-1 sm:group-hover/list:w-5 sm:group-hover/list:opacity-100 sm:group-hover/list:pointer-events-auto sm:group-focus-within/list:ml-1 sm:group-focus-within/list:w-5 sm:group-focus-within/list:opacity-100 sm:group-focus-within/list:pointer-events-auto'
+															)
 												)}
 											>
 												<EllipsisVertical class="size-4" />

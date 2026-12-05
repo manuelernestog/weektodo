@@ -141,7 +141,7 @@
 					)}
 				>
 					<DayHeaderTitle {day} useHeading={true} />
-					<div class="flex shrink-0 items-center gap-1">
+					<div class="flex shrink-0 items-center gap-1 sm:gap-0">
 						<span
 							data-print-task-count
 							class={cn(
@@ -166,11 +166,16 @@
 								title={t('dayActions')}
 								aria-label={t('dayActions')}
 								class={cn(
-									'inline-flex shrink-0 items-center justify-center rounded-md text-muted-foreground transition-[opacity,background-color,color] hover:bg-accent hover:text-foreground cursor-pointer print:hidden',
-									isPaper ? 'size-6' : 'size-6 sm:size-5',
+									'inline-flex shrink-0 items-center justify-center rounded-md text-muted-foreground transition-[width,margin,opacity,background-color,color] duration-150 hover:bg-accent hover:text-foreground cursor-pointer print:hidden',
+									isPaper ? 'h-6 w-6' : 'h-6 w-6 sm:h-5',
 									openMenuDayKey === day.dateKey
-										? 'bg-accent text-foreground opacity-100'
-										: 'sm:opacity-0 sm:pointer-events-none sm:group-hover/col:opacity-100 sm:group-hover/col:pointer-events-auto sm:group-focus-within/col:opacity-100 sm:group-focus-within/col:pointer-events-auto'
+										? cn('bg-accent text-foreground opacity-100 sm:ml-1', isPaper ? 'sm:w-6' : 'sm:w-5')
+										: cn(
+												'sm:ml-0 sm:w-0 sm:overflow-hidden sm:opacity-0 sm:pointer-events-none',
+												isPaper
+													? 'sm:group-hover/col:ml-1 sm:group-hover/col:w-6 sm:group-hover/col:opacity-100 sm:group-hover/col:pointer-events-auto sm:group-focus-within/col:ml-1 sm:group-focus-within/col:w-6 sm:group-focus-within/col:opacity-100 sm:group-focus-within/col:pointer-events-auto'
+													: 'sm:group-hover/col:ml-1 sm:group-hover/col:w-5 sm:group-hover/col:opacity-100 sm:group-hover/col:pointer-events-auto sm:group-focus-within/col:ml-1 sm:group-focus-within/col:w-5 sm:group-focus-within/col:opacity-100 sm:group-focus-within/col:pointer-events-auto'
+											)
 								)}
 							>
 								<EllipsisVertical class="size-4" />
