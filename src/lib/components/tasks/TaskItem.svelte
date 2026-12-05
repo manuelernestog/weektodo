@@ -386,7 +386,7 @@
   }
 
   async function saveEdit() {
-    const trimmed = editTitle.trim();
+    const trimmed = editTitle.replace(/[\r\n]+/g, " ").trim();
     isEditing = false;
     if (!trimmed || trimmed === task.title) return;
     await plannerStore.updateTaskTitle(task.id, trimmed);
@@ -423,14 +423,14 @@
     />
 
     {#if isEditing}
-      <input
-        type="text"
+      <textarea
+        rows={1}
         bind:value={editTitle}
         onblur={() => void saveEdit()}
         onkeydown={handleEditKeydown}
         use:focusOnMount
-        class="min-w-0 flex-1 rounded border border-input bg-background px-1.5 py-0.5 text-xs outline-none focus:border-foreground/45"
-      />
+        class="min-w-0 h-[1.375em] flex-1 resize-none overflow-hidden whitespace-nowrap border-0 bg-transparent p-0 text-inherit leading-snug outline-none"
+      ></textarea>
     {:else}
       <button
         type="button"
@@ -471,7 +471,7 @@
     data-hovered={isHovered ? "true" : undefined}
     class={cn(
       "group/task relative",
-      isFloatingCompact && (compact && !isPaper ? "h-6" : "h-7"),
+      isCompactView && (compact && !isPaper ? "h-6" : "h-7"),
       isPaper && !compact && "border-b border-(--paper-line)",
       effectiveDropPosition === "inside" && "rounded-md bg-primary/10 ring-1 ring-inset ring-primary/50",
     )}
@@ -556,17 +556,14 @@
 
       <div class="min-w-0 flex-1">
         {#if isEditing}
-          <input
-            type="text"
+          <textarea
+            rows={1}
             bind:value={editTitle}
             onblur={() => void saveEdit()}
             onkeydown={handleEditKeydown}
             use:focusOnMount
-            class={cn(
-              "w-full rounded bg-background px-1.5 py-0.5 text-xs outline-none focus:border-foreground/45",
-              !isPaper && "border border-input",
-            )}
-          />
+            class="block h-[1.375em] w-full resize-none overflow-hidden whitespace-nowrap border-0 bg-transparent p-0 text-inherit leading-snug outline-none"
+          ></textarea>
         {:else}
           <div class="flex items-start justify-between gap-1.5">
             {#if hasLinks(task.title)}
