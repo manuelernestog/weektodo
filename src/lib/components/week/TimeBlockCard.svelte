@@ -10,6 +10,7 @@
   import SubtaskPreviewBadge from "$lib/components/tasks/SubtaskPreviewBadge.svelte";
   import TaskCheckbox from "$lib/components/tasks/TaskCheckbox.svelte";
   import { formatTimeRange } from "$lib/domain/dates";
+  import type { BlockLayout } from "$lib/domain/block-layout";
   import type { Task } from "$lib/domain/types";
   import { t } from "$lib/i18n";
   import { plannerStore } from "$lib/stores/planner.svelte";
@@ -27,6 +28,7 @@
     previewStart: number | null;
     previewDuration: number | null;
     hoveringHandle: boolean;
+    layout?: BlockLayout;
     onHandleEnter: (blockId: string) => void;
     onHandleLeave: (blockId: string) => void;
     onStartResize: (event: PointerEvent | MouseEvent, block: Task, edge: "top" | "bottom", hourHeightPx: number) => void;
@@ -47,6 +49,7 @@
     previewStart,
     previewDuration,
     hoveringHandle,
+    layout,
     onHandleEnter,
     onHandleLeave,
     onStartResize,
@@ -119,12 +122,22 @@
   const cardHeightPx = $derived(Math.max(hourHeightPx < 36 ? 22 : 24, (effectiveDur / 60) * hourHeightPx));
   const isDenseCard = $derived(cardHeightPx < 42);
 
+  const isOverlapping = $derived(layout?.isOverlapping ?? false);
+
   const cardStyle = $derived.by(() => {
     const offsetMin = Math.max(0, displayStart - effectiveStartHour * 60);
     const top = (offsetMin / 60) * hourHeightPx;
     const borderColor = isCurrentBlock && !isPaper ? null : block.color;
     const colorRule = borderColor ? `border-left-color: ${borderColor}; border-left-width: 3px;` : "";
-    return `top: ${top}px; height: ${cardHeightPx}px; ${colorRule}`;
+    let positionRule = "";
+    if (layout && layout.isOverlapping) {
+      const gutterPx = isPaper ? 0 : 4;
+      const z = isResizing ? 50 : layout.zIndex;
+      positionRule = `left: calc(${gutterPx}px + (100% - ${gutterPx * 2}px) * ${layout.leftPct / 100}); width: calc((100% - ${gutterPx * 2}px) * ${layout.widthPct / 100} - ${layout.gapRightPx}px); z-index: ${z};`;
+    } else if (isResizing) {
+      positionRule = "z-index: 50;";
+    }
+    return `top: ${top}px; height: ${cardHeightPx}px; ${positionRule} ${colorRule}`;
   });
 </script>
 
@@ -250,16 +263,26 @@
     }}
     style={cardStyle}
     class={cn(
-      "group/block absolute z-20 flex flex-col overflow-hidden border px-2 text-left backdrop-blur-xs transition-colors cursor-pointer select-none",
+      "group/block absolute z-20 flex flex-col overflow-hidden border px-2 text-left backdrop-blur-xs transition-colors cursor-pointer select-none hover:z-40! focus-within:z-40!",
       isDenseCard ? "justify-center py-0.5" : "py-1.5",
-      isPaper ? "inset-x-0 rounded-sm" : "inset-x-1 rounded-md",
+      !isOverlapping && (isPaper ? "inset-x-0" : "inset-x-1"),
+      isPaper ? "rounded-sm" : "rounded-md",
+      isOverlapping && !isResizing && "outline-[1.5px] outline-background outline-offset-0",
       isCurrentBlock
         ? isPaper
-          ? "border-foreground/75 bg-background/90 text-foreground shadow-xs"
-          : "border-primary bg-primary/92 text-primary-foreground shadow-xs hover:bg-primary"
+          ? isOverlapping
+            ? "border-foreground/75 bg-background/96 text-foreground shadow-xs"
+            : "border-foreground/75 bg-background/90 text-foreground shadow-xs"
+          : isOverlapping
+            ? "border-primary bg-primary text-primary-foreground shadow-xs hover:bg-primary"
+            : "border-primary bg-primary/92 text-primary-foreground shadow-xs hover:bg-primary"
         : block.completed
-          ? "border-border/65 bg-muted/65 text-muted-foreground hover:bg-muted/85"
-          : "border-border/85 bg-secondary/78 hover:border-foreground/30 hover:bg-secondary/92",
+          ? isOverlapping
+            ? "border-border/65 bg-muted/92 text-muted-foreground hover:bg-muted"
+            : "border-border/65 bg-muted/65 text-muted-foreground hover:bg-muted/85"
+          : isOverlapping
+            ? "border-border/85 bg-secondary/95 hover:border-foreground/30 hover:bg-secondary"
+            : "border-border/85 bg-secondary/78 hover:border-foreground/30 hover:bg-secondary/92",
       isResizing && "ring-1 ring-primary touch-none",
     )}
   >

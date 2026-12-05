@@ -2,6 +2,7 @@
 	import { getContext, onMount } from 'svelte';
 	import AddKindToggle from '$lib/components/tasks/AddKindToggle.svelte';
 	import TaskItem from '$lib/components/tasks/TaskItem.svelte';
+	import { computeBlockLayouts } from '$lib/domain/block-layout';
 	import { formatHourLabel } from '$lib/domain/dates';
 	import type { Task } from '$lib/domain/types';
 	import { t } from '$lib/i18n';
@@ -389,6 +390,7 @@
 	{@const mCompleted = mCompletable.filter((t) => t.completed).length}
 	{@const mUntimed = mRootTasks.filter((t) => t.startMinute === null)}
 	{@const mTimed = mRootTasks.filter((t) => t.startMinute !== null)}
+	{@const mLayouts = computeBlockLayouts(mTimed)}
 	<div class="flex flex-1 min-h-0 flex-col sm:hidden">
 		<div
 			style="grid-template-columns: repeat({dayCount}, minmax(0, 1fr));"
@@ -539,6 +541,7 @@
 										? block.durationMinutes
 										: null}
 								hoveringHandle={hoveringHandleBlockId === block.id}
+								layout={mLayouts.get(block.id)}
 								onHandleEnter={(id) => (hoveringHandleBlockId = id)}
 								onHandleLeave={(id) => {
 									if (hoveringHandleBlockId === id) hoveringHandleBlockId = null;
@@ -744,6 +747,7 @@
 				{@const timed = plannerStore
 					.getRootTasksForDay(day.dateKey)
 					.filter((t) => t.startMinute !== null)}
+				{@const timedLayouts = computeBlockLayouts(timed)}
 				<div
 					class={cn(
 						'relative',
@@ -842,6 +846,7 @@
 							previewStart={resizePreviewStart}
 							previewDuration={resizePreviewDuration}
 							hoveringHandle={hoveringHandleBlockId === block.id}
+							layout={timedLayouts.get(block.id)}
 							onHandleEnter={(id) => (hoveringHandleBlockId = id)}
 							onHandleLeave={(id) => {
 								if (hoveringHandleBlockId === id) hoveringHandleBlockId = null;
