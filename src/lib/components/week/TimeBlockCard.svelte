@@ -123,6 +123,22 @@
   const isDenseCard = $derived(cardHeightPx < 42);
 
   const isOverlapping = $derived(layout?.isOverlapping ?? false);
+  const isDragActive = $derived(Boolean(uiStore.draggingTaskId));
+  let isSelfDragHidden = $state(false);
+
+  $effect(() => {
+    if (uiStore.draggingTaskId === block.id) {
+      const raf = requestAnimationFrame(() => {
+        isSelfDragHidden = true;
+      });
+      return () => cancelAnimationFrame(raf);
+    }
+    isSelfDragHidden = false;
+  });
+
+  const passThroughPointer = $derived(
+    (isDragActive && uiStore.draggingTaskId !== block.id) || isSelfDragHidden,
+  );
 
   const cardStyle = $derived.by(() => {
     const offsetMin = Math.max(0, displayStart - effectiveStartHour * 60);
@@ -264,6 +280,8 @@
     style={cardStyle}
     class={cn(
       "group/block absolute z-20 flex flex-col overflow-hidden border px-2 text-left backdrop-blur-xs transition-colors cursor-pointer select-none hover:z-40! focus-within:z-40!",
+      passThroughPointer && "pointer-events-none",
+      isSelfDragHidden && "opacity-45",
       isDenseCard ? "justify-center py-0.5" : "py-1.5",
       !isOverlapping && (isPaper ? "inset-x-0" : "inset-x-1"),
       isPaper ? "rounded-sm" : "rounded-md",
