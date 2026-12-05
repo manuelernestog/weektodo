@@ -893,6 +893,40 @@ class PlannerStore {
 		});
 	}
 
+	async clearCompletedDay(dateKey: string): Promise<void> {
+		await this.runAction(async () => {
+			const completedTasks = this.getRootTasksForDay(dateKey).filter(
+				(task) => task.kind !== 'event' && task.completed && !isVirtualTaskId(task.id)
+			);
+			if (completedTasks.length === 0) return;
+
+			const completedIds = completedTasks.map((task) => task.id);
+			const completedSet = new Set(completedIds);
+			const affectedIds = new Set(
+				this.weekTasks
+					.filter(
+						(task) =>
+							completedSet.has(task.id) ||
+							(task.parentId !== null && completedSet.has(task.parentId))
+					)
+					.map((task) => task.id)
+			);
+			if (uiStore.selectedTaskId && affectedIds.has(uiStore.selectedTaskId)) {
+				uiStore.closeTaskDetail();
+			}
+
+			await Promise.all(completedIds.map((taskId) => commands.deleteTask(taskId)));
+			await Promise.all([this.refreshAllTaskViews(), this.refreshOverdueCount()]);
+			toastStore.show(t('completedCleared'), {
+				undoLabel: t('undo'),
+				onUndo: async () => {
+					await Promise.all(completedIds.map((taskId) => commands.restoreTask(taskId)));
+					await Promise.all([this.refreshAllTaskViews(), this.refreshOverdueCount()]);
+				}
+			});
+		});
+	}
+
 	async createTaskInDay(scheduledDate: string, title: string, kind: TaskKind = 'task'): Promise<Task> {
 		return this.runAction(async () => {
 			const created = await commands.createTask({ title, scheduledDate, kind });

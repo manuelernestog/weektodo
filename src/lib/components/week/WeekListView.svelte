@@ -8,6 +8,7 @@
   import EllipsisVertical from "lucide-svelte/icons/ellipsis-vertical";
   import Eraser from "lucide-svelte/icons/eraser";
   import Forward from "lucide-svelte/icons/forward";
+  import ListX from "lucide-svelte/icons/list-x";
   import AddKindToggle from "$lib/components/tasks/AddKindToggle.svelte";
   import PaperLinesFiller from "$lib/components/tasks/PaperLinesFiller.svelte";
   import TaskItem from "$lib/components/tasks/TaskItem.svelte";
@@ -212,7 +213,7 @@
                     <CheckCheck class="size-3.5 text-muted-foreground" />
                     <span>{t("completeAllTasks")}</span>
                   </DropdownMenu.Item>
-
+                  <DropdownMenu.Separator class="my-1 h-px bg-border/60" />
                   <DropdownMenu.Item
                     disabled={pendingCount === 0 || day.dateKey === todayKey}
                     onSelect={() => void plannerStore.movePendingDayTasks(day.dateKey, todayKey)}
@@ -230,6 +231,14 @@
                     <span>{t("postponePending")}</span>
                   </DropdownMenu.Item>
                   <DropdownMenu.Separator class="my-1 h-px bg-border/60" />
+                  <DropdownMenu.Item
+                    disabled={completedCount === 0}
+                    onSelect={() => void plannerStore.clearCompletedDay(day.dateKey)}
+                    class="flex cursor-pointer items-center gap-2 rounded-lg px-2.5 py-1.5 text-xs outline-none data-[highlighted]:bg-accent data-[disabled]:pointer-events-none data-[disabled]:opacity-45"
+                  >
+                    <ListX class="size-3.5 text-muted-foreground" />
+                    <span>{t("clearCompleted")}</span>
+                  </DropdownMenu.Item>
                   <DropdownMenu.Item
                     disabled={rootTasks.length === 0}
                     onSelect={() => void plannerStore.clearDay(day.dateKey)}
