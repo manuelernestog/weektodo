@@ -29,6 +29,7 @@
 	let editingListId = $state<string | null>(null);
 	let editingListTitle = $state('');
 	let openMenuListId = $state<string | null>(null);
+	let showCompletedByList = $state<Record<string, boolean>>({});
 	let draftByList = $state<Record<string, string>>({});
 	let listInputRefs = $state<Record<string, HTMLInputElement | null>>({});
 	let dragOverTaskListId = $state<string | null>(null);
@@ -225,9 +226,10 @@
 			>
 				{#each plannerStore.lists as list (list.id)}
 					{@const rootTasks = plannerStore.getRootTasksForList(list.id)}
-					{@const visibleTasks = uiStore.hideCompleted
-						? rootTasks.filter((t) => !t.completed)
-						: rootTasks}
+					{@const showCompletedHere = !uiStore.hideCompleted || Boolean(showCompletedByList[list.id])}
+					{@const visibleTasks = showCompletedHere
+						? rootTasks
+						: rootTasks.filter((t) => !t.completed)}
 					{@const completedCount = rootTasks.filter((t) => t.completed).length}
 					{@const draggedTaskInThisList = Boolean(
 						uiStore.draggingTaskId && rootTasks.some((t) => t.id === uiStore.draggingTaskId)
@@ -396,16 +398,19 @@
 												{completedCount}/{rootTasks.length}
 											</span>
 										{:else if completedCount > 0}
+											{@const isPeeking = Boolean(showCompletedByList[list.id])}
 											<button
 												type="button"
 												data-print-hide
-												title={t('showCompleted')}
-												onclick={() => uiStore.toggleHideCompleted()}
+												title={t(isPeeking ? 'hideCompleted' : 'showCompleted')}
+												onclick={() => (showCompletedByList[list.id] = !isPeeking)}
 												class={cn(
-													'inline-flex items-center rounded px-1 py-0.5 font-mono text-[11px] tabular-nums text-muted-foreground transition-opacity hover:bg-accent hover:text-foreground cursor-pointer print:hidden',
-													openMenuListId === list.id
-														? 'opacity-100'
-														: 'sm:opacity-0 sm:group-hover/list:opacity-100 sm:group-focus-within/list:opacity-100'
+													'inline-flex items-center rounded px-1 py-0.5 font-mono text-[11px] tabular-nums transition-opacity hover:bg-accent hover:text-foreground cursor-pointer print:hidden',
+													isPeeking
+														? 'bg-accent text-foreground opacity-100'
+														: openMenuListId === list.id
+															? 'text-muted-foreground opacity-100'
+															: 'text-muted-foreground sm:opacity-0 sm:group-hover/list:opacity-100 sm:group-focus-within/list:opacity-100'
 												)}
 											>
 												{completedCount} ✓

@@ -8,6 +8,7 @@
 	import type { Task } from '$lib/domain/types';
 	import { t } from '$lib/i18n';
 	import { plannerStore } from '$lib/stores/planner.svelte';
+	import { uiStore } from '$lib/stores/ui.svelte';
 	import { cn, focusOnMount } from '$lib/utils';
 
 	interface Props {
@@ -25,6 +26,17 @@
 	let draggedSubId = $state<string | null>(null);
 	let dropTargetId = $state<string | null>(null);
 	let dropPosition = $state<'before' | 'after'>('after');
+	let showCompletedLocal = $state(false);
+
+	$effect(() => {
+		void parentId;
+		showCompletedLocal = false;
+	});
+
+	const visibleSubtasks = $derived(
+		!uiStore.hideCompleted || showCompletedLocal ? subtasks : subtasks.filter((s) => !s.completed)
+	);
+	const completedCount = $derived(subtasks.filter((s) => s.completed).length);
 
 	export function focusInput() {
 		subtaskInputEl?.focus();
@@ -110,7 +122,7 @@
 </script>
 
 <div class="divide-y border-t pt-1">
-	{#each subtasks as sub (sub.id)}
+	{#each visibleSubtasks as sub (sub.id)}
 		<div
 			animate:flip={{ duration: 200 }}
 			role="listitem"
@@ -202,8 +214,35 @@
 				placeholder={t('newSubtaskPlaceholder')}
 				onblur={() => void commitAddSubtask()}
 				onkeydown={handleNewSubtaskKeydown}
-				class="w-full bg-transparent text-sm placeholder:text-muted-foreground/70 outline-none"
+				class="min-w-0 flex-1 bg-transparent text-sm placeholder:text-muted-foreground/70 outline-none"
 			/>
+			{#if uiStore.hideCompleted && completedCount > 0}
+				<button
+					type="button"
+					title={t(showCompletedLocal ? 'hideCompleted' : 'showCompleted')}
+					onclick={() => (showCompletedLocal = !showCompletedLocal)}
+					class={cn(
+						'inline-flex shrink-0 items-center rounded px-1.5 py-0.5 font-mono text-[11px] tabular-nums hover:bg-accent hover:text-foreground cursor-pointer',
+						showCompletedLocal ? 'bg-accent text-foreground' : 'text-muted-foreground'
+					)}
+				>
+					{completedCount} ✓
+				</button>
+			{/if}
 		</form>
+	{:else if uiStore.hideCompleted && completedCount > 0}
+		<div class="flex justify-end py-1.5">
+			<button
+				type="button"
+				title={t(showCompletedLocal ? 'hideCompleted' : 'showCompleted')}
+				onclick={() => (showCompletedLocal = !showCompletedLocal)}
+				class={cn(
+					'inline-flex items-center rounded px-1.5 py-0.5 font-mono text-[11px] tabular-nums hover:bg-accent hover:text-foreground cursor-pointer',
+					showCompletedLocal ? 'bg-accent text-foreground' : 'text-muted-foreground'
+				)}
+			>
+				{completedCount} ✓
+			</button>
+		</div>
 	{/if}
 </div>

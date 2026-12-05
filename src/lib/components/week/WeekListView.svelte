@@ -33,6 +33,7 @@
   let dayInputRefs = $state<Record<string, HTMLInputElement | null>>({});
   let dragOverDay = $state<string | null>(null);
   let openMenuDayKey = $state<string | null>(null);
+  let showCompletedByDay = $state<Record<string, boolean>>({});
 
   const isPrintMode = getContext<boolean>("printPreview") ?? false;
   const dayCount = $derived(Math.max(1, plannerStore.weekDays.length));
@@ -82,9 +83,10 @@
 >
   {#each plannerStore.weekDays as day (day.dateKey)}
     {@const rootTasks = plannerStore.getRootTasksForDay(day.dateKey)}
-    {@const visibleTasks = uiStore.hideCompleted
-      ? rootTasks.filter((t) => t.kind === "event" || !t.completed)
-      : rootTasks}
+    {@const showCompletedHere = !uiStore.hideCompleted || Boolean(showCompletedByDay[day.dateKey])}
+    {@const visibleTasks = showCompletedHere
+      ? rootTasks
+      : rootTasks.filter((t) => t.kind === "event" || !t.completed)}
     {@const completableTasks = rootTasks.filter((t) => t.kind !== "event")}
     {@const completedCount = completableTasks.filter((t) => t.completed).length}
     {@const pendingCount = completableTasks.length - completedCount}
@@ -150,16 +152,19 @@
                 {completedCount}/{completableTasks.length}
               </span>
             {:else if completedCount > 0}
+              {@const isPeeking = Boolean(showCompletedByDay[day.dateKey])}
               <button
                 type="button"
                 data-print-hide
-                title={t("showCompleted")}
-                onclick={() => uiStore.toggleHideCompleted()}
+                title={t(isPeeking ? "hideCompleted" : "showCompleted")}
+                onclick={() => (showCompletedByDay[day.dateKey] = !isPeeking)}
                 class={cn(
-                  "inline-flex items-center rounded px-1 py-0.5 font-mono text-[11px] tabular-nums text-muted-foreground transition-opacity hover:bg-accent hover:text-foreground cursor-pointer print:hidden",
-                  openMenuDayKey === day.dateKey
-                    ? "opacity-100"
-                    : "sm:opacity-0 sm:group-hover/col:opacity-100 sm:group-focus-within/col:opacity-100",
+                  "inline-flex items-center rounded px-1 py-0.5 font-mono text-[11px] tabular-nums transition-opacity hover:bg-accent hover:text-foreground cursor-pointer print:hidden",
+                  isPeeking
+                    ? "bg-accent text-foreground opacity-100"
+                    : openMenuDayKey === day.dateKey
+                      ? "text-muted-foreground opacity-100"
+                      : "text-muted-foreground sm:opacity-0 sm:group-hover/col:opacity-100 sm:group-focus-within/col:opacity-100",
                 )}
               >
                 {completedCount} ✓

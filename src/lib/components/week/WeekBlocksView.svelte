@@ -23,6 +23,7 @@
 	let creatingSlot = $state<{ dateKey: string; hour: number } | null>(null);
 	let newBlockTitle = $state('');
 	let mobileSelectedDateKey = $state<string | null>(null);
+	let showCompletedByDay = $state<Record<string, boolean>>({});
 
 	let resizingBlockId = $state<string | null>(null);
 	let resizeEdge = $state<'top' | 'bottom' | null>(null);
@@ -64,8 +65,13 @@
 		}
 		return days.find((d) => d.isToday) ?? days[0];
 	});
-	function isTaskVisible(task: Task): boolean {
-		return !uiStore.hideCompleted || task.kind === 'event' || !task.completed;
+	function isTaskVisible(task: Task, dateKey: string): boolean {
+		return (
+			!uiStore.hideCompleted ||
+			Boolean(showCompletedByDay[dateKey]) ||
+			task.kind === 'event' ||
+			!task.completed
+		);
 	}
 
 	const maxUntimedRows = $derived.by(() => {
@@ -73,7 +79,7 @@
 		for (const d of plannerStore.weekDays) {
 			const count = plannerStore
 				.getRootTasksForDay(d.dateKey)
-				.filter((t) => t.startMinute === null && isTaskVisible(t)).length;
+				.filter((t) => t.startMinute === null && isTaskVisible(t, d.dateKey)).length;
 			if (count > max) max = count;
 		}
 		return max;
@@ -81,7 +87,12 @@
 	const effectiveStartHour = $derived.by(() => {
 		let minHour = uiStore.blockStartHour;
 		for (const t of plannerStore.weekTasks) {
-			if (t.parentId === null && t.startMinute !== null && isTaskVisible(t)) {
+			if (
+				t.parentId === null &&
+				t.startMinute !== null &&
+				t.scheduledDate &&
+				isTaskVisible(t, t.scheduledDate)
+			) {
 				minHour = Math.min(minHour, Math.floor(t.startMinute / 60));
 			}
 		}
@@ -90,7 +101,12 @@
 	const effectiveEndHour = $derived.by(() => {
 		let maxHour = uiStore.blockEndHour;
 		for (const t of plannerStore.weekTasks) {
-			if (t.parentId === null && t.startMinute !== null && isTaskVisible(t)) {
+			if (
+				t.parentId === null &&
+				t.startMinute !== null &&
+				t.scheduledDate &&
+				isTaskVisible(t, t.scheduledDate)
+			) {
 				const dur = t.durationMinutes && t.durationMinutes > 0 ? t.durationMinutes : 60;
 				const endHour = Math.floor(Math.max(t.startMinute, t.startMinute + dur - 1) / 60);
 				maxHour = Math.max(maxHour, endHour);
@@ -392,8 +408,8 @@
 	{@const mRootTasks = plannerStore.getRootTasksForDay(mDay.dateKey)}
 	{@const mCompletable = mRootTasks.filter((t) => t.kind !== 'event')}
 	{@const mCompleted = mCompletable.filter((t) => t.completed).length}
-	{@const mUntimed = mRootTasks.filter((t) => t.startMinute === null && isTaskVisible(t))}
-	{@const mTimed = mRootTasks.filter((t) => t.startMinute !== null && isTaskVisible(t))}
+	{@const mUntimed = mRootTasks.filter((t) => t.startMinute === null && isTaskVisible(t, mDay.dateKey))}
+	{@const mTimed = mRootTasks.filter((t) => t.startMinute !== null && isTaskVisible(t, mDay.dateKey))}
 	{@const mLayouts = computeBlockLayouts(mTimed)}
 	<div class="flex flex-1 min-h-0 flex-col sm:hidden">
 		<div
@@ -435,12 +451,16 @@
 							{mCompleted}/{mCompletable.length}
 						</span>
 					{:else if mCompleted > 0}
+						{@const isPeeking = Boolean(showCompletedByDay[mDay.dateKey])}
 						<button
 							type="button"
 							data-print-hide
-							title={t('showCompleted')}
-							onclick={() => uiStore.toggleHideCompleted()}
-							class="inline-flex items-center rounded px-1 py-0.5 font-mono text-xs tabular-nums text-muted-foreground hover:bg-accent hover:text-foreground cursor-pointer print:hidden"
+							title={t(isPeeking ? 'hideCompleted' : 'showCompleted')}
+							onclick={() => (showCompletedByDay[mDay.dateKey] = !isPeeking)}
+							class={cn(
+								'inline-flex items-center rounded px-1 py-0.5 font-mono text-xs tabular-nums hover:bg-accent hover:text-foreground cursor-pointer print:hidden',
+								isPeeking ? 'bg-accent text-foreground' : 'text-muted-foreground'
+							)}
 						>
 							{mCompleted} ✓
 						</button>
@@ -627,12 +647,18 @@
 							{completedCount}/{dayCompletable.length}
 						</span>
 					{:else if completedCount > 0}
+						{@const isPeeking = Boolean(showCompletedByDay[day.dateKey])}
 						<button
 							type="button"
 							data-print-hide
-							title={t('showCompleted')}
-							onclick={() => uiStore.toggleHideCompleted()}
-							class="inline-flex shrink-0 items-center rounded px-1 py-0.5 font-mono text-[11px] tabular-nums text-muted-foreground transition-opacity hover:bg-accent hover:text-foreground cursor-pointer print:hidden sm:opacity-0 sm:group-hover/day:opacity-100"
+							title={t(isPeeking ? 'hideCompleted' : 'showCompleted')}
+							onclick={() => (showCompletedByDay[day.dateKey] = !isPeeking)}
+							class={cn(
+								'inline-flex shrink-0 items-center rounded px-1 py-0.5 font-mono text-[11px] tabular-nums transition-opacity hover:bg-accent hover:text-foreground cursor-pointer print:hidden',
+								isPeeking
+									? 'bg-accent text-foreground opacity-100'
+									: 'text-muted-foreground sm:opacity-0 sm:group-hover/day:opacity-100'
+							)}
 						>
 							{completedCount} ✓
 						</button>
@@ -666,7 +692,7 @@
 			{#each plannerStore.weekDays as day (day.dateKey)}
 				{@const untimed = plannerStore
 					.getRootTasksForDay(day.dateKey)
-					.filter((t) => t.startMinute === null && isTaskVisible(t))}
+					.filter((t) => t.startMinute === null && isTaskVisible(t, day.dateKey))}
 				<div
 					role="region"
 					aria-label={`${t('untimed')} ${day.weekdayLabel} ${day.dayNumber}`}
@@ -774,7 +800,7 @@
 			{#each plannerStore.weekDays as day (day.dateKey)}
 				{@const timed = plannerStore
 					.getRootTasksForDay(day.dateKey)
-					.filter((t) => t.startMinute !== null && isTaskVisible(t))}
+					.filter((t) => t.startMinute !== null && isTaskVisible(t, day.dateKey))}
 				{@const timedLayouts = computeBlockLayouts(timed)}
 				<div
 					class={cn(

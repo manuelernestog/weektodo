@@ -16,6 +16,7 @@
   }
 
   let { task }: Props = $props();
+  let showCompletedByList = $state<Record<string, boolean>>({});
 
   const linkedList = $derived(
     task.linkedListId ? (plannerStore.allLists.find((l) => l.id === task.linkedListId) ?? null) : null,
@@ -139,9 +140,24 @@
       </div>
 
       <div class="flex shrink-0 items-center gap-2">
-        <span class="font-mono text-[11px] text-muted-foreground tabular-nums">
-          {progress.completed}/{progress.total}
-        </span>
+        {#if !uiStore.hideCompleted}
+          <span class="font-mono text-[11px] text-muted-foreground tabular-nums">
+            {progress.completed}/{progress.total}
+          </span>
+        {:else if linkedList && progress.completed > 0}
+          {@const isPeeking = Boolean(showCompletedByList[linkedList.id])}
+          <button
+            type="button"
+            title={t(isPeeking ? "hideCompleted" : "showCompleted")}
+            onclick={() => (showCompletedByList[linkedList.id] = !isPeeking)}
+            class={cn(
+              "inline-flex items-center rounded px-1 py-0.5 font-mono text-[11px] tabular-nums hover:bg-accent hover:text-foreground cursor-pointer",
+              isPeeking ? "bg-accent text-foreground" : "text-muted-foreground",
+            )}
+          >
+            {progress.completed} ✓
+          </button>
+        {/if}
         <Button
           variant="ghost"
           size="sm"
@@ -174,8 +190,11 @@
         {#if rootTasks.length === 0}
           <p class="py-3 text-center text-xs text-muted-foreground">{t("noTasksInList")}</p>
         {:else}
+          {@const visibleItems = !uiStore.hideCompleted || Boolean(showCompletedByList[linkedList.id])
+            ? rootTasks
+            : rootTasks.filter((item) => !item.completed)}
           <div class="space-y-0.5">
-            {#each rootTasks as item (item.id)}
+            {#each visibleItems as item (item.id)}
               <TaskItem
                 task={item}
                 subtasks={plannerStore.getSubtasksForLinkedTask(item.id)}
@@ -228,13 +247,31 @@
             >
               <div class="mb-1.5 flex items-center justify-between gap-2 px-1">
                 <h3 class="truncate text-xs font-semibold">{list.title}</h3>
-                <span class="font-mono text-[11px] text-muted-foreground tabular-nums">
-                  {listProg.completed}/{listProg.total}
-                </span>
+                {#if !uiStore.hideCompleted}
+                  <span class="font-mono text-[11px] text-muted-foreground tabular-nums">
+                    {listProg.completed}/{listProg.total}
+                  </span>
+                {:else if listProg.completed > 0}
+                  {@const isPeeking = Boolean(showCompletedByList[list.id])}
+                  <button
+                    type="button"
+                    title={t(isPeeking ? "hideCompleted" : "showCompleted")}
+                    onclick={() => (showCompletedByList[list.id] = !isPeeking)}
+                    class={cn(
+                      "inline-flex items-center rounded px-1 py-0.5 font-mono text-[11px] tabular-nums hover:bg-accent hover:text-foreground cursor-pointer",
+                      isPeeking ? "bg-accent text-foreground" : "text-muted-foreground",
+                    )}
+                  >
+                    {listProg.completed} ✓
+                  </button>
+                {/if}
               </div>
               {#if rootTasks.length > 0}
+                {@const visibleItems = !uiStore.hideCompleted || Boolean(showCompletedByList[list.id])
+                  ? rootTasks
+                  : rootTasks.filter((item) => !item.completed)}
                 <div class="space-y-0.5">
-                  {#each rootTasks as item (item.id)}
+                  {#each visibleItems as item (item.id)}
                     <TaskItem
                       task={item}
                       subtasks={plannerStore.getSubtasksForLinkedTask(item.id)}
