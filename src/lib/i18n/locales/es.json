@@ -497,5 +497,10 @@
 	"convertToTask": "Convertir en tarea",
 	"convertedToTask": "Convertida en tarea",
 	"dragToSubtask": "Anidar tareas al arrastrar",
-	"dragToSubtaskDesc": "Suelta una tarea sobre otra para convertirla en subtarea."
+	"dragToSubtaskDesc": "Suelta una tarea sobre otra para convertirla en subtarea.",
+	"hideCompleted": "Ocultar tareas completadas",
+	"hideCompletedDesc": "Oculta las tareas completadas en listas, días y bloques de tiempo.",
+	"showCompleted": "Mostrar tareas completadas",
+	"clearCompleted": "Eliminar completadas",
+	"completedCleared": "Completadas eliminadas"
 }

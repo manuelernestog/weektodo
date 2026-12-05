@@ -7,6 +7,8 @@
 	import ChevronRight from 'lucide-svelte/icons/chevron-right';
 	import Columns3 from 'lucide-svelte/icons/columns-3';
 	import Ellipsis from 'lucide-svelte/icons/ellipsis';
+	import Eye from 'lucide-svelte/icons/eye';
+	import EyeOff from 'lucide-svelte/icons/eye-off';
 	import Kanban from 'lucide-svelte/icons/kanban';
 	import Keyboard from 'lucide-svelte/icons/keyboard';
 	import Minus from 'lucide-svelte/icons/minus';
@@ -344,6 +346,20 @@
 							</div>
 						</div>
 						<DropdownMenu.Separator class="my-1 hidden h-px bg-border/60 sm:block" />
+						<DropdownMenu.Item
+							onSelect={() => uiStore.toggleHideCompleted()}
+							class="flex cursor-pointer items-center justify-between gap-3 rounded-lg px-2.5 py-1.5 text-xs outline-none data-[highlighted]:bg-accent"
+						>
+							<span class="flex items-center gap-2">
+								{#if uiStore.hideCompleted}
+									<Eye class="size-3.5 text-muted-foreground" />
+									<span>{t('showCompleted')}</span>
+								{:else}
+									<EyeOff class="size-3.5 text-muted-foreground" />
+									<span>{t('hideCompleted')}</span>
+								{/if}
+							</span>
+						</DropdownMenu.Item>
 						<DropdownMenu.Item
 							onSelect={() => uiStore.openArchive()}
 							class="flex cursor-pointer items-center justify-between gap-3 rounded-lg px-2.5 py-1.5 text-xs outline-none data-[highlighted]:bg-accent"

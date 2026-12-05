@@ -9,6 +9,7 @@
 	import EllipsisVertical from 'lucide-svelte/icons/ellipsis-vertical';
 	import Eraser from 'lucide-svelte/icons/eraser';
 	import FolderInput from 'lucide-svelte/icons/folder-input';
+	import ListX from 'lucide-svelte/icons/list-x';
 	import Pencil from 'lucide-svelte/icons/pencil';
 	import CirclePlus from 'lucide-svelte/icons/circle-plus';
 	import Plus from 'lucide-svelte/icons/plus';
@@ -224,6 +225,9 @@
 			>
 				{#each plannerStore.lists as list (list.id)}
 					{@const rootTasks = plannerStore.getRootTasksForList(list.id)}
+					{@const visibleTasks = uiStore.hideCompleted
+						? rootTasks.filter((t) => !t.completed)
+						: rootTasks}
 					{@const completedCount = rootTasks.filter((t) => t.completed).length}
 					{@const draggedTaskInThisList = Boolean(
 						uiStore.draggingTaskId && rootTasks.some((t) => t.id === uiStore.draggingTaskId)
@@ -387,9 +391,26 @@
 										</h3>
 									</div>
 									<div class="flex shrink-0 items-center gap-1 sm:gap-0">
-										<span data-print-task-count class="font-mono text-[11px] text-muted-foreground tabular-nums">
-											{completedCount}/{rootTasks.length}
-										</span>
+										{#if !uiStore.hideCompleted}
+											<span data-print-task-count class="font-mono text-[11px] text-muted-foreground tabular-nums">
+												{completedCount}/{rootTasks.length}
+											</span>
+										{:else if completedCount > 0}
+											<button
+												type="button"
+												data-print-hide
+												title={t('showCompleted')}
+												onclick={() => uiStore.toggleHideCompleted()}
+												class={cn(
+													'inline-flex items-center rounded px-1 py-0.5 font-mono text-[11px] tabular-nums text-muted-foreground transition-opacity hover:bg-accent hover:text-foreground cursor-pointer print:hidden',
+													openMenuListId === list.id
+														? 'opacity-100'
+														: 'sm:opacity-0 sm:group-hover/list:opacity-100 sm:group-focus-within/list:opacity-100'
+												)}
+											>
+												{completedCount} ✓
+											</button>
+										{/if}
 										<DropdownMenu.Root
 											open={openMenuListId === list.id}
 											onOpenChange={(open) => {
@@ -479,6 +500,7 @@
 															{/each}
 														</DropdownMenu.SubContent>
 													</DropdownMenu.Sub>
+													<DropdownMenu.Separator class="my-1 h-px bg-border/60" />
 													<DropdownMenu.Item
 														disabled={completedCount >= rootTasks.length}
 														onSelect={() => void plannerStore.completeAllListTasks(list.id)}
@@ -488,6 +510,14 @@
 														<span>{t('completeAllTasks')}</span>
 													</DropdownMenu.Item>
 													<DropdownMenu.Item
+														disabled={completedCount === 0}
+														onSelect={() => void plannerStore.clearCompletedList(list.id)}
+														class="flex cursor-pointer items-center gap-2 rounded-lg px-2.5 py-1.5 text-xs outline-none data-[highlighted]:bg-accent data-[disabled]:pointer-events-none data-[disabled]:opacity-45"
+													>
+														<ListX class="size-3.5 text-muted-foreground" />
+														<span>{t('clearCompleted')}</span>
+													</DropdownMenu.Item>
+													<DropdownMenu.Item
 														disabled={rootTasks.length === 0}
 														onSelect={() => void plannerStore.clearList(list.id)}
 														class="flex cursor-pointer items-center gap-2 rounded-lg px-2.5 py-1.5 text-xs outline-none data-[highlighted]:bg-accent data-[disabled]:pointer-events-none data-[disabled]:opacity-45"
@@ -495,6 +525,7 @@
 														<Eraser class="size-3.5 text-muted-foreground" />
 														<span>{t('clearList')}</span>
 													</DropdownMenu.Item>
+													<DropdownMenu.Separator class="my-1 h-px bg-border/60" />
 													<DropdownMenu.Item
 														onSelect={() => void plannerStore.archiveList(list.id)}
 														class="flex cursor-pointer items-center gap-2 rounded-lg px-2.5 py-1.5 text-xs outline-none data-[highlighted]:bg-accent"
@@ -502,7 +533,6 @@
 														<Archive class="size-3.5 text-muted-foreground" />
 														<span>{t('archiveList')}</span>
 													</DropdownMenu.Item>
-													<DropdownMenu.Separator class="my-1 h-px bg-border/60" />
 													<DropdownMenu.Item
 														onSelect={() => void plannerStore.deleteList(list.id)}
 														class="flex cursor-pointer items-center gap-2 rounded-lg px-2.5 py-1.5 text-xs text-destructive outline-none data-[highlighted]:bg-destructive/15"
@@ -525,7 +555,7 @@
 										isPaper ? 'flex flex-col' : 'space-y-0.5 pb-2 pr-0.5'
 									)}
 								>
-									{#each rootTasks as task (task.id)}
+									{#each visibleTasks as task (task.id)}
 										<div animate:flip={{ duration: 200 }} data-print-task>
 											<TaskItem
 												{task}

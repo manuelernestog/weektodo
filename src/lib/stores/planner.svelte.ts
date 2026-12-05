@@ -598,6 +598,40 @@ class PlannerStore {
 		});
 	}
 
+	async clearCompletedList(id: string): Promise<void> {
+		await this.runAction(async () => {
+			const tasksInList = await commands.listTasksForLists([id]);
+			const completedRootIds = tasksInList
+				.filter((task) => task.parentId === null && task.completed)
+				.map((task) => task.id);
+			if (completedRootIds.length === 0) return;
+
+			const completedRootSet = new Set(completedRootIds);
+			const affectedIds = new Set(
+				tasksInList
+					.filter(
+						(task) =>
+							completedRootSet.has(task.id) ||
+							(task.parentId !== null && completedRootSet.has(task.parentId))
+					)
+					.map((task) => task.id)
+			);
+			if (uiStore.selectedTaskId && affectedIds.has(uiStore.selectedTaskId)) {
+				uiStore.closeTaskDetail();
+			}
+
+			await Promise.all(completedRootIds.map((taskId) => commands.deleteTask(taskId)));
+			await this.refreshAllTaskViews();
+			toastStore.show(t('completedCleared'), {
+				undoLabel: t('undo'),
+				onUndo: async () => {
+					await Promise.all(completedRootIds.map((taskId) => commands.restoreTask(taskId)));
+					await this.refreshAllTaskViews();
+				}
+			});
+		});
+	}
+
 	async moveListToSpace(id: string, targetSpaceId: string | null): Promise<void> {
 		await this.runAction(async () => {
 			const source = this.allLists.find((l) => l.id === id) ?? this.lists.find((l) => l.id === id);

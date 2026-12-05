@@ -38,6 +38,7 @@ export interface AppPreferencesPayload {
 	timeFormat: TimeFormat;
 	autoRollover: boolean;
 	moveCompletedToBottom?: boolean;
+	hideCompleted?: boolean;
 	dragToSubtask?: boolean;
 	startupSummaryNotification: boolean;
 	splitRatio: number;
@@ -54,6 +55,7 @@ export const DEFAULT_SPACE_VALUE = '__principal__';
 const KEYS = {
 	autoRollover: 'weektodo_auto_rollover',
 	moveCompletedToBottom: 'weektodo_move_completed_to_bottom',
+	hideCompleted: 'weektodo_hide_completed',
 	dragToSubtask: 'weektodo_drag_to_subtask',
 	darkMode: 'weektodo_dark_mode',
 	accentColor: 'weektodo_accent_color',
@@ -232,6 +234,7 @@ class UiStore {
 	} | null>(null);
 	autoRollover = $state<boolean>(loadBoolean(KEYS.autoRollover, false));
 	moveCompletedToBottom = $state<boolean>(loadBoolean(KEYS.moveCompletedToBottom, true));
+	hideCompleted = $state<boolean>(loadBoolean(KEYS.hideCompleted, false));
 	dragToSubtask = $state<boolean>(loadBoolean(KEYS.dragToSubtask, true));
 	startupSummaryNotification = $state<boolean>(
 		loadBoolean(KEYS.startupSummaryNotification, true)
@@ -555,6 +558,15 @@ class UiStore {
 		writeStorage(KEYS.moveCompletedToBottom, String(enabled));
 	}
 
+	setHideCompleted(enabled: boolean) {
+		this.hideCompleted = enabled;
+		writeStorage(KEYS.hideCompleted, String(enabled));
+	}
+
+	toggleHideCompleted() {
+		this.setHideCompleted(!this.hideCompleted);
+	}
+
 	setDragToSubtask(enabled: boolean) {
 		this.dragToSubtask = enabled;
 		writeStorage(KEYS.dragToSubtask, String(enabled));
@@ -666,6 +678,7 @@ class UiStore {
 			timeFormat: this.timeFormat,
 			autoRollover: this.autoRollover,
 			moveCompletedToBottom: this.moveCompletedToBottom,
+			hideCompleted: this.hideCompleted,
 			dragToSubtask: this.dragToSubtask,
 			startupSummaryNotification: this.startupSummaryNotification,
 			splitRatio: this.splitRatio,
@@ -722,6 +735,9 @@ class UiStore {
 		if (typeof parsed.autoRollover === 'boolean') this.setAutoRollover(parsed.autoRollover);
 		if (typeof parsed.moveCompletedToBottom === 'boolean') {
 			this.setMoveCompletedToBottom(parsed.moveCompletedToBottom);
+		}
+		if (typeof parsed.hideCompleted === 'boolean') {
+			this.setHideCompleted(parsed.hideCompleted);
 		}
 		if (typeof parsed.dragToSubtask === 'boolean') {
 			this.setDragToSubtask(parsed.dragToSubtask);

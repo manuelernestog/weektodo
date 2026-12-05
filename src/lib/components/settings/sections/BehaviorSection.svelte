@@ -68,6 +68,17 @@
 
 		<div class="flex items-start justify-between gap-3 p-3.5">
 			<div class="space-y-0.5">
+				<div class="text-xs font-medium">{t('hideCompleted')}</div>
+				<p class="text-[11px] text-muted-foreground">{t('hideCompletedDesc')}</p>
+			</div>
+			<Switch
+				checked={uiStore.hideCompleted}
+				onCheckedChange={(val) => uiStore.setHideCompleted(Boolean(val))}
+			/>
+		</div>
+
+		<div class="flex items-start justify-between gap-3 p-3.5">
+			<div class="space-y-0.5">
 				<div class="text-xs font-medium">{t('dragToSubtask')}</div>
 				<p class="text-[11px] text-muted-foreground">{t('dragToSubtaskDesc')}</p>
 			</div>

@@ -497,5 +497,10 @@
 	"convertToTask": "Convert to task",
 	"convertedToTask": "Converted to task",
 	"dragToSubtask": "Nest tasks by dragging",
-	"dragToSubtaskDesc": "Drop a task onto another task to turn it into a subtask."
+	"dragToSubtaskDesc": "Drop a task onto another task to turn it into a subtask.",
+	"hideCompleted": "Hide completed tasks",
+	"hideCompletedDesc": "Hides completed tasks across lists, days, and time blocks.",
+	"showCompleted": "Show completed tasks",
+	"clearCompleted": "Clear completed",
+	"completedCleared": "Completed tasks cleared"
 }

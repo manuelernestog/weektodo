@@ -81,6 +81,9 @@
 >
   {#each plannerStore.weekDays as day (day.dateKey)}
     {@const rootTasks = plannerStore.getRootTasksForDay(day.dateKey)}
+    {@const visibleTasks = uiStore.hideCompleted
+      ? rootTasks.filter((t) => t.kind === "event" || !t.completed)
+      : rootTasks}
     {@const completableTasks = rootTasks.filter((t) => t.kind !== "event")}
     {@const completedCount = completableTasks.filter((t) => t.completed).length}
     {@const pendingCount = completableTasks.length - completedCount}
@@ -135,15 +138,32 @@
         >
           <DayHeaderTitle {day} useHeading={true} />
           <div class="flex shrink-0 items-center gap-1 sm:gap-0">
-            <span
-              data-print-task-count
-              class={cn(
-                "shrink-0 font-mono text-[11px] tabular-nums",
-                !isPrintMode && day.isToday ? "font-medium text-foreground" : "text-muted-foreground",
-              )}
-            >
-              {completedCount}/{completableTasks.length}
-            </span>
+            {#if !uiStore.hideCompleted}
+              <span
+                data-print-task-count
+                class={cn(
+                  "shrink-0 font-mono text-[11px] tabular-nums",
+                  !isPrintMode && day.isToday ? "font-medium text-foreground" : "text-muted-foreground",
+                )}
+              >
+                {completedCount}/{completableTasks.length}
+              </span>
+            {:else if completedCount > 0}
+              <button
+                type="button"
+                data-print-hide
+                title={t("showCompleted")}
+                onclick={() => uiStore.toggleHideCompleted()}
+                class={cn(
+                  "inline-flex items-center rounded px-1 py-0.5 font-mono text-[11px] tabular-nums text-muted-foreground transition-opacity hover:bg-accent hover:text-foreground cursor-pointer print:hidden",
+                  openMenuDayKey === day.dateKey
+                    ? "opacity-100"
+                    : "sm:opacity-0 sm:group-hover/col:opacity-100 sm:group-focus-within/col:opacity-100",
+                )}
+              >
+                {completedCount} ✓
+              </button>
+            {/if}
             <DropdownMenu.Root
               open={openMenuDayKey === day.dateKey}
               onOpenChange={(open) => {
@@ -232,7 +252,7 @@
               isPaper ? "flex flex-col" : "space-y-0.5 pb-2 pr-0.5",
             )}
           >
-            {#each rootTasks as task (task.id)}
+            {#each visibleTasks as task (task.id)}
               <div animate:flip={{ duration: 200 }} data-print-task>
                 <TaskItem {task} subtasks={plannerStore.getSubtasksFor(task.id, plannerStore.weekTasks)} />
               </div>
