@@ -4,6 +4,8 @@ export interface ToastItem {
 	variant?: 'default' | 'error';
 	undoLabel?: string;
 	onUndo?: () => Promise<void> | void;
+	actionLabel?: string;
+	onAction?: () => Promise<void> | void;
 }
 
 class ToastStore {
@@ -17,6 +19,8 @@ class ToastStore {
 			variant?: 'default' | 'error';
 			undoLabel?: string;
 			onUndo?: () => Promise<void> | void;
+			actionLabel?: string;
+			onAction?: () => Promise<void> | void;
 			durationMs?: number;
 		}
 	) {
@@ -30,7 +34,9 @@ class ToastStore {
 			message,
 			variant: options?.variant ?? 'default',
 			undoLabel: options?.undoLabel,
-			onUndo: options?.onUndo
+			onUndo: options?.onUndo,
+			actionLabel: options?.actionLabel,
+			onAction: options?.onAction
 		};
 		const duration = options?.durationMs ?? 5000;
 		this.timer = setTimeout(() => {
@@ -53,6 +59,13 @@ class ToastStore {
 		if (!item?.onUndo) return;
 		this.dismiss();
 		await item.onUndo();
+	}
+
+	async triggerAction() {
+		const item = this.current;
+		if (!item?.onAction) return;
+		this.dismiss();
+		await item.onAction();
 	}
 }
 

@@ -21,6 +21,16 @@
 		<span class="line-clamp-2 text-xs font-medium">{toastStore.current.message}</span>
 
 		<div class="flex shrink-0 items-center gap-1">
+			{#if toastStore.current.onAction && toastStore.current.actionLabel}
+				<Button
+					variant="default"
+					size="sm"
+					class="h-7 px-2.5 text-xs"
+					onclick={() => void toastStore.triggerAction()}
+				>
+					{toastStore.current.actionLabel}
+				</Button>
+			{/if}
 			{#if toastStore.current.onUndo}
 				<Button
 					variant="secondary"

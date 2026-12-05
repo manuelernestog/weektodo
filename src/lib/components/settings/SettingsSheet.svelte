@@ -14,6 +14,7 @@
 	import { t, type TranslationKey } from '$lib/i18n';
 	import { plannerStore } from '$lib/stores/planner.svelte';
 	import { uiStore, type SettingsSectionId } from '$lib/stores/ui.svelte';
+	import { updaterStore } from '$lib/stores/updater.svelte';
 	import { cn } from '$lib/utils';
 	import AboutSection from './sections/AboutSection.svelte';
 	import AiSection from './sections/AiSection.svelte';
@@ -121,6 +122,9 @@
 					>
 						<Icon class="size-3.5" />
 						{t(section.labelKey)}
+						{#if section.id === 'about' && updaterStore.status === 'available'}
+							<span class="size-1.5 rounded-full bg-primary"></span>
+						{/if}
 					</button>
 				{/each}
 			</nav>
@@ -160,6 +164,14 @@
 								<Icon class="size-3.5 shrink-0" />
 								<span class="min-w-0 flex-1 truncate">{t(section.labelKey)}</span>
 								{#if section.id === 'about'}
+									{#if updaterStore.status === 'available'}
+										<span
+											class={cn(
+												'size-1.5 shrink-0 rounded-full',
+												uiStore.settingsSection === section.id ? 'bg-primary-foreground' : 'bg-primary'
+											)}
+										></span>
+									{/if}
 									<span
 										class={cn(
 											'shrink-0 text-[10px] font-normal',

@@ -41,6 +41,7 @@ export interface AppPreferencesPayload {
 	hideCompleted?: boolean;
 	dragToSubtask?: boolean;
 	startupSummaryNotification: boolean;
+	autoCheckUpdates?: boolean;
 	splitRatio: number;
 	zoomLevel?: number;
 }
@@ -74,6 +75,7 @@ const KEYS = {
 	splitRatio: 'weektodo_split_ratio',
 	zoomLevel: 'weektodo_zoom_level',
 	startupSummaryNotification: 'weektodo_startup_summary_notif',
+	autoCheckUpdates: 'weektodo_auto_check_updates',
 	taskDetailExpanded: 'weektodo_task_detail_expanded'
 } as const;
 
@@ -239,6 +241,7 @@ class UiStore {
 	startupSummaryNotification = $state<boolean>(
 		loadBoolean(KEYS.startupSummaryNotification, true)
 	);
+	autoCheckUpdates = $state<boolean>(loadBoolean(KEYS.autoCheckUpdates, true));
 	weekStartsOn = $state<0 | 1>(loadWeekStartsOn());
 	visibleDays = $state<number[]>(loadVisibleDays());
 	boardColumnsMode = $state<BoardColumnsMode>(loadBoardColumnsMode());
@@ -581,6 +584,11 @@ class UiStore {
 		writeStorage(KEYS.startupSummaryNotification, String(enabled));
 	}
 
+	setAutoCheckUpdates(enabled: boolean) {
+		this.autoCheckUpdates = enabled;
+		writeStorage(KEYS.autoCheckUpdates, String(enabled));
+	}
+
 	setWeekStartsOn(day: 0 | 1) {
 		this.weekStartsOn = day;
 		writeStorage(KEYS.weekStartsOn, String(day));
@@ -681,6 +689,7 @@ class UiStore {
 			hideCompleted: this.hideCompleted,
 			dragToSubtask: this.dragToSubtask,
 			startupSummaryNotification: this.startupSummaryNotification,
+			autoCheckUpdates: this.autoCheckUpdates,
 			splitRatio: this.splitRatio,
 			zoomLevel: this.zoomLevel
 		};
@@ -744,6 +753,9 @@ class UiStore {
 		}
 		if (typeof parsed.startupSummaryNotification === 'boolean') {
 			this.setStartupSummaryNotification(parsed.startupSummaryNotification);
+		}
+		if (typeof parsed.autoCheckUpdates === 'boolean') {
+			this.setAutoCheckUpdates(parsed.autoCheckUpdates);
 		}
 		if (typeof parsed.splitRatio === 'number' && Number.isFinite(parsed.splitRatio)) {
 			this.setSplitRatio(parsed.splitRatio);

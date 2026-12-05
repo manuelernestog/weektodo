@@ -22,6 +22,7 @@
 	import { backupStore } from '$lib/stores/backup.svelte';
 	import { syncStore } from '$lib/stores/sync.svelte';
 	import { uiStore } from '$lib/stores/ui.svelte';
+	import { updaterStore } from '$lib/stores/updater.svelte';
 	import { cn } from '$lib/utils';
 
 	let splitContainer = $state<HTMLElement | null>(null);
@@ -66,6 +67,9 @@
 				await backupStore.init();
 				await aiStore.init();
 				await mcpStore.init();
+				if (uiStore.autoCheckUpdates) {
+					void updaterStore.checkForUpdates({ silent: true });
+				}
 			})
 			.catch(() => {
 				dismissAppSplash();
