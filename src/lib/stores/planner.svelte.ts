@@ -1411,10 +1411,15 @@ class PlannerStore {
 				((anchor.listId !== null && dragged.listId === anchor.listId) ||
 					(anchor.scheduledDate !== null && dragged.scheduledDate === anchor.scheduledDate));
 
+			const shouldClearTime =
+				uiStore.weekViewMode === 'blocks' &&
+				anchor.scheduledDate !== null &&
+				anchor.startMinute === null;
+
 			if (sameContainer && !isVirtualTaskId(draggedTaskId)) {
 				await commands.updateTask(realId, {
 					sortOrder: nextSortOrder,
-					...(anchor.startMinute === null && dragged.startMinute !== null
+					...(shouldClearTime && dragged.startMinute !== null
 						? { startMinute: null, durationMinutes: null }
 						: {})
 				});
@@ -1434,7 +1439,7 @@ class PlannerStore {
 					type: 'day',
 					scheduledDate: anchor.scheduledDate,
 					sortOrder: nextSortOrder,
-					...(anchor.startMinute === null ? { startMinute: null, durationMinutes: null } : {})
+					...(shouldClearTime ? { startMinute: null, durationMinutes: null } : {})
 				});
 			} else {
 				return;

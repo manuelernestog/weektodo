@@ -43,7 +43,7 @@
 		const taskId = event.dataTransfer?.getData('text/plain') || uiStore.draggingTaskId;
 		uiStore.setDraggingTask(null);
 		if (!taskId) return;
-		await plannerStore.moveTaskToDay(taskId, scheduledDate, null);
+		await plannerStore.moveTaskToDay(taskId, scheduledDate);
 	}
 
 	async function commitTaskDraft(dateKey: string) {
