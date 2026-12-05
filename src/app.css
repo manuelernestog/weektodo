@@ -271,3 +271,40 @@
 .hover-scrollbar:focus-within::-webkit-scrollbar-thumb {
 	background: color-mix(in oklch, var(--muted-foreground) 35%, transparent);
 }
+
+@keyframes week-enter-next {
+	from {
+		opacity: 0;
+		transform: translateX(18px);
+	}
+	to {
+		opacity: 1;
+		transform: translateX(0);
+	}
+}
+
+@keyframes week-enter-prev {
+	from {
+		opacity: 0;
+		transform: translateX(-18px);
+	}
+	to {
+		opacity: 1;
+		transform: translateX(0);
+	}
+}
+
+.week-enter-next {
+	animation: week-enter-next 500ms cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
+.week-enter-prev {
+	animation: week-enter-prev 500ms cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
+@media (prefers-reduced-motion: reduce) {
+	.week-enter-next,
+	.week-enter-prev {
+		animation: none;
+	}
+}

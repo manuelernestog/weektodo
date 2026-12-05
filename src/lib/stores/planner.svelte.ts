@@ -16,6 +16,7 @@ import {
 	formatWeekRange,
 	getWeekDays,
 	getWeekQueryBounds,
+	getWeekStartKey,
 	todayDateKey
 } from '$lib/domain/dates';
 import { computeReminderEpochMs } from '$lib/domain/notifications';
@@ -66,6 +67,7 @@ class PlannerStore {
 	initialized = $state<boolean>(false);
 	loading = $state<boolean>(false);
 	error = $state<string | null>(null);
+	weekTransitionDirection = $state<-1 | 0 | 1>(0);
 	private pendingSelectedIdSwap: { from: string; to: string } | null = null;
 
 	weekDays = $derived(
@@ -348,22 +350,39 @@ class PlannerStore {
 		return subs[virtualSub.index] ?? null;
 	}
 
+	private updateWeekTransitionDirection(targetDateKey: string): void {
+		const currentStart = getWeekStartKey(this.anchorDate, uiStore.weekStartsOn);
+		const targetStart = getWeekStartKey(targetDateKey, uiStore.weekStartsOn);
+		if (targetStart > currentStart) {
+			this.weekTransitionDirection = 1;
+		} else if (targetStart < currentStart) {
+			this.weekTransitionDirection = -1;
+		} else {
+			this.weekTransitionDirection = 0;
+		}
+	}
+
 	async prevWeek(): Promise<void> {
+		this.weekTransitionDirection = -1;
 		this.anchorDate = addDays(this.anchorDate, -7);
 		await this.runAction(() => this.refreshWeek(), false);
 	}
 
 	async nextWeek(): Promise<void> {
+		this.weekTransitionDirection = 1;
 		this.anchorDate = addDays(this.anchorDate, 7);
 		await this.runAction(() => this.refreshWeek(), false);
 	}
 
 	async goToToday(): Promise<void> {
-		this.anchorDate = todayDateKey();
+		const today = todayDateKey();
+		this.updateWeekTransitionDirection(today);
+		this.anchorDate = today;
 		await this.runAction(() => this.refreshWeek(), false);
 	}
 
 	async goToDate(dateKey: string): Promise<void> {
+		this.updateWeekTransitionDirection(dateKey);
 		this.anchorDate = dateKey;
 		await this.runAction(() => this.refreshWeek(), false);
 	}
