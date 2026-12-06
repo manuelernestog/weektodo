@@ -9,7 +9,7 @@
   import Trash2 from "lucide-svelte/icons/trash-2";
   import SubtaskPreviewBadge from "$lib/components/tasks/SubtaskPreviewBadge.svelte";
   import TaskCheckbox from "$lib/components/tasks/TaskCheckbox.svelte";
-  import { formatTimeRange } from "$lib/domain/dates";
+  import { formatMinutes, formatTimeRange } from "$lib/domain/dates";
   import type { BlockLayout } from "$lib/domain/block-layout";
   import type { Task } from "$lib/domain/types";
   import { t } from "$lib/i18n";
@@ -121,6 +121,11 @@
 
   const cardHeightPx = $derived(Math.max(hourHeightPx < 36 ? 22 : 24, (effectiveDur / 60) * hourHeightPx));
   const isDenseCard = $derived(cardHeightPx < 42);
+  const maxTitleLines = $derived.by(() => {
+    const reservedPx = 12 + 14 + (hasBlockIcons ? 18 : 0);
+    const availablePx = Math.max(15, cardHeightPx - reservedPx);
+    return Math.max(1, Math.floor(availablePx / 15));
+  });
 
   const isOverlapping = $derived(layout?.isOverlapping ?? false);
   const isDragActive = $derived(Boolean(uiStore.draggingTaskId));
@@ -143,7 +148,7 @@
   const cardStyle = $derived.by(() => {
     const offsetMin = Math.max(0, displayStart - effectiveStartHour * 60);
     const top = (offsetMin / 60) * hourHeightPx;
-    const borderColor = isCurrentBlock && !isPaper ? null : block.color;
+    const borderColor = isCurrentBlock ? null : block.color;
     const colorRule = borderColor ? `border-left-color: ${borderColor}; border-left-width: 3px;` : "";
     let positionRule = "";
     if (layout && layout.isOverlapping) {
@@ -178,8 +183,10 @@
       {subtasks}
       iconClass="size-2.5"
       triggerClass={cn(
-        "gap-0.5",
-        isCurrentBlock && !isPaper ? "hover:bg-primary-foreground/20" : "hover:bg-muted hover:text-foreground",
+        "gap-0.5 py-0.5 leading-tight",
+        isCurrentBlock
+          ? "hover:bg-primary-foreground/20 hover:text-primary-foreground"
+          : "hover:bg-foreground/7 hover:text-foreground",
       )}
       onOpenSubtasks={() => uiStore.openTaskDetail(block.id, true)}
     />
@@ -194,10 +201,10 @@
       title={linkedProg.tooltip}
       onclick={(e) => onOpenLinked(e, block)}
       class={cn(
-        "inline-flex shrink-0 items-center gap-0.5 rounded px-1 py-0.2 text-[10px] cursor-pointer",
-        isCurrentBlock && !isPaper
+        "inline-flex shrink-0 items-center gap-0.5 rounded px-1 py-0.5 text-[10px] leading-tight cursor-pointer",
+        isCurrentBlock
           ? "text-primary-foreground hover:bg-primary-foreground/20"
-          : "text-foreground/85 hover:bg-muted hover:text-foreground",
+          : "text-foreground/85 hover:bg-foreground/7 hover:text-foreground",
       )}
     >
       {#if block.linkedListId}
@@ -248,7 +255,7 @@
     <span
       class={cn(
         "h-0.5 w-6 rounded-full",
-        isCurrentBlock && !isPaper ? "bg-primary-foreground/60" : "bg-muted-foreground/50",
+        isCurrentBlock ? "bg-primary-foreground/60" : "bg-muted-foreground/50",
       )}
     ></span>
   </div>
@@ -258,7 +265,7 @@
   {#if !isResizing}
     <div
       data-block-actions
-      class="hidden shrink-0 items-center gap-0.5 sm:group-hover/block:flex sm:group-focus-within/block:flex"
+      class="-my-px hidden shrink-0 items-center gap-0.5 sm:group-hover/block:flex sm:group-focus-within/block:flex"
     >
       <button
         type="button"
@@ -267,9 +274,9 @@
         onclick={startEditing}
         class={cn(
           "rounded p-0.5 cursor-pointer",
-          isCurrentBlock && !isPaper
+          isCurrentBlock
             ? "text-primary-foreground/80 hover:bg-primary-foreground/20 hover:text-primary-foreground"
-            : "text-muted-foreground hover:bg-muted hover:text-foreground",
+            : "text-muted-foreground hover:bg-foreground/7 hover:text-foreground",
         )}
       >
         <Pencil class="size-3" />
@@ -288,7 +295,7 @@
         }}
         class={cn(
           "rounded p-0.5 cursor-pointer",
-          isCurrentBlock && !isPaper
+          isCurrentBlock
             ? "text-primary-foreground/80 hover:bg-primary-foreground/20 hover:text-primary-foreground"
             : "text-muted-foreground hover:bg-destructive/15 hover:text-destructive",
         )}
@@ -332,13 +339,9 @@
       isPaper ? "rounded-sm" : "rounded-md",
       isOverlapping && !isResizing && "outline-[1.5px] outline-background outline-offset-0",
       isCurrentBlock
-        ? isPaper
-          ? isOverlapping
-            ? "border-foreground/75 bg-background/96 text-foreground shadow-xs"
-            : "border-foreground/75 bg-background/90 text-foreground shadow-xs"
-          : isOverlapping
-            ? "border-primary bg-primary text-primary-foreground shadow-xs hover:bg-primary"
-            : "border-primary bg-primary/92 text-primary-foreground shadow-xs hover:bg-primary"
+        ? isOverlapping
+          ? "border-primary bg-primary text-primary-foreground shadow-xs hover:bg-primary"
+          : "border-primary bg-primary/92 text-primary-foreground shadow-xs hover:bg-primary"
         : block.completed
           ? isOverlapping
             ? "border-border/65 bg-muted/92 text-muted-foreground hover:bg-muted"
@@ -349,17 +352,12 @@
       isResizing && "ring-1 ring-primary touch-none",
     )}
   >
-    {#if isPaper && isCurrentBlock}
-      <span class="absolute left-0 top-1 bottom-1 w-1 rounded-full bg-primary" aria-hidden="true"></span>
-    {/if}
-
     {@render resizeHandle("top")}
 
     <div
       class={cn(
         "flex min-w-0 gap-1.5",
         isDenseCard ? "items-center" : "items-start",
-        isPaper && isCurrentBlock && "pl-1.5",
         block.completed && "opacity-65",
       )}
     >
@@ -372,7 +370,6 @@
             class={cn(
               "size-3",
               isCurrentBlock &&
-                !isPaper &&
                 !block.color &&
                 "border-primary-foreground/75 data-[state=checked]:border-primary-foreground/75 data-[state=checked]:bg-transparent data-[state=checked]:text-primary-foreground",
             )}
@@ -391,7 +388,7 @@
             class="w-full rounded border border-input bg-background px-1.5 py-0.5 text-xs text-foreground outline-none focus:border-foreground/45"
           />
         {:else if isDenseCard}
-          <div class="flex items-center gap-1.5">
+          <div class="flex min-h-4 items-center gap-1.5">
             <span class={cn("min-w-0 flex-1 truncate text-xs font-medium leading-tight", block.completed && "line-through")}>
               {block.title}
             </span>
@@ -399,17 +396,25 @@
               class={cn(
                 "flex shrink-0 items-center gap-1.5 font-mono text-[10px] leading-none tabular-nums",
                 !isResizing && "sm:group-hover/block:hidden sm:group-focus-within/block:hidden",
-                isCurrentBlock && !isPaper ? "text-primary-foreground/80" : "text-muted-foreground",
+                isCurrentBlock ? "text-primary-foreground/80" : "text-muted-foreground",
               )}
             >
-              <span>{formatTimeRange(displayStart, displayDur, uiStore.timeFormat)}</span>
+              <span>{formatMinutes(displayStart, uiStore.timeFormat)}</span>
               {@render blockIcons()}
             </div>
             {@render blockActions()}
           </div>
         {:else}
-          <div class="flex items-center justify-between gap-1.5">
-            <div class="min-w-0 flex-1 truncate text-xs font-medium leading-tight">
+          <div class="flex min-h-4 items-start justify-between gap-1.5">
+            <div
+              style={maxTitleLines > 1
+                ? `display: -webkit-box; -webkit-line-clamp: ${maxTitleLines}; -webkit-box-orient: vertical; overflow: hidden;`
+                : undefined}
+              class={cn(
+                "min-w-0 flex-1 text-xs font-medium leading-tight",
+                maxTitleLines === 1 ? "truncate" : "break-words",
+              )}
+            >
               <span class={cn(block.completed && "line-through")}>
                 {block.title}
               </span>
@@ -419,7 +424,7 @@
           <div
             class={cn(
               "mt-1 font-mono text-[10px] leading-none tabular-nums",
-              isCurrentBlock && !isPaper ? "text-primary-foreground/80" : "text-muted-foreground",
+              isCurrentBlock ? "text-primary-foreground/80" : "text-muted-foreground",
             )}
           >
             <span>{formatTimeRange(displayStart, displayDur, uiStore.timeFormat)}</span>
@@ -428,7 +433,7 @@
             <div
               class={cn(
                 "mt-1.5 flex flex-wrap items-center gap-2 text-[10px] leading-none",
-                isCurrentBlock && !isPaper ? "text-primary-foreground/80" : "text-muted-foreground",
+                isCurrentBlock ? "text-primary-foreground/80" : "text-muted-foreground",
               )}
             >
               {@render blockIcons()}

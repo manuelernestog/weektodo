@@ -262,5 +262,5 @@ export function formatTimeRange(
 	const start = formatMinutes(startMinute, timeFormat);
 	if (!durationMinutes || durationMinutes <= 0) return start;
 	const end = formatMinutes(startMinute + durationMinutes, timeFormat);
-	return `${start}–${end}`;
+	return `${start} – ${end}`;
 }
