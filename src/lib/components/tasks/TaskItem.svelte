@@ -605,6 +605,35 @@
                 {shortTimeLabel}
               </span>
             {/if}
+            <div
+              data-task-actions
+              class="hidden shrink-0 items-center gap-0.5 pt-[2px] sm:group-data-[hovered=true]/task:flex sm:group-has-[:focus-visible]/task:flex"
+            >
+              <button
+                type="button"
+                title={t("rename")}
+                aria-label={t("rename")}
+                onclick={startEditing}
+                class="rounded p-0.5 text-muted-foreground hover:bg-muted hover:text-foreground cursor-pointer"
+              >
+                <Pencil class="size-3" />
+              </button>
+              <button
+                type="button"
+                title={t("delete")}
+                aria-label={t("delete")}
+                onclick={() => {
+                  if (task.recurrenceId) {
+                    uiStore.requestRecurringDelete(task.id);
+                  } else {
+                    void plannerStore.deleteTask(task.id);
+                  }
+                }}
+                class="rounded p-0.5 text-muted-foreground hover:bg-destructive/15 hover:text-destructive cursor-pointer"
+              >
+                <Trash2 class="size-3" />
+              </button>
+            </div>
           </div>
         {/if}
 
@@ -668,41 +697,6 @@
           </div>
         {/if}
       </div>
-
-      {#if !isEditing}
-        <div
-          data-task-actions
-          class={cn(
-            "absolute right-1 hidden shrink-0 items-center gap-0.5 rounded-md border border-border/70 bg-card/95 px-0.5 py-0.5 opacity-0 shadow-xs backdrop-blur-xs transition-opacity sm:flex sm:group-data-[hovered=true]/task:opacity-100 sm:group-has-[:focus-visible]/task:opacity-100",
-            isCompactView && compact && !isPaper ? "top-0" : "top-0.5",
-          )}
-        >
-          <button
-            type="button"
-            title={t("rename")}
-            aria-label={t("rename")}
-            onclick={startEditing}
-            class="rounded p-0.5 text-muted-foreground hover:bg-muted hover:text-foreground cursor-pointer"
-          >
-            <Pencil class="size-3" />
-          </button>
-          <button
-            type="button"
-            title={t("delete")}
-            aria-label={t("delete")}
-            onclick={() => {
-              if (task.recurrenceId) {
-                uiStore.requestRecurringDelete(task.id);
-              } else {
-                void plannerStore.deleteTask(task.id);
-              }
-            }}
-            class="rounded p-0.5 text-muted-foreground hover:bg-destructive/15 hover:text-destructive cursor-pointer"
-          >
-            <Trash2 class="size-3" />
-          </button>
-        </div>
-      {/if}
     </div>
   </div>
 {/if}
