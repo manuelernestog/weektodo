@@ -19,8 +19,8 @@
 	const gmtLabel = `GMT${tzOffsetHours >= 0 ? `+${tzOffsetHours}` : tzOffsetHours}`;
 
 	let dragOverUntimedDay = $state<string | null>(null);
-	let dragOverSlot = $state<string | null>(null);
-	let creatingSlot = $state<{ dateKey: string; hour: number } | null>(null);
+	let dragOverSlot = $state<{ dateKey: string; startMinute: number } | null>(null);
+	let creatingSlot = $state<{ dateKey: string; startMinute: number } | null>(null);
 	let newBlockTitle = $state('');
 	let mobileSelectedDateKey = $state<string | null>(null);
 	let showCompletedByDay = $state<Record<string, boolean>>({});
@@ -138,9 +138,16 @@
 		await plannerStore.moveTaskToDay(taskId, scheduledDate, startMinute);
 	}
 
-	function openSlotInput(dateKey: string, hour: number) {
-		if (creatingSlot?.dateKey === dateKey && creatingSlot?.hour === hour) return;
-		creatingSlot = { dateKey, hour };
+	function resolveSlotStartMinute(event: MouseEvent | DragEvent, hour: number): number {
+		if (uiStore.compactBlocks) return hour * 60;
+		const rect = (event.currentTarget as HTMLElement).getBoundingClientRect();
+		const offsetY = event.clientY - rect.top;
+		return offsetY >= rect.height / 2 ? hour * 60 + 30 : hour * 60;
+	}
+
+	function openSlotInput(dateKey: string, startMinute: number) {
+		if (creatingSlot?.dateKey === dateKey && creatingSlot?.startMinute === startMinute) return;
+		creatingSlot = { dateKey, startMinute };
 		newBlockTitle = '';
 	}
 
@@ -151,7 +158,7 @@
 		creatingSlot = null;
 		newBlockTitle = '';
 		if (!title) return;
-		await plannerStore.createTimedBlock(target.dateKey, target.hour * 60, title, 60, uiStore.addKind);
+		await plannerStore.createTimedBlock(target.dateKey, target.startMinute, title, 60, uiStore.addKind);
 	}
 
 	async function submitSlotInput(event: SubmitEvent) {
@@ -498,36 +505,57 @@
 
 					<div class="relative flex-1">
 						{#each hours as hour (hour)}
-							{@const slotKey = `${mDay.dateKey}-${hour}`}
 							{@const isCreatingHere =
-								creatingSlot?.dateKey === mDay.dateKey && creatingSlot?.hour === hour}
+								creatingSlot?.dateKey === mDay.dateKey &&
+								Math.floor(creatingSlot.startMinute / 60) === hour}
+							{@const creatingIsBottomHalf = isCreatingHere && creatingSlot!.startMinute % 60 === 30}
+							{@const isDragOverHere =
+								dragOverSlot?.dateKey === mDay.dateKey &&
+								Math.floor(dragOverSlot.startMinute / 60) === hour}
+							{@const dragOverIsBottomHalf = isDragOverHere && dragOverSlot!.startMinute % 60 === 30}
 							<div
 								role="button"
 								tabindex="-1"
 								aria-label={`${mDay.dateKey} ${hour}:00`}
 								style="height: {mobileHourHeight}px;"
-								onclick={() => openSlotInput(mDay.dateKey, hour)}
+								onclick={(e) => openSlotInput(mDay.dateKey, resolveSlotStartMinute(e, hour))}
 								onkeydown={(e) => {
 									if (!isCreatingHere && (e.key === 'Enter' || e.key === ' ')) {
 										e.preventDefault();
-										openSlotInput(mDay.dateKey, hour);
+										openSlotInput(mDay.dateKey, hour * 60);
 									}
 								}}
 								class={cn(
-									'border-b border-(--paper-line) transition-colors',
+									'relative border-b border-(--paper-line) transition-colors',
 									!isCreatingHere && 'hover:bg-muted/35',
-									dragOverSlot === slotKey && 'bg-primary/15'
+									isDragOverHere && uiStore.compactBlocks && 'bg-primary/15'
 								)}
 							>
+								{#if isDragOverHere && !uiStore.compactBlocks}
+									<div
+										aria-hidden="true"
+										class={cn(
+											'pointer-events-none absolute inset-x-0 h-1/2 bg-primary/15 transition-[top]',
+											dragOverIsBottomHalf ? 'top-1/2' : 'top-0'
+										)}
+									></div>
+								{/if}
 								{#if isCreatingHere}
 									<form
 										onsubmit={(e) => void submitSlotInput(e)}
-										class={uiStore.compactBlocks ? 'px-1 py-0.5' : 'p-1'}
+										class={cn(
+											uiStore.compactBlocks
+												? 'px-1 py-0.5'
+												: cn(
+														'absolute inset-x-0 z-30 px-1 py-0.5',
+														creatingIsBottomHalf ? 'top-1/2' : 'top-0'
+													)
+										)}
 									>
 										<div
 											class={cn(
 												'flex items-center gap-1.5 rounded bg-background px-1.5 text-muted-foreground',
-												uiStore.compactBlocks ? 'h-6' : 'h-8'
+												uiStore.compactBlocks ? 'h-6' : 'h-5'
 											)}
 										>
 											<AddKindToggle />
@@ -810,55 +838,83 @@
 					)}
 				>
 					{#each hours as hour (hour)}
-						{@const slotKey = `${day.dateKey}-${hour}`}
 						{@const isCreatingHere =
-							creatingSlot?.dateKey === day.dateKey && creatingSlot?.hour === hour}
+							creatingSlot?.dateKey === day.dateKey &&
+							Math.floor(creatingSlot.startMinute / 60) === hour}
+						{@const creatingIsBottomHalf = isCreatingHere && creatingSlot!.startMinute % 60 === 30}
+						{@const isDragOverHere =
+							dragOverSlot?.dateKey === day.dateKey &&
+							Math.floor(dragOverSlot.startMinute / 60) === hour}
+						{@const dragOverIsBottomHalf = isDragOverHere && dragOverSlot!.startMinute % 60 === 30}
 						<div
 							role="button"
 							tabindex="-1"
 							aria-label={`${day.dateKey} ${hour}:00`}
 							style="height: {desktopHourHeight}px;"
-							onclick={() => openSlotInput(day.dateKey, hour)}
+							onclick={(e) => openSlotInput(day.dateKey, resolveSlotStartMinute(e, hour))}
 							onkeydown={(e) => {
 								if (!isCreatingHere && (e.key === 'Enter' || e.key === ' ')) {
 									e.preventDefault();
-									openSlotInput(day.dateKey, hour);
+									openSlotInput(day.dateKey, hour * 60);
 								}
 							}}
 							ondragenter={(e) => {
 								if (!uiStore.draggingTaskId) return;
 								e.preventDefault();
 								if (e.dataTransfer) e.dataTransfer.dropEffect = 'move';
-								dragOverSlot = slotKey;
+								const startMin = resolveSlotStartMinute(e, hour);
+								if (dragOverSlot?.dateKey !== day.dateKey || dragOverSlot?.startMinute !== startMin) {
+									dragOverSlot = { dateKey: day.dateKey, startMinute: startMin };
+								}
 							}}
 							ondragover={(e) => {
 								if (!uiStore.draggingTaskId) return;
 								e.preventDefault();
 								if (e.dataTransfer) e.dataTransfer.dropEffect = 'move';
-								dragOverSlot = slotKey;
+								const startMin = resolveSlotStartMinute(e, hour);
+								if (dragOverSlot?.dateKey !== day.dateKey || dragOverSlot?.startMinute !== startMin) {
+									dragOverSlot = { dateKey: day.dateKey, startMinute: startMin };
+								}
 							}}
 							ondragleave={() => {
-								if (dragOverSlot === slotKey) dragOverSlot = null;
+								if (isDragOverHere) dragOverSlot = null;
 							}}
 							ondrop={(e) => {
+								const startMin = resolveSlotStartMinute(e, hour);
 								dragOverSlot = null;
-								void handleTaskDrop(e, day.dateKey, hour * 60);
+								void handleTaskDrop(e, day.dateKey, startMin);
 							}}
 							class={cn(
-								'transition-colors',
+								'relative transition-colors',
 								!isCreatingHere && 'hover:bg-muted/35',
-								dragOverSlot === slotKey && 'bg-primary/15'
+								isDragOverHere && uiStore.compactBlocks && 'bg-primary/15'
 							)}
 						>
+							{#if isDragOverHere && !uiStore.compactBlocks}
+								<div
+									aria-hidden="true"
+									class={cn(
+										'pointer-events-none absolute inset-x-0 h-1/2 bg-primary/15 transition-[top]',
+										dragOverIsBottomHalf ? 'top-1/2' : 'top-0'
+									)}
+								></div>
+							{/if}
 							{#if isCreatingHere}
 								<form
 									onsubmit={(e) => void submitSlotInput(e)}
-									class={uiStore.compactBlocks ? 'px-1 py-0.5' : 'p-1'}
+									class={cn(
+										uiStore.compactBlocks
+											? 'px-1 py-0.5'
+											: cn(
+													'absolute inset-x-0 z-30 px-1 py-0.5',
+													creatingIsBottomHalf ? 'top-1/2' : 'top-0'
+												)
+									)}
 								>
 									<div
 										class={cn(
 											'flex items-center gap-1.5 rounded bg-background px-1.5 text-muted-foreground',
-											uiStore.compactBlocks ? 'h-6' : 'h-8'
+											uiStore.compactBlocks ? 'h-6' : 'h-5'
 										)}
 									>
 										<AddKindToggle />

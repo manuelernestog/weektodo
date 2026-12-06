@@ -121,6 +121,7 @@
 
   const cardHeightPx = $derived(Math.max(hourHeightPx < 36 ? 22 : 24, (effectiveDur / 60) * hourHeightPx));
   const isDenseCard = $derived(cardHeightPx < 42);
+  const isUltraDenseCard = $derived(cardHeightPx <= 24);
   const maxTitleLines = $derived.by(() => {
     const reservedPx = 12 + 14 + (hasBlockIcons ? 18 : 0);
     const availablePx = Math.max(15, cardHeightPx - reservedPx);
@@ -389,7 +390,13 @@
           />
         {:else if isDenseCard}
           <div class="flex min-h-4 items-center gap-1.5">
-            <span class={cn("min-w-0 flex-1 truncate text-xs font-medium leading-tight", block.completed && "line-through")}>
+            <span
+              class={cn(
+                "min-w-0 flex-1 truncate font-medium leading-tight",
+                isUltraDenseCard ? "text-[11px]" : "text-xs",
+                block.completed && "line-through",
+              )}
+            >
               {block.title}
             </span>
             <div
