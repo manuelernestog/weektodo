@@ -254,6 +254,51 @@
   </div>
 {/snippet}
 
+{#snippet blockActions()}
+  {#if !isResizing}
+    <div
+      data-block-actions
+      class="hidden shrink-0 items-center gap-0.5 sm:group-hover/block:flex sm:group-focus-within/block:flex"
+    >
+      <button
+        type="button"
+        title={t("rename")}
+        aria-label={t("rename")}
+        onclick={startEditing}
+        class={cn(
+          "rounded p-0.5 cursor-pointer",
+          isCurrentBlock && !isPaper
+            ? "text-primary-foreground/80 hover:bg-primary-foreground/20 hover:text-primary-foreground"
+            : "text-muted-foreground hover:bg-muted hover:text-foreground",
+        )}
+      >
+        <Pencil class="size-3" />
+      </button>
+      <button
+        type="button"
+        title={t("delete")}
+        aria-label={t("delete")}
+        onclick={(e) => {
+          e.stopPropagation();
+          if (block.recurrenceId) {
+            uiStore.requestRecurringDelete(block.id);
+          } else {
+            void plannerStore.deleteTask(block.id);
+          }
+        }}
+        class={cn(
+          "rounded p-0.5 cursor-pointer",
+          isCurrentBlock && !isPaper
+            ? "text-primary-foreground/80 hover:bg-primary-foreground/20 hover:text-primary-foreground"
+            : "text-muted-foreground hover:bg-destructive/15 hover:text-destructive",
+        )}
+      >
+        <Trash2 class="size-3" />
+      </button>
+    </div>
+  {/if}
+{/snippet}
+
 {#if block.startMinute !== null}
   <div
     data-print-task
@@ -353,18 +398,23 @@
             <div
               class={cn(
                 "flex shrink-0 items-center gap-1.5 font-mono text-[10px] leading-none tabular-nums",
+                !isResizing && "sm:group-hover/block:hidden sm:group-focus-within/block:hidden",
                 isCurrentBlock && !isPaper ? "text-primary-foreground/80" : "text-muted-foreground",
               )}
             >
               <span>{formatTimeRange(displayStart, displayDur, uiStore.timeFormat)}</span>
               {@render blockIcons()}
             </div>
+            {@render blockActions()}
           </div>
         {:else}
-          <div class="truncate text-xs font-medium leading-tight">
-            <span class={cn(block.completed && "line-through")}>
-              {block.title}
-            </span>
+          <div class="flex items-center justify-between gap-1.5">
+            <div class="min-w-0 flex-1 truncate text-xs font-medium leading-tight">
+              <span class={cn(block.completed && "line-through")}>
+                {block.title}
+              </span>
+            </div>
+            {@render blockActions()}
           </div>
           <div
             class={cn(
@@ -387,39 +437,6 @@
         {/if}
       </div>
     </div>
-
-    {#if !isEditing && !isResizing}
-      <div
-        data-block-actions
-        class="absolute right-1 top-1 z-20 hidden shrink-0 items-center gap-0.5 rounded-md border border-border/70 bg-card/95 px-0.5 py-0.5 text-foreground opacity-0 shadow-xs backdrop-blur-xs transition-opacity sm:flex sm:group-hover/block:opacity-100 sm:group-focus-within/block:opacity-100"
-      >
-        <button
-          type="button"
-          title={t("rename")}
-          aria-label={t("rename")}
-          onclick={startEditing}
-          class="rounded p-0.5 text-muted-foreground hover:bg-muted hover:text-foreground cursor-pointer"
-        >
-          <Pencil class="size-3" />
-        </button>
-        <button
-          type="button"
-          title={t("delete")}
-          aria-label={t("delete")}
-          onclick={(e) => {
-            e.stopPropagation();
-            if (block.recurrenceId) {
-              uiStore.requestRecurringDelete(block.id);
-            } else {
-              void plannerStore.deleteTask(block.id);
-            }
-          }}
-          class="rounded p-0.5 text-muted-foreground hover:bg-destructive/15 hover:text-destructive cursor-pointer"
-        >
-          <Trash2 class="size-3" />
-        </button>
-      </div>
-    {/if}
 
     {@render resizeHandle("bottom")}
   </div>
