@@ -672,7 +672,10 @@
       {#if !isEditing}
         <div
           data-task-actions
-          class="absolute right-1 top-1 hidden shrink-0 items-center gap-0.5 rounded-md border border-border/70 bg-card/95 px-0.5 py-0.5 opacity-0 shadow-xs backdrop-blur-xs transition-opacity sm:flex sm:group-data-[hovered=true]/task:opacity-100 sm:group-has-[:focus-visible]/task:opacity-100"
+          class={cn(
+            "absolute right-1 hidden shrink-0 items-center gap-0.5 rounded-md border border-border/70 bg-card/95 px-0.5 py-0.5 opacity-0 shadow-xs backdrop-blur-xs transition-opacity sm:flex sm:group-data-[hovered=true]/task:opacity-100 sm:group-has-[:focus-visible]/task:opacity-100",
+            isCompactView && compact && !isPaper ? "top-0" : "top-0.5",
+          )}
         >
           <button
             type="button"
