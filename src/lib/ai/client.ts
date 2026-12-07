@@ -2,7 +2,7 @@ import { invoke } from '@tauri-apps/api/core';
 import { isTauriRuntime } from '$lib/db';
 import { formatMinutes, formatTimeRange } from '$lib/domain/dates';
 import { buildRRule, formatRecurrenceSummary, parseRRule } from '$lib/domain/recurrence';
-import type { Locale } from '$lib/i18n';
+import { t, type Locale } from '$lib/i18n';
 import type {
 	AiBehaviorConfig,
 	AiConfig,
@@ -311,7 +311,9 @@ async function callProviderRaw(
 	const apiKey = config.apiKey.trim();
 
 	if (PROVIDER_DEFAULTS[config.provider].requiresKey && !apiKey) {
-		throw new Error(`Falta configurar la API Key para ${PROVIDER_DEFAULTS[config.provider].label}.`);
+		throw new Error(
+			t('aiErrorMissingApiKey').replace('{provider}', PROVIDER_DEFAULTS[config.provider].label)
+		);
 	}
 
 	if (config.provider === 'gemini') {

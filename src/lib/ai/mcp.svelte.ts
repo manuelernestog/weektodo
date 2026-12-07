@@ -22,7 +22,7 @@ import { formatMinutes, getWeekQueryBounds, todayDateKey } from '$lib/domain/dat
 import { ensureNotificationPermission } from '$lib/domain/notifications';
 import { buildRRule, parseRRule, parseVirtualTaskId } from '$lib/domain/recurrence';
 import type { Task, TaskKind } from '$lib/domain/types';
-import { i18n } from '$lib/i18n';
+import { i18n, t } from '$lib/i18n';
 import { aiStore } from '$lib/stores/ai.svelte';
 import { plannerStore } from '$lib/stores/planner.svelte';
 import { uiStore } from '$lib/stores/ui.svelte';
@@ -308,7 +308,7 @@ class McpStore {
 
 		if (name === 'get_tasks_in_range') {
 			if (!isValidDateKey(args.startDate)) {
-				throw new Error('startDate (YYYY-MM-DD) es requerido.');
+				throw new Error(t('mcpErrorFieldRequired').replace('{field}', 'startDate (YYYY-MM-DD)'));
 			}
 			const endDate = isValidDateKey(args.endDate) ? args.endDate : args.startDate;
 			const schedule = await queryScheduleRange(args.startDate, endDate);
@@ -325,29 +325,33 @@ class McpStore {
 
 		if (name === 'search_tasks') {
 			const query = typeof args.query === 'string' ? args.query.trim() : '';
-			if (!query) throw new Error('query es requerido.');
+			if (!query) throw new Error(t('mcpErrorFieldRequired').replace('{field}', 'query'));
 			const limit = typeof args.limit === 'number' && args.limit > 0 ? Math.round(args.limit) : 30;
 			return commands.search(query, limit);
 		}
 
 		if (name === 'create_space') {
 			const title = typeof args.title === 'string' ? args.title.trim() : '';
-			if (!title) throw new Error('title es requerido.');
+			if (!title) throw new Error(t('mcpErrorFieldRequired').replace('{field}', 'title'));
 			return plannerStore.createSpace(title);
 		}
 
 		if (name === 'create_list') {
 			const title = typeof args.title === 'string' ? args.title.trim() : '';
-			if (!title) throw new Error('title es requerido.');
+			if (!title) throw new Error(t('mcpErrorFieldRequired').replace('{field}', 'title'));
 			let spaceId: string | null = uiStore.activeSpaceId;
 			if (args.spaceId === null) {
 				spaceId = null;
 			} else if (typeof args.spaceId === 'string' && args.spaceId.trim()) {
 				spaceId = await this.resolveTargetSpaceId(args.spaceId.trim(), null);
-				if (!spaceId) throw new Error(`No se encontró el espacio "${args.spaceId}".`);
+				if (!spaceId) {
+					throw new Error(t('aiErrorSpaceNotFound').replace('{name}', String(args.spaceId)));
+				}
 			} else if (typeof args.spaceTitle === 'string' && args.spaceTitle.trim()) {
 				spaceId = await this.resolveTargetSpaceId(null, args.spaceTitle.trim());
-				if (!spaceId) throw new Error(`No se encontró el espacio "${args.spaceTitle}".`);
+				if (!spaceId) {
+					throw new Error(t('aiErrorSpaceNotFound').replace('{name}', String(args.spaceTitle)));
+				}
 			}
 			return plannerStore.createList(title, spaceId);
 		}
@@ -357,7 +361,7 @@ class McpStore {
 			const rawListTitle = typeof args.listTitle === 'string' ? args.listTitle.trim() : null;
 			const resolvedListId = await this.resolveTargetListId(rawListId, rawListTitle);
 			if (!resolvedListId) {
-				throw new Error(`No se encontró la lista "${rawListTitle ?? rawListId ?? ''}".`);
+				throw new Error(t('aiErrorListNotFound').replace('{name}', rawListTitle ?? rawListId ?? ''));
 			}
 			const patch: { title?: string; spaceId?: string | null } = {};
 			if (typeof args.title === 'string' && args.title.trim()) {
@@ -367,15 +371,19 @@ class McpStore {
 				patch.spaceId = null;
 			} else if (typeof args.spaceId === 'string' && args.spaceId.trim()) {
 				const resolvedSpace = await this.resolveTargetSpaceId(args.spaceId.trim(), null);
-				if (!resolvedSpace) throw new Error(`No se encontró el espacio "${args.spaceId}".`);
+				if (!resolvedSpace) {
+					throw new Error(t('aiErrorSpaceNotFound').replace('{name}', String(args.spaceId)));
+				}
 				patch.spaceId = resolvedSpace;
 			} else if (typeof args.spaceTitle === 'string' && args.spaceTitle.trim()) {
 				const resolvedSpace = await this.resolveTargetSpaceId(null, args.spaceTitle.trim());
-				if (!resolvedSpace) throw new Error(`No se encontró el espacio "${args.spaceTitle}".`);
+				if (!resolvedSpace) {
+					throw new Error(t('aiErrorSpaceNotFound').replace('{name}', String(args.spaceTitle)));
+				}
 				patch.spaceId = resolvedSpace;
 			}
 			if (patch.title === undefined && patch.spaceId === undefined) {
-				throw new Error('Debes indicar title o spaceId/spaceTitle para actualizar la lista.');
+				throw new Error(t('mcpErrorUpdateListFields'));
 			}
 			return plannerStore.updateList(resolvedListId, patch);
 		}
@@ -385,7 +393,7 @@ class McpStore {
 			const rawListTitle = typeof args.listTitle === 'string' ? args.listTitle.trim() : null;
 			const resolvedListId = await this.resolveTargetListId(rawListId, rawListTitle);
 			if (!resolvedListId) {
-				throw new Error(`No se encontró la lista "${rawListTitle ?? rawListId ?? ''}".`);
+				throw new Error(t('aiErrorListNotFound').replace('{name}', rawListTitle ?? rawListId ?? ''));
 			}
 			await plannerStore.deleteList(resolvedListId);
 			return { deleted: true, listId: resolvedListId };
@@ -394,26 +402,28 @@ class McpStore {
 		if (name === 'create_subtask') {
 			const parentTaskId = typeof args.parentTaskId === 'string' ? args.parentTaskId.trim() : '';
 			const title = typeof args.title === 'string' ? args.title.trim() : '';
-			if (!parentTaskId || !title) throw new Error('parentTaskId y title son requeridos.');
+			if (!parentTaskId || !title) {
+				throw new Error(t('mcpErrorFieldsRequired').replace('{fields}', 'parentTaskId, title'));
+			}
 			return plannerStore.createSubtask(parentTaskId, title);
 		}
 
 		if (name === 'create_task') {
 			const title = typeof args.title === 'string' ? args.title.trim() : '';
-			if (!title) throw new Error('title es requerido.');
+			if (!title) throw new Error(t('mcpErrorFieldRequired').replace('{field}', 'title'));
 			const kind: TaskKind = args.kind === 'event' ? 'event' : 'task';
 
 			const rawListId = typeof args.listId === 'string' ? args.listId.trim() : null;
 			const rawListTitle = typeof args.listTitle === 'string' ? args.listTitle.trim() : null;
 			const hasListTarget = Boolean(rawListId || rawListTitle);
 			if (kind === 'event' && hasListTarget) {
-				throw new Error('Un evento debe estar programado en un día y no puede pertenecer a una lista.');
+				throw new Error(t('mcpErrorEventRequiresDay'));
 			}
 			const resolvedListId = hasListTarget
 				? await this.resolveTargetListId(rawListId, rawListTitle)
 				: null;
 			if (hasListTarget && !resolvedListId) {
-				throw new Error(`No se encontró la lista "${rawListTitle ?? rawListId}".`);
+				throw new Error(t('aiErrorListNotFound').replace('{name}', rawListTitle ?? rawListId ?? ''));
 			}
 
 			const scheduledDate =
@@ -468,14 +478,20 @@ class McpStore {
 					linkedListId = await this.resolveTargetListId(rawLinkedListId, rawLinkedListTitle);
 					if (!linkedListId) {
 						throw new Error(
-							`No se encontró la lista vinculada "${rawLinkedListTitle ?? rawLinkedListId}".`
+							t('aiErrorLinkedListNotFound').replace(
+								'{name}',
+								rawLinkedListTitle ?? rawLinkedListId ?? ''
+							)
 						);
 					}
 				} else if (rawLinkedSpaceId || rawLinkedSpaceTitle) {
 					linkedSpaceId = await this.resolveTargetSpaceId(rawLinkedSpaceId, rawLinkedSpaceTitle);
 					if (!linkedSpaceId) {
 						throw new Error(
-							`No se encontró el espacio vinculado "${rawLinkedSpaceTitle ?? rawLinkedSpaceId}".`
+							t('aiErrorLinkedSpaceNotFound').replace(
+								'{name}',
+								rawLinkedSpaceTitle ?? rawLinkedSpaceId ?? ''
+							)
 						);
 					}
 				}
@@ -582,7 +598,7 @@ class McpStore {
 
 		if (name === 'update_task') {
 			const taskId = typeof args.taskId === 'string' ? args.taskId.trim() : '';
-			if (!taskId) throw new Error('taskId es requerido.');
+			if (!taskId) throw new Error(t('mcpErrorFieldRequired').replace('{field}', 'taskId'));
 			const patch: Parameters<typeof plannerStore.updateTask>[1] = {};
 			if (typeof args.title === 'string' && args.title.trim()) patch.title = args.title.trim();
 			if (args.notes === null || typeof args.notes === 'string') patch.notes = args.notes;
@@ -713,7 +729,7 @@ class McpStore {
 		if (name === 'complete_task') {
 			const taskId = typeof args.taskId === 'string' ? args.taskId.trim() : '';
 			if (!taskId || typeof args.completed !== 'boolean') {
-				throw new Error('taskId y completed son requeridos.');
+				throw new Error(t('mcpErrorFieldsRequired').replace('{fields}', 'taskId, completed'));
 			}
 			await plannerStore.toggleTask(taskId, args.completed);
 			return { taskId, completed: args.completed };
@@ -721,13 +737,15 @@ class McpStore {
 
 		if (name === 'move_task') {
 			const taskId = typeof args.taskId === 'string' ? args.taskId.trim() : '';
-			if (!taskId) throw new Error('taskId es requerido.');
+			if (!taskId) throw new Error(t('mcpErrorFieldRequired').replace('{field}', 'taskId'));
 			const rawListId = typeof args.listId === 'string' ? args.listId.trim() : null;
 			const rawListTitle = typeof args.listTitle === 'string' ? args.listTitle.trim() : null;
 			if (rawListId || rawListTitle) {
 				const resolvedListId = await this.resolveTargetListId(rawListId, rawListTitle);
 				if (!resolvedListId) {
-					throw new Error(`No se encontró la lista destino "${rawListTitle ?? rawListId}".`);
+					throw new Error(
+						t('aiErrorTargetListNotFound').replace('{name}', rawListTitle ?? rawListId ?? '')
+					);
 				}
 				await plannerStore.moveTaskToList(taskId, resolvedListId);
 				return { taskId, listId: resolvedListId };
@@ -751,12 +769,12 @@ class McpStore {
 				await plannerStore.moveTaskToDay(taskId, args.scheduledDate, startMinute, durationMinutes);
 				return { taskId, scheduledDate: args.scheduledDate, startMinute, durationMinutes };
 			}
-			throw new Error('Debes indicar scheduledDate o listId/listTitle.');
+			throw new Error(t('mcpErrorMoveTargetRequired'));
 		}
 
 		if (name === 'delete_task') {
 			const taskId = typeof args.taskId === 'string' ? args.taskId.trim() : '';
-			if (!taskId) throw new Error('taskId es requerido.');
+			if (!taskId) throw new Error(t('mcpErrorFieldRequired').replace('{field}', 'taskId'));
 			if (args.scope === 'future' || args.scope === 'all') {
 				await plannerStore.deleteRecurringOccurrence(taskId, args.scope);
 			} else {
@@ -772,7 +790,7 @@ class McpStore {
 
 		if (name === 'get_schedule_availability') {
 			if (!isValidDateKey(args.startDate)) {
-				throw new Error('startDate (YYYY-MM-DD) es requerido.');
+				throw new Error(t('mcpErrorFieldRequired').replace('{field}', 'startDate (YYYY-MM-DD)'));
 			}
 			await aiStore.init();
 			const endDate = isValidDateKey(args.endDate) ? args.endDate : args.startDate;
@@ -858,7 +876,7 @@ class McpStore {
 				}
 			}
 			if (sanitized.length === 0) {
-				throw new Error('Debes indicar memoryMarkdown o al menos un elemento válido en updates.');
+				throw new Error(t('mcpErrorMemoryUpdateRequired'));
 			}
 			const { nextMarkdown, applied } = applyMemoryUpdatesToMarkdown(
 				aiStore.memoryMarkdown,

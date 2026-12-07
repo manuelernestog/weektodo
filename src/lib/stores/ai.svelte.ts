@@ -457,7 +457,7 @@ class AiStore {
 				const id = resolveTargetListId(a.linkedListId, a.linkedListTitle);
 				if (!id) {
 					throw new Error(
-						`No se encontró la lista vinculada "${a.linkedListTitle ?? a.linkedListId}".`
+						t('aiErrorLinkedListNotFound').replace('{name}', a.linkedListTitle ?? a.linkedListId ?? '')
 					);
 				}
 				return { linkedListId: id, linkedSpaceId: null };
@@ -466,7 +466,10 @@ class AiStore {
 				const id = resolveTargetSpaceId(a.linkedSpaceId, a.linkedSpaceTitle);
 				if (!id) {
 					throw new Error(
-						`No se encontró el espacio vinculado "${a.linkedSpaceTitle ?? a.linkedSpaceId}".`
+						t('aiErrorLinkedSpaceNotFound').replace(
+							'{name}',
+							a.linkedSpaceTitle ?? a.linkedSpaceId ?? ''
+						)
 					);
 				}
 				return { linkedListId: null, linkedSpaceId: id };
@@ -503,9 +506,12 @@ class AiStore {
 					} else if (action.spaceId || action.spaceTitle) {
 						const resolvedSpace = resolveTargetSpaceId(action.spaceId, action.spaceTitle);
 						if (!resolvedSpace) {
-							throw new Error(
-								`No se encontró el espacio destino "${action.spaceTitle ?? action.spaceId}".`
-							);
+						throw new Error(
+							t('aiErrorTargetSpaceNotFound').replace(
+								'{name}',
+								action.spaceTitle ?? action.spaceId ?? ''
+							)
+						);
 						}
 						targetSpaceId = resolvedSpace;
 					}
@@ -523,7 +529,7 @@ class AiStore {
 					const targetListId = resolveTargetListId(action.listId, null) ?? action.listId;
 					const prevList = plannerStore.allLists.find((l) => l.id === targetListId);
 					if (!prevList) {
-						throw new Error(`No se encontró la lista "${action.listId}".`);
+						throw new Error(t('aiErrorListNotFound').replace('{name}', action.listId));
 					}
 					const patch: { title?: string; spaceId?: string | null } = {};
 					if (action.title) patch.title = action.title;
@@ -532,9 +538,12 @@ class AiStore {
 					} else if (action.spaceId || action.spaceTitle) {
 						const resolvedSpace = resolveTargetSpaceId(action.spaceId, action.spaceTitle);
 						if (!resolvedSpace) {
-							throw new Error(
-								`No se encontró el espacio destino "${action.spaceTitle ?? action.spaceId}".`
-							);
+						throw new Error(
+							t('aiErrorTargetSpaceNotFound').replace(
+								'{name}',
+								action.spaceTitle ?? action.spaceId ?? ''
+							)
+						);
 						}
 						patch.spaceId = resolvedSpace;
 					}
@@ -749,9 +758,12 @@ class AiStore {
 					if (hasListTarget) {
 						const resolvedListId = resolveTargetListId(action.listId, action.listTitle);
 						if (!resolvedListId) {
-							throw new Error(
-								`No se encontró la lista destino "${action.listTitle ?? action.listId}".`
-							);
+						throw new Error(
+							t('aiErrorTargetListNotFound').replace(
+								'{name}',
+								action.listTitle ?? action.listId ?? ''
+							)
+						);
 						}
 						await plannerStore.moveTaskToList(action.taskId, resolvedListId);
 					} else if (action.scheduledDate) {

@@ -11,7 +11,7 @@ import {
 import { computeReminderEpochMs } from '$lib/domain/notifications';
 import { expandRecurrenceInRange, makeVirtualTaskId } from '$lib/domain/recurrence';
 import type { RecurrenceRule, Space, Task, TaskList } from '$lib/domain/types';
-import { i18n } from '$lib/i18n';
+import { i18n, t } from '$lib/i18n';
 import { plannerStore } from '$lib/stores/planner.svelte';
 import { uiStore } from '$lib/stores/ui.svelte';
 import type {
@@ -170,7 +170,7 @@ export function resolveReminderInput(params: {
 		return {};
 	}
 	if (resolvedMinute !== null && !scheduledDate) {
-		throw new Error('Solo se pueden asignar recordatorios a tareas programadas en un día.');
+		throw new Error(t('aiErrorReminderRequiresDay'));
 	}
 	return {
 		reminderAt:
