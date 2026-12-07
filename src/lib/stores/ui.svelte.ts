@@ -125,7 +125,7 @@ function loadWeekViewMode(): WeekViewMode {
 }
 
 function loadUiStyle(): UiStyle {
-	return readStorage(KEYS.uiStyle) === 'paper' ? 'paper' : 'cards';
+	return readStorage(KEYS.uiStyle) === 'cards' ? 'cards' : 'paper';
 }
 
 function loadBoardColumnsMode(): BoardColumnsMode {
