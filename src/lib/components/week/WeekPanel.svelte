@@ -32,6 +32,7 @@
 </script>
 
 <section
+	data-tour="week-panel"
 	class={cn(
 		'flex h-full min-h-0 flex-col overflow-x-hidden bg-transparent',
 		mode === 'blocks'
@@ -52,7 +53,10 @@
 	)}
 >
 	{#key weekKey}
-		<div class={cn('flex min-h-0 flex-1 flex-col', weekTransitionClass)}>
+		<div
+			data-tour={mode === 'blocks' ? 'week-blocks' : undefined}
+			class={cn('flex min-h-0 flex-1 flex-col', weekTransitionClass)}
+		>
 			{#if mode === 'list'}
 				<WeekListView />
 			{:else}

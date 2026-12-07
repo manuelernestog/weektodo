@@ -280,6 +280,7 @@
 			role="dialog"
 			aria-modal="true"
 			aria-label={t('taskLabel')}
+			data-tour="task-detail-sheet"
 			class={cn(
 				'relative z-10 flex w-full flex-col overflow-hidden rounded-t-2xl border-t bg-background shadow-2xl sm:rounded-xl sm:border sm:transition-[max-width,min-height,max-height] sm:duration-150',
 				uiStore.taskDetailExpanded

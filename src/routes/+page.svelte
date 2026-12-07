@@ -7,6 +7,8 @@
 	import DeleteSpaceDialog from '$lib/components/navigation/DeleteSpaceDialog.svelte';
 	import MobileNavPill from '$lib/components/navigation/MobileNavPill.svelte';
 	import TopNavbar from '$lib/components/navigation/TopNavbar.svelte';
+	import InteractiveTour from '$lib/components/onboarding/InteractiveTour.svelte';
+	import OnboardingModal from '$lib/components/onboarding/OnboardingModal.svelte';
 	import SearchCommandDialog from '$lib/components/search/SearchCommandDialog.svelte';
 	import SettingsSheet from '$lib/components/settings/SettingsSheet.svelte';
 	import RecurringDeleteDialog from '$lib/components/tasks/RecurringDeleteDialog.svelte';
@@ -48,6 +50,17 @@
 			.init()
 			.then(async () => {
 				dismissAppSplash();
+				if (!uiStore.onboardingCompleted) {
+					const hasExistingData =
+						plannerStore.lists.length > 0 ||
+						plannerStore.weekTasks.length > 0 ||
+						plannerStore.spaces.length > 0;
+					if (hasExistingData && !uiStore.onboardingExplicitlyReset) {
+						uiStore.completeOnboarding();
+					} else {
+						uiStore.openOnboarding();
+					}
+				}
 				if (uiStore.startupSummaryNotification) {
 					const todayPendingCount = plannerStore
 						.getRootTasksForDay(todayDateKey())
@@ -73,6 +86,17 @@
 			})
 			.catch(() => {
 				dismissAppSplash();
+				if (!uiStore.onboardingCompleted) {
+					const hasExistingData =
+						plannerStore.lists.length > 0 ||
+						plannerStore.weekTasks.length > 0 ||
+						plannerStore.spaces.length > 0;
+					if (hasExistingData && !uiStore.onboardingExplicitlyReset) {
+						uiStore.completeOnboarding();
+					} else {
+						uiStore.openOnboarding();
+					}
+				}
 			});
 		const timer = setInterval(() => {
 			void checkDueReminders(plannerStore.weekTasks, notifiedReminderKeys);
@@ -341,6 +365,8 @@
 	<SearchCommandDialog />
 	<AiAssistantDrawer />
 	<SettingsSheet />
+	<OnboardingModal />
+	<InteractiveTour />
 	<ToastHost />
 </div>
 

@@ -6,6 +6,7 @@
 	import ChevronLeft from 'lucide-svelte/icons/chevron-left';
 	import ChevronRight from 'lucide-svelte/icons/chevron-right';
 	import Columns3 from 'lucide-svelte/icons/columns-3';
+	import Compass from 'lucide-svelte/icons/compass';
 	import Ellipsis from 'lucide-svelte/icons/ellipsis';
 	import Eye from 'lucide-svelte/icons/eye';
 	import EyeOff from 'lucide-svelte/icons/eye-off';
@@ -53,7 +54,15 @@
 		boardMenuOpen = false;
 	}
 
+	$effect(() => {
+		if (uiStore.tourOpen) {
+			plannerMenuOpen = uiStore.tourOpenDropdown === 'planner';
+			boardMenuOpen = uiStore.tourOpenDropdown === 'board';
+		}
+	});
+
 	function handleWindowPointerDown(event: PointerEvent) {
+		if (uiStore.tourOpen) return;
 		const target = event.target as Node | null;
 		if ((plannerMenuOpen || boardMenuOpen) && !(tablistContainer?.contains(target) ?? false)) {
 			closeMenus();
@@ -121,13 +130,14 @@
 		</div>
 	</div>
 
-	<div bind:this={tablistContainer} data-no-drag class="relative hidden justify-self-center sm:block">
+	<div bind:this={tablistContainer} data-no-drag data-tour="nav-modes" class="relative hidden justify-self-center sm:block">
 		<div
 			role="tablist"
 			aria-label={t('viewModeLabel')}
 			class="inline-flex h-8 items-center gap-0.5 rounded-full border border-border/80 bg-muted/70 p-0.5"
 		>
 			<div
+				data-tour="nav-planner"
 				class={cn(
 					'inline-flex h-7 items-center rounded-full transition-colors',
 					uiStore.layoutMode === 'week'
@@ -239,6 +249,7 @@
 			<div
 				role="menu"
 				tabindex="-1"
+				data-tour="planner-menu"
 				class="absolute left-0 top-full z-40 mt-1.5 w-48 rounded-xl border bg-popover p-1 text-popover-foreground shadow-md"
 			>
 				<PlannerMenuContent onSelect={closeMenus} />
@@ -249,6 +260,7 @@
 			<div
 				role="menu"
 				tabindex="-1"
+				data-tour="board-menu"
 				class="absolute right-0 top-full z-40 mt-1.5 w-64 rounded-xl border bg-popover p-1.5 text-popover-foreground shadow-md"
 			>
 				<SpaceMenuContent bind:this={spaceMenuRef} onClose={closeMenus} />
@@ -275,30 +287,35 @@
 			data-no-drag
 			class="inline-flex h-7 items-center gap-1 sm:h-8 sm:rounded-full sm:border sm:border-border/80 sm:bg-card sm:px-1"
 		>
-			<Button
-				variant="ghost"
-				size="icon"
-				class="size-7 rounded-full text-muted-foreground hover:bg-muted/70 hover:text-foreground sm:size-6"
-				aria-label={t('search')}
-				title={`${t('search')} (${modPrefix}K)`}
-				onclick={() => uiStore.openSearch()}
-			>
-				<Search class="size-3.5" />
-			</Button>
+			<div data-tour="nav-search-ai" class="inline-flex items-center gap-1">
+				<Button
+					variant="ghost"
+					size="icon"
+					data-tour="nav-search"
+					class="size-7 rounded-full text-muted-foreground hover:bg-muted/70 hover:text-foreground sm:size-6"
+					aria-label={t('search')}
+					title={`${t('search')} (${modPrefix}K)`}
+					onclick={() => uiStore.openSearch()}
+				>
+					<Search class="size-3.5" />
+				</Button>
 
-			<Button
-				variant="ghost"
-				size="icon"
-				class="size-7 rounded-full text-muted-foreground hover:bg-muted/70 hover:text-foreground sm:size-6"
-				aria-label={t('aiAssistant')}
-				title={`${t('aiAssistant')} (${modPrefix}J)`}
-				onclick={() => uiStore.toggleAi()}
-			>
-				<Sparkles class="size-3.5" />
-			</Button>
+				<Button
+					variant="ghost"
+					size="icon"
+					data-tour="nav-ai"
+					class="size-7 rounded-full text-muted-foreground hover:bg-muted/70 hover:text-foreground sm:size-6"
+					aria-label={t('aiAssistant')}
+					title={`${t('aiAssistant')} (${modPrefix}J)`}
+					onclick={() => uiStore.toggleAi()}
+				>
+					<Sparkles class="size-3.5" />
+				</Button>
+			</div>
 
 			<DropdownMenu.Root>
 				<DropdownMenu.Trigger
+					data-tour="nav-more"
 					class="inline-flex size-7 items-center justify-center rounded-full text-muted-foreground transition-colors hover:bg-muted/70 hover:text-foreground cursor-pointer sm:size-6"
 					aria-label={t('moreOptions')}
 					title={t('moreOptions')}
@@ -391,6 +408,15 @@
 							<span class="flex items-center gap-2">
 								<Keyboard class="size-3.5 text-muted-foreground" />
 								<span>{t('sectionShortcuts')}</span>
+							</span>
+						</DropdownMenu.Item>
+						<DropdownMenu.Item
+							onSelect={() => uiStore.startTour(0)}
+							class="flex cursor-pointer items-center justify-between gap-3 rounded-lg px-2.5 py-1.5 text-xs outline-none data-[highlighted]:bg-accent"
+						>
+							<span class="flex items-center gap-2">
+								<Compass class="size-3.5 text-muted-foreground" />
+								<span>{t('quickGuide')}</span>
 							</span>
 						</DropdownMenu.Item>
 						<DropdownMenu.Separator class="my-1 h-px bg-border/60" />

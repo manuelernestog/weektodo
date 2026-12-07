@@ -190,6 +190,7 @@
 </script>
 
 <section
+	data-tour="lists-panel"
 	class={cn(
 		'flex h-full min-h-0 flex-col bg-transparent',
 		isPaper
@@ -205,7 +206,7 @@
 		{#if plannerStore.lists.length === 0 && !creatingList}
 			<div class="flex flex-1 flex-col items-center justify-center rounded-xl border border-dashed border-border/80 bg-card/50 p-6 text-center">
 				<p class="text-sm text-muted-foreground">
-					{t('noListsInSpace')} <span class="font-medium text-foreground">{selectedLabel}</span>.
+					{t('noListsInSpace')}
 				</p>
 				<Button variant="outline" size="sm" class="mt-3" onclick={() => (creatingList = true)}>
 					<Plus class="size-3.5" />

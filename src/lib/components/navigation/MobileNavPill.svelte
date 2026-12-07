@@ -53,6 +53,7 @@
 >
 	<div
 		bind:this={mobileNavContainer}
+		data-tour="mobile-nav"
 		class="pointer-events-auto relative inline-flex h-11 items-center gap-1 rounded-full border border-border/80 bg-card/90 p-1 shadow-lg backdrop-blur-md"
 	>
 		<div

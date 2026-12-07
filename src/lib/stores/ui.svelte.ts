@@ -76,7 +76,8 @@ const KEYS = {
 	zoomLevel: 'weektodo_zoom_level',
 	startupSummaryNotification: 'weektodo_startup_summary_notif',
 	autoCheckUpdates: 'weektodo_auto_check_updates',
-	taskDetailExpanded: 'weektodo_task_detail_expanded'
+	taskDetailExpanded: 'weektodo_task_detail_expanded',
+	onboardingCompleted: 'weektodo_onboarding_completed'
 } as const;
 
 function readStorage(key: string): string | null {
@@ -259,6 +260,13 @@ class UiStore {
 	aiOpen = $state<boolean>(false);
 	printPreviewOpen = $state<boolean>(false);
 	archiveOpen = $state<boolean>(false);
+	onboardingCompleted = $state<boolean>(loadBoolean(KEYS.onboardingCompleted, false));
+	onboardingExplicitlyReset = readStorage(KEYS.onboardingCompleted) === 'false';
+	onboardingOpen = $state<boolean>(false);
+	tourOpen = $state<boolean>(false);
+	tourStep = $state<number>(0);
+	tourForceAddVisible = $state<boolean>(false);
+	tourOpenDropdown = $state<'planner' | 'board' | null>(null);
 
 	get showPlanner(): boolean {
 		return this.layoutMode !== 'lists';
@@ -292,6 +300,41 @@ class UiStore {
 
 	setLayoutMode(mode: LayoutMode) {
 		this.layoutMode = mode;
+	}
+
+	openOnboarding() {
+		this.onboardingOpen = true;
+	}
+
+	closeOnboarding() {
+		this.onboardingOpen = false;
+	}
+
+	completeOnboarding() {
+		this.onboardingCompleted = true;
+		this.onboardingOpen = false;
+		writeStorage(KEYS.onboardingCompleted, 'true');
+	}
+
+	startTour(step = 0) {
+		this.settingsOpen = false;
+		this.searchOpen = false;
+		this.aiOpen = false;
+		this.archiveOpen = false;
+		this.printPreviewOpen = false;
+		this.onboardingOpen = false;
+		this.tourStep = Math.max(0, step);
+		this.tourOpen = true;
+	}
+
+	setTourStep(step: number) {
+		this.tourStep = Math.max(0, step);
+	}
+
+	closeTour() {
+		this.tourOpen = false;
+		this.tourForceAddVisible = false;
+		this.tourOpenDropdown = null;
 	}
 
 	togglePlanner() {

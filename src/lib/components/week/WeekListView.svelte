@@ -278,14 +278,17 @@
                 class="flex h-8 shrink-0 items-center border-b border-(--paper-line) px-1 print:hidden sm:h-7"
               >
                 <div
+                  data-tour="week-add-row"
                   class={cn(
                     "flex w-full items-center gap-1.5 text-muted-foreground transition-opacity",
-                    (draftByDay[day.dateKey] ?? "").length > 0
+                    (draftByDay[day.dateKey] ?? "").length > 0 || uiStore.tourForceAddVisible
                       ? "opacity-100"
                       : "opacity-100 sm:opacity-0 sm:group-hover/col:opacity-100 sm:focus-within:opacity-100",
                   )}
                 >
-                  <AddKindToggle />
+                  <span class="inline-flex shrink-0" data-tour="add-kind">
+                    <AddKindToggle />
+                  </span>
                   <input
                     type="text"
                     bind:this={dayInputRefs[day.dateKey]}
@@ -313,11 +316,13 @@
       </div>
 
       {#if !isPaper}
-        <form onsubmit={(e) => void handleAddTask(e, day.dateKey)} class="mt-2 border-t border-border/40 pt-2 print:hidden">
+        <form data-tour="week-add-row" onsubmit={(e) => void handleAddTask(e, day.dateKey)} class="mt-2 border-t border-border/40 pt-2 print:hidden">
           <div
             class="flex items-center gap-1.5 rounded-md px-1 py-1 text-muted-foreground transition-colors focus-within:bg-muted/60 focus-within:text-foreground"
           >
-            <AddKindToggle />
+            <span class="inline-flex shrink-0" data-tour="add-kind">
+              <AddKindToggle />
+            </span>
             <input
               type="text"
               bind:value={draftByDay[day.dateKey]}
