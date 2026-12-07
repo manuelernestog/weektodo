@@ -279,16 +279,14 @@
 						<label class="block text-xs font-medium" for="ai-model-input">
 							{t('aiModel')}
 						</label>
-						{#if aiStore.config.provider === 'lmstudio' || aiStore.config.provider === 'ollama' || aiStore.config.provider === 'openai'}
-							<button
-								type="button"
-								disabled={aiDetecting}
-								onclick={() => void handleDetectAiModels()}
-								class="text-[11px] font-medium text-primary hover:underline cursor-pointer disabled:opacity-50"
-							>
-								{t('aiDetectModels')}
-							</button>
-						{/if}
+						<button
+							type="button"
+							disabled={aiDetecting}
+							onclick={() => void handleDetectAiModels()}
+							class="text-[11px] font-medium text-primary hover:underline cursor-pointer disabled:opacity-50"
+						>
+							{t('aiDetectModels')}
+						</button>
 					</div>
 					<input
 						id="ai-model-input"
@@ -298,8 +296,8 @@
 						class="h-8 w-full rounded-md border border-input bg-background px-2.5 text-xs outline-none focus:border-foreground/45"
 					/>
 					{#if aiStore.availableModels.length > 0}
-						<div class="flex flex-wrap gap-1 pt-1">
-							{#each aiStore.availableModels.slice(0, 8) as modelName (modelName)}
+						<div class="flex max-h-24 flex-wrap gap-1 overflow-y-auto pt-1">
+							{#each aiStore.availableModels.slice(0, 16) as modelName (modelName)}
 								<button
 									type="button"
 									onclick={() => aiStore.updateConfig({ model: modelName })}

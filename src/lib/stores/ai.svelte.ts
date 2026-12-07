@@ -43,40 +43,93 @@ const STORAGE_KEY = 'weektodo_ai_config';
 const AI_BEHAVIOR_META_KEY = 'ai_behavior_json';
 const AI_MEMORY_META_KEY = 'ai_memory_md';
 
-function defaultAiConfig(): AiConfig {
+type AiProviderProfile = Pick<AiConfig, 'baseUrl' | 'apiKey' | 'model'>;
+
+interface StoredAiState {
+	provider?: AiProviderId;
+	baseUrl?: string;
+	apiKey?: string;
+	model?: string;
+	configured?: boolean;
+	profiles?: Partial<Record<AiProviderId, Partial<AiProviderProfile>>>;
+}
+
+function defaultAiConfig(provider: AiProviderId = 'lmstudio'): AiConfig {
+	const def = PROVIDER_DEFAULTS[provider];
 	return {
-		provider: 'lmstudio',
-		baseUrl: PROVIDER_DEFAULTS.lmstudio.baseUrl,
+		provider,
+		baseUrl: def.baseUrl,
 		apiKey: '',
-		model: PROVIDER_DEFAULTS.lmstudio.model
+		model: def.model
 	};
 }
 
-function readStoredConfig(): AiConfig {
+function sanitizeProfile(
+	provider: AiProviderId,
+	raw?: Partial<AiProviderProfile> | null
+): AiProviderProfile {
+	const def = PROVIDER_DEFAULTS[provider];
+	return {
+		baseUrl: typeof raw?.baseUrl === 'string' && raw.baseUrl ? raw.baseUrl : def.baseUrl,
+		apiKey: typeof raw?.apiKey === 'string' ? raw.apiKey : '',
+		model: typeof raw?.model === 'string' && raw.model ? raw.model : def.model
+	};
+}
+
+function readStoredState(): {
+	config: AiConfig;
+	configured: boolean;
+	profiles: Partial<Record<AiProviderId, AiProviderProfile>>;
+} {
 	const base = defaultAiConfig();
-	if (typeof localStorage === 'undefined') return base;
+	if (typeof localStorage === 'undefined') {
+		return { config: base, configured: false, profiles: {} };
+	}
 	const raw = localStorage.getItem(STORAGE_KEY);
-	if (!raw) return base;
+	if (!raw) return { config: base, configured: false, profiles: {} };
 	try {
-		const parsed = JSON.parse(raw) as Partial<AiConfig>;
+		const parsed = JSON.parse(raw) as StoredAiState;
 		const provider: AiProviderId =
 			parsed.provider && parsed.provider in PROVIDER_DEFAULTS
 				? (parsed.provider as AiProviderId)
 				: 'lmstudio';
+		const profiles: Partial<Record<AiProviderId, AiProviderProfile>> = {};
+		if (parsed.profiles && typeof parsed.profiles === 'object') {
+			for (const [key, val] of Object.entries(parsed.profiles)) {
+				if (key in PROVIDER_DEFAULTS && val && typeof val === 'object') {
+					const provId = key as AiProviderId;
+					profiles[provId] = sanitizeProfile(provId, val);
+				}
+			}
+		}
+		const activeProfile = sanitizeProfile(provider, parsed);
+		profiles[provider] = activeProfile;
 		const def = PROVIDER_DEFAULTS[provider];
+		const inferredConfigured =
+			typeof parsed.configured === 'boolean'
+				? parsed.configured
+				: Boolean(
+						activeProfile.apiKey.trim() ||
+							provider !== 'lmstudio' ||
+							activeProfile.model !== def.model ||
+							activeProfile.baseUrl !== def.baseUrl
+					);
 		return {
-			provider,
-			baseUrl: typeof parsed.baseUrl === 'string' && parsed.baseUrl ? parsed.baseUrl : def.baseUrl,
-			apiKey: typeof parsed.apiKey === 'string' ? parsed.apiKey : '',
-			model: typeof parsed.model === 'string' && parsed.model ? parsed.model : def.model
+			config: { provider, ...activeProfile },
+			configured: inferredConfigured,
+			profiles
 		};
 	} catch {
-		return base;
+		return { config: base, configured: false, profiles: {} };
 	}
 }
 
+const initialStoredState = readStoredState();
+
 class AiStore {
-	config = $state<AiConfig>(readStoredConfig());
+	private profiles: Partial<Record<AiProviderId, AiProviderProfile>> = initialStoredState.profiles;
+	config = $state<AiConfig>(initialStoredState.config);
+	configured = $state<boolean>(initialStoredState.configured);
 	behavior = $state<AiBehaviorConfig>(
 		defaultAiBehavior({
 			startHour: uiStore.blockStartHour,
@@ -163,23 +216,50 @@ class AiStore {
 	}
 
 	private persist() {
+		this.profiles[this.config.provider] = {
+			baseUrl: this.config.baseUrl,
+			apiKey: this.config.apiKey,
+			model: this.config.model
+		};
 		if (typeof localStorage !== 'undefined') {
-			localStorage.setItem(STORAGE_KEY, JSON.stringify(this.config));
+			localStorage.setItem(
+				STORAGE_KEY,
+				JSON.stringify({
+					...this.config,
+					configured: this.configured,
+					profiles: this.profiles
+				})
+			);
 		}
+	}
+
+	markConfigured() {
+		this.configured = true;
+		this.persist();
 	}
 
 	updateConfig(patch: Partial<AiConfig>) {
 		this.config = { ...this.config, ...patch };
+		if (
+			(typeof patch.apiKey === 'string' && patch.apiKey.trim()) ||
+			(typeof patch.model === 'string' && patch.model.trim()) ||
+			(typeof patch.baseUrl === 'string' && patch.baseUrl.trim())
+		) {
+			this.configured = true;
+		}
 		this.persist();
 	}
 
 	setProvider(provider: AiProviderId) {
-		const def = PROVIDER_DEFAULTS[provider];
+		this.profiles[this.config.provider] = {
+			baseUrl: this.config.baseUrl,
+			apiKey: this.config.apiKey,
+			model: this.config.model
+		};
+		const saved = sanitizeProfile(provider, this.profiles[provider]);
 		this.config = {
 			provider,
-			baseUrl: def.baseUrl,
-			apiKey: provider === this.config.provider ? this.config.apiKey : '',
-			model: def.model
+			...saved
 		};
 		this.availableModels = [];
 		this.persist();
@@ -188,17 +268,22 @@ class AiStore {
 	async detectModels(): Promise<string[]> {
 		const models = await fetchAvailableModels(this.config);
 		this.availableModels = models;
+		this.configured = true;
 		if (
 			models.length > 0 &&
 			(!this.config.model.trim() || this.config.model === 'local-model')
 		) {
 			this.updateConfig({ model: models[0] });
+		} else {
+			this.persist();
 		}
 		return models;
 	}
 
 	async testConnection(): Promise<string> {
-		return testAiConnection(this.config);
+		const info = await testAiConnection(this.config);
+		this.markConfigured();
+		return info;
 	}
 
 	clearChat() {

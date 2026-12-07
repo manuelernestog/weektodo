@@ -3,6 +3,7 @@
 	import ArrowUp from 'lucide-svelte/icons/arrow-up';
 	import Brain from 'lucide-svelte/icons/brain';
 	import Check from 'lucide-svelte/icons/check';
+	import Copy from 'lucide-svelte/icons/copy';
 	import Eraser from 'lucide-svelte/icons/eraser';
 	import Mic from 'lucide-svelte/icons/mic';
 	import Settings from 'lucide-svelte/icons/settings';
@@ -55,6 +56,38 @@
 	let messagesContainer = $state<HTMLElement | null>(null);
 	let isListening = $state(false);
 	let voiceHint = $state<string | null>(null);
+	let copiedMessageId = $state<string | null>(null);
+
+	const needsSetup = $derived(
+		!aiStore.configured ||
+			(PROVIDER_DEFAULTS[aiStore.config.provider].requiresKey && !aiStore.config.apiKey.trim())
+	);
+	const needsMemoryIntro = $derived(
+		!needsSetup &&
+			aiStore.metaLoaded &&
+			aiStore.behavior.memoryEnabled &&
+			!aiStore.memoryMarkdown.trim()
+	);
+
+	async function copyAssistantMessage(msg: AiChatMessage) {
+		if (typeof navigator === 'undefined' || !navigator.clipboard || !msg.content) return;
+		await navigator.clipboard.writeText(msg.content);
+		copiedMessageId = msg.id;
+		setTimeout(() => {
+			if (copiedMessageId === msg.id) copiedMessageId = null;
+		}, 1600);
+	}
+
+	function prefillMemoryPrompt() {
+		promptInput = t('aiSuggestSetupMemoryStarter');
+		queueMicrotask(() => {
+			if (inputEl) {
+				inputEl.focus();
+				const len = inputEl.value.length;
+				inputEl.setSelectionRange(len, len);
+			}
+		});
+	}
 
 	let recognition: SpeechRecognitionInstance | null = null;
 	let voiceBaseText = '';
@@ -358,6 +391,7 @@
 
 	$effect(() => {
 		if (uiStore.aiOpen) {
+			void aiStore.init();
 			queueMicrotask(() => {
 				inputEl?.focus();
 			});
@@ -483,31 +517,102 @@
 
 			<div bind:this={messagesContainer} class="min-h-0 flex-1 space-y-3 overflow-y-auto p-4">
 				{#if aiStore.messages.length === 0}
-					<div class="space-y-4 py-6">
-						<div class="space-y-1 text-center">
-							<p class="text-sm font-medium">{t('aiEmptyTitle')}</p>
-							<p class="text-xs leading-relaxed text-muted-foreground">{t('aiEmptyHint')}</p>
-						</div>
-						<div class="flex flex-col gap-2">
-							{#each quickSuggestions as suggestion (suggestion.label)}
-								<button
+					{#if needsSetup}
+						<div class="mx-auto my-6 max-w-md space-y-4 rounded-xl border bg-card p-5 text-center shadow-xs">
+							<div class="mx-auto flex size-10 items-center justify-center rounded-full bg-primary/10 text-primary">
+								<Sparkles class="size-5" />
+							</div>
+							<div class="space-y-1.5">
+								<p class="text-sm font-semibold">{t('aiSetupTitle')}</p>
+								<p class="text-xs leading-relaxed text-muted-foreground">{t('aiSetupDesc')}</p>
+							</div>
+							<button
+								type="button"
+								onclick={() => {
+									uiStore.closeAi();
+									uiStore.openSettings('plus');
+								}}
+								class="inline-flex w-full items-center justify-center gap-1.5 rounded-lg border border-primary/20 bg-primary/5 px-3 py-2 text-[11px] font-medium text-primary transition-colors hover:bg-primary/10 cursor-pointer"
+							>
+								<Sparkles class="size-3.5 shrink-0" />
+								<span>{t('aiSetupPlusTeaser')}</span>
+							</button>
+							<div class="flex flex-col gap-2 pt-1">
+								<Button
 									type="button"
-									onclick={() => void submitPrompt(suggestion.prompt)}
-									class={cn(
-										'flex items-center justify-between gap-2 rounded-lg border px-3 py-2 text-left text-xs transition-colors hover:bg-accent cursor-pointer',
-										suggestion.highlight
-											? 'border-primary/30 bg-primary/5 text-foreground'
-											: 'bg-card text-foreground'
-									)}
+									size="sm"
+									class="h-8 text-xs"
+									onclick={() => {
+										aiStore.settingsTab = 'connection';
+										uiStore.closeAi();
+										uiStore.openSettings('ai');
+									}}
 								>
-									<span class="min-w-0 flex-1">{suggestion.label}</span>
-									{#if suggestion.highlight}
-										<Sparkles class="size-3.5 shrink-0 text-primary" />
-									{/if}
-								</button>
-							{/each}
+									<Settings class="size-3.5" />
+									{t('aiConfigure')}
+								</Button>
+								{#if !PROVIDER_DEFAULTS[aiStore.config.provider].requiresKey}
+									<button
+										type="button"
+										onclick={() => aiStore.markConfigured()}
+										class="text-[11px] text-muted-foreground transition-colors hover:text-foreground cursor-pointer"
+									>
+										{t('aiSetupUseLocal')}
+									</button>
+								{/if}
+							</div>
 						</div>
-					</div>
+					{:else}
+						<div class="space-y-4 py-6">
+							{#if needsMemoryIntro}
+								<div class="space-y-2 rounded-xl border border-primary/25 bg-primary/5 p-3.5">
+									<div class="flex items-start gap-2.5">
+										<Brain class="mt-0.5 size-4 shrink-0 text-primary" />
+										<div class="min-w-0 space-y-1">
+											<p class="text-xs font-semibold text-foreground">{t('aiMemoryIntroTitle')}</p>
+											<p class="text-xs leading-relaxed text-muted-foreground">
+												{t('aiMemoryIntroDesc')}
+											</p>
+										</div>
+									</div>
+									<div class="flex justify-end">
+										<button
+											type="button"
+											onclick={prefillMemoryPrompt}
+											class="inline-flex items-center gap-1.5 rounded-md border border-primary/30 bg-background px-2.5 py-1 text-[11px] font-medium text-primary transition-colors hover:bg-accent cursor-pointer"
+										>
+											<Sparkles class="size-3" />
+											{t('aiSuggestSetupMemory')}
+										</button>
+									</div>
+								</div>
+							{:else}
+								<div class="space-y-1 text-center">
+									<p class="text-sm font-medium">{t('aiEmptyTitle')}</p>
+									<p class="text-xs leading-relaxed text-muted-foreground">{t('aiEmptyHint')}</p>
+								</div>
+							{/if}
+							<div class="flex flex-col gap-2">
+								{#each quickSuggestions as suggestion (suggestion.label)}
+									<button
+										type="button"
+										onclick={() => void submitPrompt(suggestion.prompt)}
+										class={cn(
+											'flex items-center justify-between gap-2 rounded-lg border px-3 py-2 text-left text-xs transition-colors hover:bg-accent cursor-pointer',
+											suggestion.highlight
+												? 'border-primary/30 bg-primary/5 text-foreground'
+												: 'bg-card text-foreground'
+										)}
+									>
+										<span class="min-w-0 flex-1">{suggestion.label}</span>
+										{#if suggestion.highlight}
+											<Sparkles class="size-3.5 shrink-0 text-primary" />
+										{/if}
+									</button>
+								{/each}
+							</div>
+						</div>
+					{/if}
 				{:else}
 					{#each aiStore.messages as msg (msg.id)}
 						{#if msg.role === 'user'}
@@ -519,8 +624,25 @@
 						{:else}
 							<div class="space-y-2">
 								{#if msg.content && msg.content !== '...'}
-									<div class="rounded-xl border bg-card px-3 py-2.5">
+									<div class="group relative rounded-xl border bg-card px-3 py-2.5">
 										<AiMarkdownMessage content={msg.content} />
+										<div class="mt-1.5 flex justify-end">
+											<button
+												type="button"
+												title={copiedMessageId === msg.id ? t('aiCopiedReply') : t('aiCopyReply')}
+												aria-label={copiedMessageId === msg.id ? t('aiCopiedReply') : t('aiCopyReply')}
+												onclick={() => void copyAssistantMessage(msg)}
+												class="inline-flex items-center gap-1 rounded px-1.5 py-0.5 text-[10px] text-muted-foreground transition-colors hover:bg-accent hover:text-foreground cursor-pointer"
+											>
+												{#if copiedMessageId === msg.id}
+													<Check class="size-3 text-emerald-600 dark:text-emerald-400" />
+													<span>{t('aiCopiedReply')}</span>
+												{:else}
+													<Copy class="size-3" />
+													<span>{t('aiCopyReply')}</span>
+												{/if}
+											</button>
+										</div>
 									</div>
 								{/if}
 

@@ -38,7 +38,7 @@ export const PROVIDER_DEFAULTS: Record<
 	gemini: {
 		label: 'Google Gemini',
 		baseUrl: 'https://generativelanguage.googleapis.com/v1beta',
-		model: 'gemini-2.5-flash',
+		model: 'gemini-flash-latest',
 		requiresKey: true
 	},
 	anthropic: {
@@ -110,13 +110,66 @@ function extractApiError(status: number, text: string): string {
 }
 
 export async function fetchAvailableModels(config: AiConfig): Promise<string[]> {
-	if (config.provider === 'gemini' || config.provider === 'anthropic') {
-		return [PROVIDER_DEFAULTS[config.provider].model];
-	}
 	const baseUrl = normalizeBaseUrl(config.baseUrl, PROVIDER_DEFAULTS[config.provider].baseUrl);
+	const apiKey = config.apiKey.trim();
+
+	if (config.provider === 'gemini') {
+		if (!apiKey) {
+			throw new Error(
+				t('aiErrorMissingApiKey').replace('{provider}', PROVIDER_DEFAULTS.gemini.label)
+			);
+		}
+		const resp = await aiHttpRequest(
+			'GET',
+			`${baseUrl}/models?key=${encodeURIComponent(apiKey)}`,
+			[],
+			undefined,
+			15
+		);
+		if (resp.status < 200 || resp.status >= 300) {
+			throw new Error(extractApiError(resp.status, resp.text));
+		}
+		const parsed = JSON.parse(resp.text) as {
+			models?: { name?: string; supportedGenerationMethods?: string[] }[];
+		};
+		return (parsed.models ?? [])
+			.filter(
+				(m) =>
+					!Array.isArray(m.supportedGenerationMethods) ||
+					m.supportedGenerationMethods.includes('generateContent')
+			)
+			.map((m) => (typeof m.name === 'string' ? m.name.replace(/^models\//, '').trim() : ''))
+			.filter((name) => name.length > 0 && name.includes('gemini'));
+	}
+
+	if (config.provider === 'anthropic') {
+		if (!apiKey) {
+			throw new Error(
+				t('aiErrorMissingApiKey').replace('{provider}', PROVIDER_DEFAULTS.anthropic.label)
+			);
+		}
+		const resp = await aiHttpRequest(
+			'GET',
+			`${baseUrl}/models`,
+			[
+				['x-api-key', apiKey],
+				['anthropic-version', '2023-06-01']
+			],
+			undefined,
+			15
+		);
+		if (resp.status < 200 || resp.status >= 300) {
+			throw new Error(extractApiError(resp.status, resp.text));
+		}
+		const parsed = JSON.parse(resp.text) as { data?: { id?: string }[] };
+		return (parsed.data ?? [])
+			.map((m) => m.id?.trim() ?? '')
+			.filter((id) => id.length > 0);
+	}
+
 	const headers: [string, string][] = [];
-	if (config.apiKey.trim()) {
-		headers.push(['Authorization', `Bearer ${config.apiKey.trim()}`]);
+	if (apiKey) {
+		headers.push(['Authorization', `Bearer ${apiKey}`]);
 	}
 	const resp = await aiHttpRequest('GET', `${baseUrl}/models`, headers, undefined, 15);
 	if (resp.status < 200 || resp.status >= 300) {
