@@ -20,6 +20,7 @@
 		titleKey: TranslationKey;
 		descKey: TranslationKey;
 		targets: string[];
+		unionTargets?: string[];
 		prepare?: (focusTaskId: string | null) => void;
 	}
 
@@ -82,7 +83,8 @@
 			id: 'boards-menu',
 			titleKey: 'tourStep5Title',
 			descKey: 'tourStep5Desc',
-			targets: ['[data-tour="board-menu"]', '[data-tour="nav-modes"]', '[data-tour="mobile-nav"]'],
+			unionTargets: ['[data-tour="nav-board"]', '[data-tour="board-menu"]'],
+			targets: ['[data-tour="mobile-nav"]'],
 			prepare: () => {
 				uiStore.closeTaskDetail();
 				uiStore.tourForceAddVisible = false;
@@ -93,7 +95,8 @@
 			id: 'time-blocks',
 			titleKey: 'tourStep6Title',
 			descKey: 'tourStep6Desc',
-			targets: ['[data-tour="planner-menu"]', '[data-tour="week-blocks"]', '[data-tour="mobile-nav"]'],
+			unionTargets: ['[data-tour="nav-planner"]', '[data-tour="planner-menu"]'],
+			targets: ['[data-tour="week-blocks"]', '[data-tour="mobile-nav"]'],
 			prepare: () => {
 				uiStore.closeTaskDetail();
 				uiStore.tourForceAddVisible = false;
@@ -163,16 +166,47 @@
 		return null;
 	}
 
+	function findTargetRect(step: TourStepDef): RectBox | null {
+		if (step.unionTargets && step.unionTargets.length > 0) {
+			const rects: DOMRect[] = [];
+			for (const selector of step.unionTargets) {
+				const el = findVisibleTarget([selector]);
+				if (el) {
+					rects.push(el.getBoundingClientRect());
+				}
+			}
+			if (rects.length > 0) {
+				const left = Math.min(...rects.map((r) => r.left));
+				const top = Math.min(...rects.map((r) => r.top));
+				const right = Math.max(...rects.map((r) => r.right));
+				const bottom = Math.max(...rects.map((r) => r.bottom));
+				return {
+					top,
+					left,
+					width: right - left,
+					height: bottom - top
+				};
+			}
+		}
+		const target = findVisibleTarget(step.targets);
+		if (!target) return null;
+		const rect = target.getBoundingClientRect();
+		return {
+			top: rect.top,
+			left: rect.left,
+			width: rect.width,
+			height: rect.height
+		};
+	}
+
 	function updatePosition() {
 		if (!uiStore.tourOpen || typeof window === 'undefined') return;
-		const target = findVisibleTarget(currentStep.targets);
-		if (!target) {
+		const rect = findTargetRect(currentStep);
+		if (!rect) {
 			spotlightRect = null;
 			cardStyle = '';
 			return;
 		}
-
-		const rect = target.getBoundingClientRect();
 		const pad = 6;
 		const box: RectBox = {
 			top: Math.max(4, rect.top - pad),
@@ -261,7 +295,10 @@
 	}
 
 	$effect(() => {
-		if (!uiStore.tourOpen) {
+		const open = uiStore.tourOpen;
+		const step = currentStep;
+
+		if (!open) {
 			spotlightRect = null;
 			savedViewState = null;
 			tourInitialized = false;
@@ -278,17 +315,16 @@
 			void ensureTourSampleData(i18n.locale).then((res) => {
 				sampleHandle = res.sample;
 				focusTaskId = res.focusTaskId;
-				currentStep.prepare?.(focusTaskId);
+				step.prepare?.(focusTaskId);
 				void tick().then(() => requestAnimationFrame(() => updatePosition()));
 			});
 			return;
 		}
 
-		currentStep.prepare?.(focusTaskId);
+		step.prepare?.(focusTaskId);
 		void tick().then(() => {
 			requestAnimationFrame(() => {
 				updatePosition();
-				// Re-measure once transitions/portals finish mounting
 				setTimeout(() => updatePosition(), 80);
 			});
 		});

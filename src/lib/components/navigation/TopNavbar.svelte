@@ -38,6 +38,7 @@
 
 	let plannerMenuOpen = $state(false);
 	let boardMenuOpen = $state(false);
+	let wasTourOpen = false;
 	let tablistContainer = $state<HTMLElement | null>(null);
 	let spaceMenuRef = $state<ReturnType<typeof SpaceMenuContent> | null>(null);
 
@@ -56,8 +57,13 @@
 
 	$effect(() => {
 		if (uiStore.tourOpen) {
+			wasTourOpen = true;
 			plannerMenuOpen = uiStore.tourOpenDropdown === 'planner';
 			boardMenuOpen = uiStore.tourOpenDropdown === 'board';
+		} else if (wasTourOpen) {
+			wasTourOpen = false;
+			plannerMenuOpen = false;
+			boardMenuOpen = false;
 		}
 	});
 
@@ -202,6 +208,7 @@
 			</button>
 
 			<div
+				data-tour="nav-board"
 				class={cn(
 					'inline-flex h-7 items-center rounded-full transition-colors',
 					uiStore.layoutMode === 'lists'
