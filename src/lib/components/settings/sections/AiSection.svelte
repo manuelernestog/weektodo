@@ -3,6 +3,9 @@
 	import ArrowRight from 'lucide-svelte/icons/arrow-right';
 	import Check from 'lucide-svelte/icons/check';
 	import Copy from 'lucide-svelte/icons/copy';
+	import Eye from 'lucide-svelte/icons/eye';
+	import EyeOff from 'lucide-svelte/icons/eye-off';
+	import RefreshCw from 'lucide-svelte/icons/refresh-cw';
 	import RotateCcw from 'lucide-svelte/icons/rotate-ccw';
 	import Sparkles from 'lucide-svelte/icons/sparkles';
 	import Zap from 'lucide-svelte/icons/zap';
@@ -40,7 +43,8 @@
 	let aiTesting = $state(false);
 	let aiDetecting = $state(false);
 	let draftMcpPort = $state(String(mcpStore.port));
-	let mcpCopied = $state<'url' | 'config' | 'stdio' | null>(null);
+	let mcpCopied = $state<'url' | 'token' | 'config' | 'stdio' | null>(null);
+	let showMcpToken = $state(false);
 
 	let draftMemory = $state(aiStore.memoryMarkdown);
 	let memoryFocused = $state(false);
@@ -125,7 +129,7 @@
 		void aiStore.updateBehavior({ activeDays: next });
 	}
 
-	async function copyMcpText(kind: 'url' | 'config' | 'stdio', value: string) {
+	async function copyMcpText(kind: 'url' | 'token' | 'config' | 'stdio', value: string) {
 		if (typeof navigator === 'undefined' || !navigator.clipboard) return;
 		await navigator.clipboard.writeText(value);
 		mcpCopied = kind;
@@ -645,6 +649,59 @@
 					</div>
 				</div>
 			</div>
+
+			{#if mcpStore.token}
+				<div class="min-w-0 space-y-1.5">
+					<span class="block text-xs font-medium">{t('mcpAccessToken')}</span>
+					<div class="flex min-w-0 items-center gap-1.5">
+						<code class="min-w-0 flex-1 truncate rounded-md border bg-muted/40 px-2.5 py-1.5 font-mono text-[11px]">
+							{showMcpToken ? mcpStore.token : '••••••••••••••••••••••••••••••••'}
+						</code>
+						<Button
+							type="button"
+							variant="outline"
+							size="icon"
+							class="size-8 shrink-0"
+							title={showMcpToken ? t('mcpHideToken') : t('mcpShowToken')}
+							aria-label={showMcpToken ? t('mcpHideToken') : t('mcpShowToken')}
+							onclick={() => (showMcpToken = !showMcpToken)}
+						>
+							{#if showMcpToken}
+								<EyeOff class="size-3.5" />
+							{:else}
+								<Eye class="size-3.5" />
+							{/if}
+						</Button>
+						<Button
+							type="button"
+							variant="outline"
+							size="icon"
+							class="size-8 shrink-0"
+							title={mcpCopied === 'token' ? t('mcpCopied') : t('mcpCopyToken')}
+							aria-label={t('mcpCopyToken')}
+							onclick={() => void copyMcpText('token', mcpStore.token)}
+						>
+							{#if mcpCopied === 'token'}
+								<Check class="size-3.5 text-emerald-600 dark:text-emerald-400" />
+							{:else}
+								<Copy class="size-3.5" />
+							{/if}
+						</Button>
+						<Button
+							type="button"
+							variant="outline"
+							size="icon"
+							class="size-8 shrink-0"
+							disabled={mcpStore.busy}
+							title={t('mcpRegenerateToken')}
+							aria-label={t('mcpRegenerateToken')}
+							onclick={() => void mcpStore.regenerateToken()}
+						>
+							<RefreshCw class="size-3.5" />
+						</Button>
+					</div>
+				</div>
+			{/if}
 
 			<div class="space-y-1.5">
 				<div class="flex items-center justify-between">

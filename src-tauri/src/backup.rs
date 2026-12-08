@@ -9,6 +9,20 @@ use tauri_plugin_opener::OpenerExt;
 const SQLITE_HEADER: &[u8; 16] = b"SQLite format 3\0";
 const DB_FILENAME: &str = "weektodo.db";
 const AUTO_BACKUP_PREFIX: &str = "weektodo-backup-";
+const MAX_BACKUP_TEXT_BYTES: u64 = 50 * 1024 * 1024;
+
+fn validate_allowed_extension(path: &Path, allowed: &[&str]) -> Result<(), String> {
+    let ext = path
+        .extension()
+        .and_then(|s| s.to_str())
+        .map(|s| s.to_ascii_lowercase())
+        .unwrap_or_default();
+    if allowed.iter().any(|a| *a == ext) {
+        Ok(())
+    } else {
+        Err("Extensión de archivo no permitida para esta operación.".to_string())
+    }
+}
 
 #[derive(Debug, Clone, Serialize)]
 #[serde(rename_all = "camelCase")]
@@ -76,6 +90,7 @@ pub fn backup_ensure_dir(dir: String) -> Result<(), String> {
 #[tauri::command]
 pub fn backup_remove_file_if_exists(path: String) -> Result<(), String> {
     let p = Path::new(path.trim());
+    validate_allowed_extension(p, &["db", "json"])?;
     if p.exists() && p.is_file() {
         fs::remove_file(p).map_err(|e| format!("No se pudo sobrescribir el archivo: {}", e))?;
     }
@@ -165,8 +180,16 @@ pub fn backup_open_folder(app: AppHandle, dir: String) -> Result<(), String> {
 
 #[tauri::command]
 pub fn backup_read_text_file(path: String) -> Result<String, String> {
-    fs::read_to_string(Path::new(path.trim()))
-        .map_err(|e| format!("Error leyendo el archivo: {}", e))
+    let p = Path::new(path.trim());
+    validate_allowed_extension(p, &["json"])?;
+    let meta = fs::metadata(p).map_err(|e| format!("Error leyendo el archivo: {}", e))?;
+    if !meta.is_file() {
+        return Err("La ruta seleccionada no es un archivo válido.".to_string());
+    }
+    if meta.len() > MAX_BACKUP_TEXT_BYTES {
+        return Err("El archivo de copia de seguridad supera el límite permitido (50 MB).".to_string());
+    }
+    fs::read_to_string(p).map_err(|e| format!("Error leyendo el archivo: {}", e))
 }
 
 #[tauri::command]
@@ -194,4 +217,19 @@ pub fn backup_restore_db(app: AppHandle, source_path: String) -> Result<(), Stri
     fs::rename(&tmp_path, &live_db)
         .map_err(|e| format!("Error restaurando la base de datos: {}", e))?;
     Ok(())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::validate_allowed_extension;
+    use std::path::Path;
+
+    #[test]
+    fn validates_backup_extensions() {
+        assert!(validate_allowed_extension(Path::new("/tmp/backup.JSON"), &["json"]).is_ok());
+        assert!(validate_allowed_extension(Path::new("/tmp/backup.db"), &["db", "json"]).is_ok());
+        assert!(validate_allowed_extension(Path::new("/tmp/script.sh"), &["db", "json"]).is_err());
+        assert!(validate_allowed_extension(Path::new("/tmp/.env"), &["json"]).is_err());
+        assert!(validate_allowed_extension(Path::new("/tmp/noext"), &["json"]).is_err());
+    }
 }

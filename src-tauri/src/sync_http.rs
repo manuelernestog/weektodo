@@ -1,10 +1,14 @@
 use reqwest::header::{HeaderMap, HeaderName, HeaderValue};
+use reqwest::redirect::Policy;
 use reqwest::{Client, Method, StatusCode};
 use serde::Serialize;
 use std::collections::HashSet;
 use std::io::{Read, Write};
 use std::net::TcpListener;
 use std::time::{Duration, Instant};
+use tauri_plugin_opener::OpenerExt;
+
+const MAX_HTTP_RESPONSE_BYTES: usize = 50 * 1024 * 1024;
 
 #[derive(Serialize)]
 pub struct HttpResponsePayload {
@@ -21,8 +25,35 @@ pub struct OAuthCallbackPayload {
 fn build_client() -> Result<Client, String> {
     Client::builder()
         .timeout(Duration::from_secs(30))
+        .redirect(Policy::none())
         .build()
         .map_err(|e| format!("Error creando cliente HTTP: {}", e))
+}
+
+fn validate_http_url(url: &str) -> Result<(), String> {
+    let trimmed = url.trim();
+    if trimmed.is_empty() {
+        return Err("La URL HTTP está vacía.".to_string());
+    }
+    if trimmed.chars().any(|c| c == '\r' || c == '\n' || c == '\0') {
+        return Err("La URL contiene caracteres de control no válidos.".to_string());
+    }
+    let lower = trimmed.to_ascii_lowercase();
+    if !lower.starts_with("http://") && !lower.starts_with("https://") {
+        return Err("Solo se permiten URLs http:// o https://.".to_string());
+    }
+    Ok(())
+}
+
+fn validate_google_oauth_url(url: &str) -> Result<(), String> {
+    let trimmed = url.trim();
+    if trimmed.chars().any(|c| c.is_whitespace() || c == '\0') {
+        return Err("La URL de autorización OAuth contiene espacios o caracteres inválidos.".to_string());
+    }
+    if !trimmed.starts_with("https://accounts.google.com/o/oauth2/v2/auth?") {
+        return Err("URL de autorización OAuth no permitida.".to_string());
+    }
+    Ok(())
 }
 
 fn normalize_base_url(base_url: &str) -> Result<String, String> {
@@ -270,10 +301,20 @@ pub async fn sync_webdav_list(
             ));
         }
 
-        let xml = resp
-            .text()
+        if resp
+            .content_length()
+            .is_some_and(|len| len > MAX_HTTP_RESPONSE_BYTES as u64)
+        {
+            return Err("La respuesta WebDAV supera el tamaño máximo permitido (50 MB).".to_string());
+        }
+        let xml_bytes = resp
+            .bytes()
             .await
             .map_err(|e| format!("Error leyendo respuesta WebDAV: {}", e))?;
+        if xml_bytes.len() > MAX_HTTP_RESPONSE_BYTES {
+            return Err("La respuesta WebDAV supera el tamaño máximo permitido (50 MB).".to_string());
+        }
+        let xml = String::from_utf8_lossy(&xml_bytes);
         let current_dir_decoded = url_path_only(&dir_url).trim_end_matches('/').to_string();
 
         for raw_href in extract_hrefs_from_propfind(&xml) {
@@ -343,10 +384,19 @@ pub async fn sync_webdav_read(
             resp.status().as_u16()
         ));
     }
+    if resp
+        .content_length()
+        .is_some_and(|len| len > MAX_HTTP_RESPONSE_BYTES as u64)
+    {
+        return Err("El archivo WebDAV supera el tamaño máximo permitido (50 MB).".to_string());
+    }
     let bytes = resp
         .bytes()
         .await
         .map_err(|e| format!("Error descargando WebDAV: {}", e))?;
+    if bytes.len() > MAX_HTTP_RESPONSE_BYTES {
+        return Err("El archivo WebDAV supera el tamaño máximo permitido (50 MB).".to_string());
+    }
     Ok(Some(bytes.to_vec()))
 }
 
@@ -420,6 +470,7 @@ pub async fn sync_http_request(
     body: Option<Vec<u8>>,
     timeout_secs: Option<u64>,
 ) -> Result<HttpResponsePayload, String> {
+    validate_http_url(&url)?;
     let client = Client::builder()
         .connect_timeout(Duration::from_secs(15))
         .timeout(Duration::from_secs(timeout_secs.unwrap_or(180)))
@@ -437,7 +488,7 @@ pub async fn sync_http_request(
         header_map.insert(name, val);
     }
 
-    let mut req = client.request(parsed_method, &url).headers(header_map);
+    let mut req = client.request(parsed_method, url.trim()).headers(header_map);
     if let Some(bytes) = body {
         req = req.body(bytes);
     }
@@ -446,14 +497,23 @@ pub async fn sync_http_request(
         if e.is_timeout() {
             "Tiempo de espera agotado esperando la respuesta del servidor.".to_string()
         } else {
-            format!("Error en petición HTTP: {}", e)
+            format!("Error en petición HTTP: {}", e.without_url())
         }
     })?;
     let status = resp.status().as_u16();
+    if resp
+        .content_length()
+        .is_some_and(|len| len > MAX_HTTP_RESPONSE_BYTES as u64)
+    {
+        return Err("La respuesta HTTP supera el tamaño máximo permitido (50 MB).".to_string());
+    }
     let resp_bytes = resp
         .bytes()
         .await
-        .map_err(|e| format!("Error leyendo respuesta HTTP: {}", e))?;
+        .map_err(|e| format!("Error leyendo respuesta HTTP: {}", e.without_url()))?;
+    if resp_bytes.len() > MAX_HTTP_RESPONSE_BYTES {
+        return Err("La respuesta HTTP supera el tamaño máximo permitido (50 MB).".to_string());
+    }
 
     Ok(HttpResponsePayload {
         status,
@@ -461,37 +521,9 @@ pub async fn sync_http_request(
     })
 }
 
-fn open_external_browser(_url: &str) -> Result<(), String> {
-    #[cfg(target_os = "macos")]
-    {
-        std::process::Command::new("open")
-            .arg(_url)
-            .spawn()
-            .map_err(|e| format!("No se pudo abrir el navegador: {}", e))?;
-        return Ok(());
-    }
-    #[cfg(target_os = "windows")]
-    {
-        std::process::Command::new("cmd")
-            .args(["/C", "start", "", _url])
-            .spawn()
-            .map_err(|e| format!("No se pudo abrir el navegador: {}", e))?;
-        return Ok(());
-    }
-    #[cfg(all(unix, not(target_os = "macos"), not(target_os = "android")))]
-    {
-        std::process::Command::new("xdg-open")
-            .arg(_url)
-            .spawn()
-            .map_err(|e| format!("No se pudo abrir el navegador: {}", e))?;
-        return Ok(());
-    }
-    #[allow(unreachable_code)]
-    Err("La apertura automática del navegador OAuth solo está habilitada en escritorio.".to_string())
-}
-
 #[tauri::command]
 pub async fn sync_oauth_loopback(
+    app: tauri::AppHandle,
     auth_url_template: String,
     expected_state: String,
 ) -> Result<OAuthCallbackPayload, String> {
@@ -509,8 +541,11 @@ pub async fn sync_oauth_loopback(
         let redirect_uri = format!("http://127.0.0.1:{}/callback", port);
         let auth_url =
             auth_url_template.replace("{redirect_uri}", &percent_encode_component(&redirect_uri));
+        validate_google_oauth_url(&auth_url)?;
 
-        open_external_browser(&auth_url)?;
+        app.opener()
+            .open_url(&auth_url, None::<&str>)
+            .map_err(|e| format!("No se pudo abrir el navegador: {}", e))?;
 
         let deadline = Instant::now() + Duration::from_secs(180);
         let mut stream = loop {
@@ -587,4 +622,28 @@ pub async fn sync_oauth_loopback(
     })
     .await
     .map_err(|e| format!("Error interno en tarea OAuth: {}", e))?
+}
+
+#[cfg(test)]
+mod tests {
+    use super::{validate_google_oauth_url, validate_http_url};
+
+    #[test]
+    fn validates_http_and_google_oauth_urls() {
+        assert!(validate_http_url("https://api.openai.com/v1/chat/completions").is_ok());
+        assert!(validate_http_url("http://127.0.0.1:11434/v1").is_ok());
+        assert!(validate_http_url("file:///etc/passwd").is_err());
+        assert!(validate_http_url("javascript:alert(1)").is_err());
+        assert!(validate_http_url("https://example.com\r\nEvil: 1").is_err());
+
+        assert!(validate_google_oauth_url(
+            "https://accounts.google.com/o/oauth2/v2/auth?client_id=abc&state=123"
+        )
+        .is_ok());
+        assert!(validate_google_oauth_url("https://evil.com/auth?client_id=abc").is_err());
+        assert!(validate_google_oauth_url(
+            "https://accounts.google.com/o/oauth2/v2/auth?a=1&cmd=calc.exe & whoami"
+        )
+        .is_err());
+    }
 }

@@ -2,13 +2,15 @@ use serde::Serialize;
 use serde_json::{json, Value};
 use std::collections::HashMap;
 use std::sync::{Arc, Mutex};
+#[cfg(desktop)]
+use tauri::Manager;
 
 #[cfg(desktop)]
 use std::io::{Read, Write};
 #[cfg(desktop)]
 use std::net::{TcpListener, TcpStream};
 #[cfg(desktop)]
-use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
 #[cfg(desktop)]
 use std::sync::mpsc;
 #[cfg(desktop)]
@@ -17,6 +19,8 @@ use std::time::Duration;
 use tauri::Emitter;
 
 pub const DEFAULT_MCP_PORT: u16 = 3847;
+#[cfg(desktop)]
+const MAX_CONCURRENT_CONNECTIONS: usize = 16;
 
 #[cfg(desktop)]
 struct McpToolReply {
@@ -30,6 +34,7 @@ type PendingMap = Arc<Mutex<HashMap<String, mpsc::Sender<McpToolReply>>>>;
 #[derive(Default)]
 pub struct McpServerState {
     inner: Mutex<McpInner>,
+    shared_token: Arc<Mutex<String>>,
     #[cfg(desktop)]
     pending: PendingMap,
 }
@@ -48,6 +53,7 @@ pub struct McpStatus {
     pub running: bool,
     pub port: u16,
     pub url: String,
+    pub token: String,
 }
 
 #[cfg(desktop)]
@@ -59,19 +65,141 @@ struct McpToolCallEvent {
     arguments: Value,
 }
 
-fn build_status(running: bool, port: u16) -> McpStatus {
+fn build_status(running: bool, port: u16, token: String) -> McpStatus {
     let effective_port = if port == 0 { DEFAULT_MCP_PORT } else { port };
     McpStatus {
         running,
         port: effective_port,
         url: format!("http://127.0.0.1:{}/mcp", effective_port),
+        token,
     }
 }
 
+#[cfg(desktop)]
+fn generate_random_hex_token() -> String {
+    let mut bytes = [0u8; 16];
+    let mut filled = false;
+    #[cfg(unix)]
+    {
+        if let Ok(mut f) = std::fs::File::open("/dev/urandom") {
+            if f.read_exact(&mut bytes).is_ok() {
+                filled = true;
+            }
+        }
+    }
+    if !filled {
+        use std::collections::hash_map::RandomState;
+        use std::hash::{BuildHasher, Hasher};
+        use std::time::{SystemTime, UNIX_EPOCH};
+
+        let nanos = SystemTime::now()
+            .duration_since(UNIX_EPOCH)
+            .map(|d| d.as_nanos())
+            .unwrap_or(0);
+        let mut h1 = RandomState::new().build_hasher();
+        h1.write_u128(nanos);
+        h1.write_u32(std::process::id());
+        let p1 = h1.finish().to_le_bytes();
+
+        let mut h2 = RandomState::new().build_hasher();
+        h2.write_u64(h1.finish());
+        h2.write_u128(nanos.wrapping_add(1));
+        let p2 = h2.finish().to_le_bytes();
+
+        bytes[..8].copy_from_slice(&p1);
+        bytes[8..].copy_from_slice(&p2);
+    }
+    let mut hex = String::with_capacity(32);
+    for b in bytes {
+        hex.push_str(&format!("{:02x}", b));
+    }
+    hex
+}
+
+#[cfg(desktop)]
+fn save_mcp_token(app: &tauri::AppHandle, token: &str) {
+    let Ok(data_dir) = app.path().app_data_dir() else {
+        return;
+    };
+    let token_path = data_dir.join("mcp-token");
+    if std::fs::create_dir_all(&data_dir).is_ok() && std::fs::write(&token_path, token).is_ok() {
+        #[cfg(unix)]
+        {
+            use std::os::unix::fs::PermissionsExt;
+            let _ = std::fs::set_permissions(&token_path, std::fs::Permissions::from_mode(0o600));
+        }
+    }
+}
+
+#[cfg(desktop)]
+fn load_or_create_mcp_token(app: &tauri::AppHandle) -> String {
+    if let Ok(data_dir) = app.path().app_data_dir() {
+        let token_path = data_dir.join("mcp-token");
+        if let Ok(existing) = std::fs::read_to_string(&token_path) {
+            let trimmed = existing.trim();
+            if trimmed.len() >= 32 && trimmed.chars().all(|c| c.is_ascii_alphanumeric()) {
+                return trimmed.to_string();
+            }
+        }
+    }
+
+    let token = generate_random_hex_token();
+    save_mcp_token(app, &token);
+    token
+}
+
+#[cfg(desktop)]
+fn ensure_mcp_token(app: &tauri::AppHandle, state: &tauri::State<'_, McpServerState>) -> String {
+    {
+        let tok = state.shared_token.lock().unwrap_or_else(|e| e.into_inner());
+        if !tok.is_empty() {
+            return tok.clone();
+        }
+    }
+    let loaded = load_or_create_mcp_token(app);
+    let mut tok = state.shared_token.lock().unwrap_or_else(|e| e.into_inner());
+    if tok.is_empty() {
+        *tok = loaded;
+    }
+    tok.clone()
+}
+
 #[tauri::command]
-pub fn mcp_status(state: tauri::State<'_, McpServerState>) -> McpStatus {
+pub fn mcp_status(
+    #[allow(unused_variables)] app: tauri::AppHandle,
+    state: tauri::State<'_, McpServerState>,
+) -> McpStatus {
+    #[cfg(desktop)]
+    let token = ensure_mcp_token(&app, &state);
+    #[cfg(not(desktop))]
+    let token = String::new();
+
     let inner = state.inner.lock().unwrap_or_else(|e| e.into_inner());
-    build_status(inner.running, inner.port)
+    build_status(inner.running, inner.port, token)
+}
+
+#[tauri::command]
+pub fn mcp_regenerate_token(
+    #[allow(unused_variables)] app: tauri::AppHandle,
+    state: tauri::State<'_, McpServerState>,
+) -> Result<McpStatus, String> {
+    #[cfg(not(desktop))]
+    {
+        let _ = state;
+        return Err("El servidor MCP local solo está disponible en Desktop.".to_string());
+    }
+
+    #[cfg(desktop)]
+    {
+        let new_token = generate_random_hex_token();
+        save_mcp_token(&app, &new_token);
+        {
+            let mut tok = state.shared_token.lock().unwrap_or_else(|e| e.into_inner());
+            *tok = new_token.clone();
+        }
+        let inner = state.inner.lock().unwrap_or_else(|e| e.into_inner());
+        Ok(build_status(inner.running, inner.port, new_token))
+    }
 }
 
 #[tauri::command]
@@ -89,10 +217,11 @@ pub fn mcp_start(
     #[cfg(desktop)]
     {
         let target_port = port.filter(|p| *p > 0).unwrap_or(DEFAULT_MCP_PORT);
+        let token = ensure_mcp_token(&app, &state);
         let mut inner = state.inner.lock().unwrap_or_else(|e| e.into_inner());
 
         if inner.running && inner.port == target_port {
-            return Ok(build_status(true, target_port));
+            return Ok(build_status(true, target_port, token));
         }
 
         if let Some(flag) = inner.shutdown.take() {
@@ -116,6 +245,8 @@ pub fn mcp_start(
         let shutdown_thread = Arc::clone(&shutdown);
         let pending_thread = Arc::clone(&state.pending);
         let req_seq = Arc::new(std::sync::atomic::AtomicU64::new(1));
+        let active_conns = Arc::new(AtomicUsize::new(0));
+        let token_ref = Arc::clone(&state.shared_token);
 
         {
             let mut inner = state.inner.lock().unwrap_or_else(|e| e.into_inner());
@@ -127,12 +258,39 @@ pub fn mcp_start(
         std::thread::spawn(move || {
             while !shutdown_thread.load(Ordering::SeqCst) {
                 match listener.accept() {
-                    Ok((stream, _addr)) => {
+                    Ok((mut stream, _addr)) => {
+                        let prev = active_conns.fetch_add(1, Ordering::SeqCst);
+                        if prev >= MAX_CONCURRENT_CONNECTIONS {
+                            active_conns.fetch_sub(1, Ordering::SeqCst);
+                            write_http_response(
+                                &mut stream,
+                                "503 Service Unavailable",
+                                &[("Content-Type", "application/json")],
+                                Some(r#"{"error":"Too many concurrent MCP connections"}"#),
+                            );
+                            continue;
+                        }
                         let app_clone = app.clone();
                         let pending_clone = Arc::clone(&pending_thread);
                         let id_num = req_seq.fetch_add(1, Ordering::Relaxed);
+                        let conns_clone = Arc::clone(&active_conns);
+                        let expected_token = token_ref.lock().unwrap_or_else(|e| e.into_inner()).clone();
                         std::thread::spawn(move || {
-                            handle_connection(stream, app_clone, pending_clone, id_num);
+                            struct ConnGuard(Arc<AtomicUsize>);
+                            impl Drop for ConnGuard {
+                                fn drop(&mut self) {
+                                    self.0.fetch_sub(1, Ordering::SeqCst);
+                                }
+                            }
+                            let _guard = ConnGuard(conns_clone);
+                            handle_connection(
+                                stream,
+                                app_clone,
+                                pending_clone,
+                                id_num,
+                                actual_port,
+                                &expected_token,
+                            );
                         });
                     }
                     Err(ref e) if e.kind() == std::io::ErrorKind::WouldBlock => {
@@ -145,19 +303,20 @@ pub fn mcp_start(
             }
         });
 
-        Ok(build_status(true, actual_port))
+        Ok(build_status(true, actual_port, token))
     }
 }
 
 #[tauri::command]
 pub fn mcp_stop(state: tauri::State<'_, McpServerState>) -> Result<McpStatus, String> {
+    let token = state.shared_token.lock().unwrap_or_else(|e| e.into_inner()).clone();
     let mut inner = state.inner.lock().unwrap_or_else(|e| e.into_inner());
     #[cfg(desktop)]
     if let Some(flag) = inner.shutdown.take() {
         flag.store(true, Ordering::SeqCst);
     }
     inner.running = false;
-    Ok(build_status(false, inner.port))
+    Ok(build_status(false, inner.port, token))
 }
 
 #[tauri::command]
@@ -195,7 +354,7 @@ fn write_http_response(
 ) {
     let payload = body.unwrap_or("");
     let mut resp = format!(
-        "HTTP/1.1 {}\r\nContent-Length: {}\r\nConnection: close\r\nAccess-Control-Allow-Origin: *\r\nAccess-Control-Allow-Methods: POST, OPTIONS\r\nAccess-Control-Allow-Headers: Content-Type, Accept, Mcp-Session-Id\r\n",
+        "HTTP/1.1 {}\r\nContent-Length: {}\r\nConnection: close\r\n",
         status,
         payload.len()
     );
@@ -208,6 +367,60 @@ fn write_http_response(
         let _ = stream.write_all(payload.as_bytes());
     }
     let _ = stream.flush();
+}
+
+#[cfg(any(desktop, test))]
+fn constant_time_eq(a: &[u8], b: &[u8]) -> bool {
+    if a.len() != b.len() {
+        return false;
+    }
+    let mut diff = 0u8;
+    for (x, y) in a.iter().zip(b.iter()) {
+        diff |= x ^ y;
+    }
+    diff == 0
+}
+
+#[cfg(any(desktop, test))]
+fn validate_mcp_headers(
+    host: Option<&str>,
+    origin: Option<&str>,
+    authorization: Option<&str>,
+    port: u16,
+    expected_token: &str,
+) -> Result<(), (&'static str, &'static str)> {
+    let host_val = host.map(str::trim).unwrap_or("");
+    let valid_host = host_val.eq_ignore_ascii_case(&format!("127.0.0.1:{}", port))
+        || host_val.eq_ignore_ascii_case(&format!("localhost:{}", port))
+        || host_val.eq_ignore_ascii_case(&format!("[::1]:{}", port));
+    if !valid_host {
+        return Err(("403 Forbidden", "Invalid Host header"));
+    }
+
+    if let Some(raw_origin) = origin {
+        let origin_val = raw_origin.trim();
+        if !origin_val.is_empty() {
+            let valid_origin = origin_val.eq_ignore_ascii_case(&format!("http://127.0.0.1:{}", port))
+                || origin_val.eq_ignore_ascii_case(&format!("http://localhost:{}", port));
+            if !valid_origin {
+                return Err(("403 Forbidden", "Cross-origin requests are not allowed"));
+            }
+        }
+    }
+
+    if !expected_token.is_empty() {
+        let auth_val = authorization.map(str::trim).unwrap_or("");
+        let mut parts = auth_val.splitn(2, char::is_whitespace);
+        let scheme = parts.next().unwrap_or("");
+        let provided = parts.next().map(str::trim).unwrap_or("");
+        if !scheme.eq_ignore_ascii_case("bearer")
+            || !constant_time_eq(provided.as_bytes(), expected_token.as_bytes())
+        {
+            return Err(("401 Unauthorized", "Missing or invalid Bearer token"));
+        }
+    }
+
+    Ok(())
 }
 
 #[cfg(desktop)]
@@ -255,7 +468,17 @@ fn decode_chunked_body(raw: &[u8], max_bytes: usize) -> Option<Vec<u8>> {
 }
 
 #[cfg(desktop)]
-fn read_http_request(stream: &mut TcpStream) -> Option<(String, String, Vec<u8>)> {
+struct ParsedHttpRequest {
+    method: String,
+    path: String,
+    host: Option<String>,
+    origin: Option<String>,
+    authorization: Option<String>,
+    body: Vec<u8>,
+}
+
+#[cfg(desktop)]
+fn read_http_request(stream: &mut TcpStream) -> Option<ParsedHttpRequest> {
     let _ = stream.set_read_timeout(Some(Duration::from_secs(5)));
     let mut buf = Vec::with_capacity(4096);
     let mut tmp = [0u8; 2048];
@@ -287,14 +510,25 @@ fn read_http_request(stream: &mut TcpStream) -> Option<(String, String, Vec<u8>)
 
     let mut content_length: usize = 0;
     let mut is_chunked = false;
+    let mut host: Option<String> = None;
+    let mut origin: Option<String> = None;
+    let mut authorization: Option<String> = None;
     for line in lines {
         if let Some((k, v)) = line.split_once(':') {
-            if k.trim().eq_ignore_ascii_case("content-length") {
-                content_length = v.trim().parse::<usize>().unwrap_or(0);
-            } else if k.trim().eq_ignore_ascii_case("transfer-encoding")
-                && v.to_ascii_lowercase().contains("chunked")
+            let key = k.trim();
+            let val = v.trim();
+            if key.eq_ignore_ascii_case("content-length") {
+                content_length = val.parse::<usize>().unwrap_or(0);
+            } else if key.eq_ignore_ascii_case("transfer-encoding")
+                && val.to_ascii_lowercase().contains("chunked")
             {
                 is_chunked = true;
+            } else if key.eq_ignore_ascii_case("host") {
+                host = Some(val.to_string());
+            } else if key.eq_ignore_ascii_case("origin") {
+                origin = Some(val.to_string());
+            } else if key.eq_ignore_ascii_case("authorization") {
+                authorization = Some(val.to_string());
             }
         }
     }
@@ -308,7 +542,14 @@ fn read_http_request(stream: &mut TcpStream) -> Option<(String, String, Vec<u8>)
                 return None;
             }
             if let Some(decoded) = decode_chunked_body(&body, MAX_MCP_BODY_BYTES) {
-                return Some((method, path, decoded));
+                return Some(ParsedHttpRequest {
+                    method,
+                    path,
+                    host,
+                    origin,
+                    authorization,
+                    body: decoded,
+                });
             }
             match stream.read(&mut tmp) {
                 Ok(0) => return None,
@@ -334,7 +575,14 @@ fn read_http_request(stream: &mut TcpStream) -> Option<(String, String, Vec<u8>)
     }
     body.truncate(content_length);
 
-    Some((method, path, body))
+    Some(ParsedHttpRequest {
+        method,
+        path,
+        host,
+        origin,
+        authorization,
+        body,
+    })
 }
 
 #[cfg(desktop)]
@@ -635,10 +883,33 @@ fn handle_connection(
     app: tauri::AppHandle,
     pending: PendingMap,
     seq: u64,
+    port: u16,
+    expected_token: &str,
 ) {
-    let Some((method, path, body)) = read_http_request(&mut stream) else {
+    let Some(req_http) = read_http_request(&mut stream) else {
         return;
     };
+
+    if let Err((status, msg)) = validate_mcp_headers(
+        req_http.host.as_deref(),
+        req_http.origin.as_deref(),
+        req_http.authorization.as_deref(),
+        port,
+        expected_token,
+    ) {
+        let err = json!({ "error": msg });
+        write_http_response(
+            &mut stream,
+            status,
+            &[("Content-Type", "application/json")],
+            Some(&err.to_string()),
+        );
+        return;
+    }
+
+    let method = req_http.method;
+    let path = req_http.path;
+    let body = req_http.body;
 
     if method == "OPTIONS" {
         write_http_response(&mut stream, "204 No Content", &[("Allow", "POST, OPTIONS")], None);
@@ -815,7 +1086,7 @@ fn handle_connection(
 
 #[cfg(test)]
 mod tests {
-    use super::decode_chunked_body;
+    use super::{decode_chunked_body, validate_mcp_headers};
 
     #[test]
     fn decodes_single_and_multi_chunk_with_extensions() {
@@ -833,5 +1104,49 @@ mod tests {
 
         let incomplete = b"5\r\nhel";
         assert_eq!(decode_chunked_body(incomplete, 1024), None);
+    }
+
+    #[test]
+    fn validates_host_origin_and_bearer_token() {
+        let token = "0123456789abcdef0123456789abcdef";
+        assert!(validate_mcp_headers(
+            Some("127.0.0.1:3847"),
+            None,
+            Some("Bearer 0123456789abcdef0123456789abcdef"),
+            3847,
+            token
+        )
+        .is_ok());
+
+        // DNS rebinding Host rejected
+        assert!(validate_mcp_headers(
+            Some("evil.example:3847"),
+            None,
+            Some("Bearer 0123456789abcdef0123456789abcdef"),
+            3847,
+            token
+        )
+        .is_err());
+
+        // Foreign Origin rejected
+        assert!(validate_mcp_headers(
+            Some("localhost:3847"),
+            Some("https://evil.example"),
+            Some("Bearer 0123456789abcdef0123456789abcdef"),
+            3847,
+            token
+        )
+        .is_err());
+
+        // Missing or wrong Bearer token rejected
+        assert!(validate_mcp_headers(Some("127.0.0.1:3847"), None, None, 3847, token).is_err());
+        assert!(validate_mcp_headers(
+            Some("127.0.0.1:3847"),
+            None,
+            Some("Bearer wrong"),
+            3847,
+            token
+        )
+        .is_err());
     }
 }

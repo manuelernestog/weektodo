@@ -167,6 +167,7 @@ pub fn run() {
             mcp_server::mcp_start,
             mcp_server::mcp_stop,
             mcp_server::mcp_status,
+            mcp_server::mcp_regenerate_token,
             mcp_server::mcp_tool_response,
             sync_fs::sync_fs_list,
             sync_fs::sync_fs_read,

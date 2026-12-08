@@ -4,24 +4,7 @@
 		<meta charset="utf-8" />
 		<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
 		<title>WeekToDo</title>
-		<script>
-			try {
-				if (localStorage.getItem('weektodo_dark_mode') === 'true') {
-					document.documentElement.classList.add('dark');
-				}
-				const accent = localStorage.getItem('weektodo_accent_color');
-				if (
-					accent === 'blue' ||
-					accent === 'emerald' ||
-					accent === 'violet' ||
-					accent === 'amber' ||
-					accent === 'rose'
-				) {
-					document.documentElement.setAttribute('data-accent', accent);
-				}
-			} catch {
-			}
-		</script>
+		<script src="/theme-init.js"></script>
 		<style>
 			html,
 			body {

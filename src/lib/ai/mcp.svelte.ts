@@ -39,6 +39,7 @@ interface McpStatus {
 	running: boolean;
 	port: number;
 	url: string;
+	token?: string;
 }
 
 interface McpToolCallEvent {
@@ -84,6 +85,7 @@ class McpStore {
 	port = $state<number>(this.initial.port);
 	running = $state<boolean>(false);
 	url = $state<string>(`http://127.0.0.1:${this.initial.port}/mcp`);
+	token = $state<string>('');
 	busy = $state<boolean>(false);
 	error = $state<string | null>(null);
 	lastToolCall = $state<string | null>(null);
@@ -111,6 +113,7 @@ class McpStore {
 			const status = await invoke<McpStatus>('mcp_status');
 			this.running = status.running;
 			this.url = status.url;
+			if (status.token) this.token = status.token;
 			if (this.enabled && !status.running) {
 				await this.start();
 			}
@@ -133,6 +136,7 @@ class McpStore {
 			this.running = status.running;
 			this.port = status.port;
 			this.url = status.url;
+			if (status.token) this.token = status.token;
 			this.enabled = true;
 			this.persist();
 		} catch (err) {
@@ -153,6 +157,7 @@ class McpStore {
 			const status = await invoke<McpStatus>('mcp_stop');
 			this.running = status.running;
 			this.url = status.url;
+			if (status.token) this.token = status.token;
 			this.enabled = false;
 			this.persist();
 		} catch (err) {
@@ -183,13 +188,36 @@ class McpStore {
 		}
 	}
 
+	async regenerateToken(): Promise<void> {
+		if (!isTauriRuntime() || this.busy) return;
+		this.busy = true;
+		this.error = null;
+		try {
+			const status = await invoke<McpStatus>('mcp_regenerate_token');
+			this.running = status.running;
+			this.port = status.port;
+			this.url = status.url;
+			if (status.token) this.token = status.token;
+		} catch (err) {
+			this.error = err instanceof Error ? err.message : String(err);
+		} finally {
+			this.busy = false;
+		}
+	}
+
 	getClientConfigJson(): string {
+		const serverConfig: Record<string, unknown> = {
+			url: this.url
+		};
+		if (this.token) {
+			serverConfig.headers = {
+				Authorization: `Bearer ${this.token}`
+			};
+		}
 		return JSON.stringify(
 			{
 				mcpServers: {
-					weektodo: {
-						url: this.url
-					}
+					weektodo: serverConfig
 				}
 			},
 			null,
@@ -198,6 +226,9 @@ class McpStore {
 	}
 
 	getStdioBridgeCommand(): string {
+		if (this.token) {
+			return `npx -y mcp-remote ${this.url} --header "Authorization: Bearer ${this.token}"`;
+		}
 		return `npx -y mcp-remote ${this.url}`;
 	}
 
