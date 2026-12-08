@@ -33,6 +33,12 @@ import { toastStore } from './toast.svelte';
 import { uiStore } from './ui.svelte';
 
 const VIRTUAL_SUB_PREFIX = 'virtualsub:';
+const EMPTY_TASKS: Task[] = [];
+const EMPTY_LISTS: TaskList[] = [];
+
+function compareTasksByOrder(a: Task, b: Task): number {
+	return a.sortOrder - b.sortOrder || a.id.localeCompare(b.id);
+}
 
 function makeVirtualSubtaskId(ruleId: string, occurrenceDate: string, index: number): string {
 	return `${VIRTUAL_SUB_PREFIX}${ruleId}:${occurrenceDate}:${index}`;
@@ -75,6 +81,141 @@ class PlannerStore {
 		getWeekDays(this.anchorDate, uiStore.weekStartsOn, i18n.locale, uiStore.visibleDays)
 	);
 	weekRangeLabel = $derived(formatWeekRange(this.weekDays, i18n.locale));
+
+	private primaryTasksById = $derived.by(() => {
+		const map = new Map<string, Task>();
+		for (const t of this.linkedTasks) map.set(t.id, t);
+		for (const t of this.listTasks) map.set(t.id, t);
+		for (const t of this.weekTasks) map.set(t.id, t);
+		return map;
+	});
+
+	private rootTasksByDay = $derived.by(() => {
+		const map = new Map<string, Task[]>();
+		for (const t of this.weekTasks) {
+			if (t.parentId !== null || t.scheduledDate === null) continue;
+			let bucket = map.get(t.scheduledDate);
+			if (!bucket) {
+				bucket = [];
+				map.set(t.scheduledDate, bucket);
+			}
+			bucket.push(t);
+		}
+		for (const bucket of map.values()) {
+			bucket.sort(compareTasksByOrder);
+		}
+		return map;
+	});
+
+	private rootTasksByList = $derived.by(() => {
+		const map = new Map<string, Task[]>();
+		for (const t of this.listTasks) {
+			if (t.parentId !== null || t.listId === null) continue;
+			let bucket = map.get(t.listId);
+			if (!bucket) {
+				bucket = [];
+				map.set(t.listId, bucket);
+			}
+			bucket.push(t);
+		}
+		for (const bucket of map.values()) {
+			bucket.sort(compareTasksByOrder);
+		}
+		return map;
+	});
+
+	private subtasksByParent = $derived.by(() => {
+		const map = new Map<string, Task[]>();
+		const collectIfUnset = (source: Task[]) => {
+			if (source.length === 0) return;
+			const added = new Map<string, Task[]>();
+			for (const t of source) {
+				if (t.parentId === null || map.has(t.parentId)) continue;
+				let bucket = added.get(t.parentId);
+				if (!bucket) {
+					bucket = [];
+					added.set(t.parentId, bucket);
+				}
+				bucket.push(t);
+			}
+			for (const [parentId, bucket] of added) {
+				bucket.sort(compareTasksByOrder);
+				map.set(parentId, bucket);
+			}
+		};
+		collectIfUnset(this.weekTasks);
+		collectIfUnset(this.listTasks);
+		collectIfUnset(this.linkedTasks);
+		collectIfUnset(this.offscreenSubtasks);
+		return map;
+	});
+
+	private recurrenceRuleById = $derived.by(() => {
+		const map = new Map<string, RecurrenceRule>();
+		for (const r of this.recurrenceRules) map.set(r.id, r);
+		return map;
+	});
+
+	private listById = $derived.by(() => {
+		const map = new Map<string, TaskList>();
+		for (const l of this.allLists) map.set(l.id, l);
+		return map;
+	});
+
+	private spaceById = $derived.by(() => {
+		const map = new Map<string, Space>();
+		for (const s of this.spaces) map.set(s.id, s);
+		return map;
+	});
+
+	private listsBySpace = $derived.by(() => {
+		const map = new Map<string, TaskList[]>();
+		for (const l of this.allLists) {
+			if (l.spaceId === null) continue;
+			let bucket = map.get(l.spaceId);
+			if (!bucket) {
+				bucket = [];
+				map.set(l.spaceId, bucket);
+			}
+			bucket.push(l);
+		}
+		return map;
+	});
+
+	private mergedLinkedIndexes = $derived.by(() => {
+		const rootsByList = new Map<string, Task[]>();
+		const subtasksByParent = new Map<string, Task[]>();
+		const pool: Iterable<Task> =
+			this.linkedTasks.length === 0
+				? this.listTasks
+				: (() => {
+						const map = new Map<string, Task>();
+						for (const t of this.listTasks) map.set(t.id, t);
+						for (const t of this.linkedTasks) map.set(t.id, t);
+						return map.values();
+					})();
+		for (const t of pool) {
+			if (t.parentId === null) {
+				if (t.listId === null) continue;
+				let bucket = rootsByList.get(t.listId);
+				if (!bucket) {
+					bucket = [];
+					rootsByList.set(t.listId, bucket);
+				}
+				bucket.push(t);
+			} else {
+				let bucket = subtasksByParent.get(t.parentId);
+				if (!bucket) {
+					bucket = [];
+					subtasksByParent.set(t.parentId, bucket);
+				}
+				bucket.push(t);
+			}
+		}
+		for (const bucket of rootsByList.values()) bucket.sort(compareTasksByOrder);
+		for (const bucket of subtasksByParent.values()) bucket.sort(compareTasksByOrder);
+		return { rootsByList, subtasksByParent };
+	});
 
 	private async runAction<T>(fn: () => Promise<T>, mutates = true): Promise<T> {
 		this.error = null;
@@ -726,12 +867,12 @@ class PlannerStore {
 			if (pendingIds.length === 0) return;
 
 			await Promise.all(pendingIds.map((taskId) => commands.toggleTask(taskId, true)));
-			await Promise.all([this.refreshAllTaskViews(), this.refreshOverdueCount()]);
+			await this.refreshAllTaskViews();
 			toastStore.show(t('allTasksCompleted'), {
 				undoLabel: t('undo'),
 				onUndo: async () => {
 					await Promise.all(pendingIds.map((taskId) => commands.toggleTask(taskId, false)));
-					await Promise.all([this.refreshAllTaskViews(), this.refreshOverdueCount()]);
+					await this.refreshAllTaskViews();
 				}
 			});
 		});
@@ -767,7 +908,7 @@ class PlannerStore {
 				});
 			}
 
-			await Promise.all([this.refreshAllTaskViews(), this.refreshOverdueCount()]);
+			await this.refreshAllTaskViews();
 			toastStore.show(t('pendingTasksMoved'), {
 				undoLabel: t('undo'),
 				onUndo: async () => {
@@ -779,7 +920,7 @@ class PlannerStore {
 							durationMinutes: item.durationMinutes
 						});
 					}
-					await Promise.all([this.refreshAllTaskViews(), this.refreshOverdueCount()]);
+					await this.refreshAllTaskViews();
 				}
 			});
 		});
@@ -803,12 +944,12 @@ class PlannerStore {
 				}
 			}
 
-			await Promise.all([this.refreshAllTaskViews(), this.refreshOverdueCount()]);
+			await this.refreshAllTaskViews();
 			toastStore.show(t('allTasksCompleted'), {
 				undoLabel: t('undo'),
 				onUndo: async () => {
 					await Promise.all(completedIds.map((taskId) => commands.toggleTask(taskId, false)));
-					await Promise.all([this.refreshAllTaskViews(), this.refreshOverdueCount()]);
+					await this.refreshAllTaskViews();
 				}
 			});
 		});
@@ -904,14 +1045,14 @@ class PlannerStore {
 					commands.materializeRecurrenceOccurrence(v.ruleId, v.occurrenceDate, { isSkipped: true })
 				)
 			]);
-			await Promise.all([this.refreshAllTaskViews(), this.refreshOverdueCount()]);
+			await this.refreshAllTaskViews();
 
 			if (realIds.length > 0) {
 				toastStore.show(t('dayCleared'), {
 					undoLabel: t('undo'),
 					onUndo: async () => {
 						await Promise.all(realIds.map((taskId) => commands.restoreTask(taskId)));
-						await Promise.all([this.refreshAllTaskViews(), this.refreshOverdueCount()]);
+						await this.refreshAllTaskViews();
 					}
 				});
 			} else {
@@ -943,12 +1084,12 @@ class PlannerStore {
 			}
 
 			await Promise.all(completedIds.map((taskId) => commands.deleteTask(taskId)));
-			await Promise.all([this.refreshAllTaskViews(), this.refreshOverdueCount()]);
+			await this.refreshAllTaskViews();
 			toastStore.show(t('completedCleared'), {
 				undoLabel: t('undo'),
 				onUndo: async () => {
 					await Promise.all(completedIds.map((taskId) => commands.restoreTask(taskId)));
-					await Promise.all([this.refreshAllTaskViews(), this.refreshOverdueCount()]);
+					await this.refreshAllTaskViews();
 				}
 			});
 		});
@@ -1843,7 +1984,7 @@ class PlannerStore {
 
 	getRecurrenceRuleForTask(task: Task): RecurrenceRule | null {
 		if (!task.recurrenceId) return null;
-		return this.recurrenceRules.find((r) => r.id === task.recurrenceId) ?? null;
+		return this.recurrenceRuleById.get(task.recurrenceId) ?? null;
 	}
 
 	async rolloverOverdue(): Promise<number> {
@@ -1880,96 +2021,58 @@ class PlannerStore {
 	}
 
 	private findInPrimaryCaches(id: string): Task | null {
-		return (
-			this.weekTasks.find((t) => t.id === id) ??
-			this.listTasks.find((t) => t.id === id) ??
-			this.linkedTasks.find((t) => t.id === id) ??
-			null
-		);
+		return this.primaryTasksById.get(id) ?? null;
 	}
 
 	getTaskByIdFromCache(id: string): Task | null {
 		return (
-			this.findInPrimaryCaches(id) ??
+			this.primaryTasksById.get(id) ??
 			(this.offscreenTask?.id === id ? this.offscreenTask : null)
 		);
 	}
 
 	getSubtasksFromCache(parentId: string): Task[] {
-		const sortByOrder = (list: Task[]) =>
-			[...list].sort((a, b) => a.sortOrder - b.sortOrder || a.id.localeCompare(b.id));
-		const fromWeek = this.weekTasks.filter((t) => t.parentId === parentId);
-		if (fromWeek.length > 0) return sortByOrder(fromWeek);
-		const fromList = this.listTasks.filter((t) => t.parentId === parentId);
-		if (fromList.length > 0) return sortByOrder(fromList);
-		const fromLinked = this.linkedTasks.filter((t) => t.parentId === parentId);
-		if (fromLinked.length > 0) return sortByOrder(fromLinked);
-		return sortByOrder(this.offscreenSubtasks.filter((t) => t.parentId === parentId));
+		return this.subtasksByParent.get(parentId) ?? EMPTY_TASKS;
 	}
 
 	hasSubtasks(taskId: string): boolean {
-		return (
-			this.weekTasks.some((t) => t.parentId === taskId) ||
-			this.listTasks.some((t) => t.parentId === taskId) ||
-			this.linkedTasks.some((t) => t.parentId === taskId) ||
-			this.offscreenSubtasks.some((t) => t.parentId === taskId)
-		);
+		return this.subtasksByParent.has(taskId);
 	}
 
 	getSubtasksFor(parentId: string, source: Task[]): Task[] {
 		return source
 			.filter((t) => t.parentId === parentId)
-			.sort((a, b) => this.compareRootTasks(a, b));
-	}
-
-	private compareRootTasks(a: Task, b: Task): number {
-		return a.sortOrder - b.sortOrder || a.id.localeCompare(b.id);
+			.sort(compareTasksByOrder);
 	}
 
 	getRootTasksForDay(dateKey: string): Task[] {
-		return this.weekTasks
-			.filter((t) => t.parentId === null && t.scheduledDate === dateKey)
-			.sort((a, b) => this.compareRootTasks(a, b));
+		return this.rootTasksByDay.get(dateKey) ?? EMPTY_TASKS;
 	}
 
 	getRootTasksForList(listId: string): Task[] {
-		return this.listTasks
-			.filter((t) => t.parentId === null && t.listId === listId)
-			.sort((a, b) => this.compareRootTasks(a, b));
+		return this.rootTasksByList.get(listId) ?? EMPTY_TASKS;
 	}
 
 	getListTitleById(listId: string | null): string | null {
 		if (!listId) return null;
-		return this.allLists.find((l) => l.id === listId)?.title ?? null;
+		return this.listById.get(listId)?.title ?? null;
 	}
 
 	getSpaceTitleById(spaceId: string | null): string | null {
 		if (!spaceId) return null;
-		return this.spaces.find((s) => s.id === spaceId)?.title ?? null;
+		return this.spaceById.get(spaceId)?.title ?? null;
 	}
 
 	getListsInSpace(spaceId: string): TaskList[] {
-		return this.allLists.filter((l) => l.spaceId === spaceId);
-	}
-
-	private getMergedLinkedPool(): Task[] {
-		if (this.linkedTasks.length === 0) return this.listTasks;
-		const map = new Map<string, Task>();
-		for (const t of this.listTasks) map.set(t.id, t);
-		for (const t of this.linkedTasks) map.set(t.id, t);
-		return Array.from(map.values());
+		return this.listsBySpace.get(spaceId) ?? EMPTY_LISTS;
 	}
 
 	getRootTasksForLinkedList(listId: string): Task[] {
-		return this.getMergedLinkedPool()
-			.filter((t) => t.parentId === null && t.listId === listId)
-			.sort((a, b) => this.compareRootTasks(a, b));
+		return this.mergedLinkedIndexes.rootsByList.get(listId) ?? EMPTY_TASKS;
 	}
 
 	getSubtasksForLinkedTask(parentId: string): Task[] {
-		return this.getMergedLinkedPool()
-			.filter((t) => t.parentId === parentId)
-			.sort((a, b) => this.compareRootTasks(a, b));
+		return this.mergedLinkedIndexes.subtasksByParent.get(parentId) ?? EMPTY_TASKS;
 	}
 
 	getListProgress(listId: string): { completed: number; total: number } {

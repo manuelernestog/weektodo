@@ -342,4 +342,69 @@ describe('SqliteRepository', () => {
 		expect(applied).toBe(1);
 		expect(executed.some((q) => q.sql.includes('INSERT INTO spaces'))).toBe(true);
 	});
+
+	it('batches markSyncOpsSynced updates into chunks of 200 opIds', async () => {
+		const { db, executed } = createMockDb();
+		const repo = new SqliteRepository(db, 'device-test');
+
+		const opIds = Array.from({ length: 405 }, (_, i) => `op-${i}`);
+		await repo.markSyncOpsSynced(opIds, 999_999);
+
+		const updates = executed.filter((q) => q.sql.startsWith('UPDATE sync_oplog SET synced_at = $1'));
+		expect(updates).toHaveLength(3);
+		expect(updates[0].params).toHaveLength(201);
+		expect(updates[1].params).toHaveLength(201);
+		expect(updates[2].params).toHaveLength(6);
+		expect(updates[0].params[0]).toBe(999_999);
+	});
+
+	it('listOverdueTasks queries overdue roots with SQL and fetches subtasks in chunks', async () => {
+		const selects: RecordedQuery[] = [];
+		const overdueRow = {
+			id: 'overdue-1',
+			kind: 'task',
+			parent_id: null,
+			title: 'Overdue root',
+			notes: null,
+			completed: 0,
+			completed_at: null,
+			scheduled_date: '2026-12-05',
+			start_minute: null,
+			duration_minutes: null,
+			color: null,
+			reminder_at: null,
+			list_id: null,
+			linked_list_id: null,
+			linked_space_id: null,
+			recurrence_id: null,
+			occurrence_date: null,
+			is_skipped: 0,
+			sort_order: 1000,
+			updated_at: 1000,
+			deleted_at: null
+		};
+		const subRow = {
+			...overdueRow,
+			id: 'overdue-sub-1',
+			parent_id: 'overdue-1',
+			title: 'Overdue sub',
+			scheduled_date: null
+		};
+
+		const { db } = createMockDb({
+			onSelect: (sql, params) => {
+				selects.push({ sql, params });
+				if (sql.includes('scheduled_date < $1')) return [overdueRow];
+				if (sql.includes('parent_id IN ($1)')) return [subRow];
+				return [];
+			}
+		});
+		const repo = new SqliteRepository(db, 'device-test');
+
+		const tasks = await repo.listOverdueTasks('2026-12-08');
+		expect(tasks.map((t) => t.id)).toEqual(['overdue-1', 'overdue-sub-1']);
+		expect(selects).toHaveLength(2);
+		expect(selects[0].params).toEqual(['2026-12-08']);
+		expect(selects[1].params).toEqual(['overdue-1']);
+	});
 });

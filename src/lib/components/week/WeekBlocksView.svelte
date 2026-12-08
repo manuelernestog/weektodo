@@ -2,7 +2,7 @@
 	import { getContext, onMount } from 'svelte';
 	import AddKindToggle from '$lib/components/tasks/AddKindToggle.svelte';
 	import TaskItem from '$lib/components/tasks/TaskItem.svelte';
-	import { computeBlockLayouts } from '$lib/domain/block-layout';
+	import { computeBlockLayouts, type BlockLayout } from '$lib/domain/block-layout';
 	import { formatHourLabel } from '$lib/domain/dates';
 	import type { Task } from '$lib/domain/types';
 	import { t } from '$lib/i18n';
@@ -36,6 +36,7 @@
 	let hoveringHandleBlockId = $state<string | null>(null);
 	let justResized = $state(false);
 	let justResizedTimer: ReturnType<typeof setTimeout> | null = null;
+	let resizeStartedByPointer = false;
 
 	let nowMinutes = $state(new Date().getHours() * 60 + new Date().getMinutes());
 
@@ -82,13 +83,52 @@
 		);
 	}
 
+	type DayBlockData = {
+		rootTasks: Task[];
+		completableCount: number;
+		completedCount: number;
+		untimed: Task[];
+		timed: Task[];
+		layouts: Map<string, BlockLayout>;
+	};
+
+	const dayBlockDataByDate = $derived.by(() => {
+		const map = new Map<string, DayBlockData>();
+		for (const d of plannerStore.weekDays) {
+			const rootTasks = plannerStore.getRootTasksForDay(d.dateKey);
+			let completableCount = 0;
+			let completedCount = 0;
+			const untimed: Task[] = [];
+			const timed: Task[] = [];
+			for (const t of rootTasks) {
+				if (t.kind !== 'event') {
+					completableCount++;
+					if (t.completed) completedCount++;
+				}
+				if (isTaskVisible(t, d.dateKey)) {
+					if (t.startMinute === null) {
+						untimed.push(t);
+					} else {
+						timed.push(t);
+					}
+				}
+			}
+			map.set(d.dateKey, {
+				rootTasks,
+				completableCount,
+				completedCount,
+				untimed,
+				timed,
+				layouts: computeBlockLayouts(timed)
+			});
+		}
+		return map;
+	});
+
 	const maxUntimedRows = $derived.by(() => {
 		let max = 1;
-		for (const d of plannerStore.weekDays) {
-			const count = plannerStore
-				.getRootTasksForDay(d.dateKey)
-				.filter((t) => t.startMinute === null && isTaskVisible(t, d.dateKey)).length;
-			if (count > max) max = count;
+		for (const data of dayBlockDataByDate.values()) {
+			if (data.untimed.length > max) max = data.untimed.length;
 		}
 		return max;
 	});
@@ -203,7 +243,9 @@
 		event.preventDefault();
 		event.stopPropagation();
 		if (resizingBlockId === block.id && resizeEdge === edge) return;
-		if (typeof PointerEvent !== 'undefined' && event instanceof PointerEvent) {
+		const isPointer = typeof PointerEvent !== 'undefined' && event instanceof PointerEvent;
+		resizeStartedByPointer = isPointer;
+		if (isPointer) {
 			try {
 				(event.currentTarget as HTMLElement | null)?.setPointerCapture?.(event.pointerId);
 			} catch {
@@ -257,6 +299,7 @@
 
 		resizingBlockId = null;
 		resizeEdge = null;
+		resizeStartedByPointer = false;
 		resizePreviewStart = null;
 		resizePreviewDuration = null;
 
@@ -400,37 +443,51 @@
 </script>
 
 <svelte:window
-	onpointermove={handlePointerMove}
-	onmousemove={handlePointerMove}
+	onpointermove={(e) => {
+		if (resizingBlockId || touchDragPending || touchDragBlockId) {
+			handlePointerMove(e);
+		}
+	}}
+	onmousemove={(e) => {
+		if (resizingBlockId && !resizeStartedByPointer) {
+			handlePointerMove(e);
+		}
+	}}
 	onpointerup={() => {
-		void finishResize();
-		void finishTouchDrag();
+		if (resizingBlockId || touchDragPending || touchDragBlockId) {
+			void finishResize();
+			void finishTouchDrag();
+		}
 	}}
 	onmouseup={() => {
-		void finishResize();
-		void finishTouchDrag();
+		if (resizingBlockId && !resizeStartedByPointer) {
+			void finishResize();
+		}
 	}}
 	onpointercancel={(e) => {
-		if (e.pointerType !== 'mouse') {
+		if (e.pointerType !== 'mouse' && (resizingBlockId || touchDragPending || touchDragBlockId)) {
 			void finishResize();
 			void finishTouchDrag();
 		}
 	}}
 	onblur={() => {
-		void finishResize();
-		void finishTouchDrag();
+		if (resizingBlockId || touchDragPending || touchDragBlockId) {
+			void finishResize();
+			void finishTouchDrag();
+		}
 	}}
 />
 
-{#if selectedMobileDay}
-	{@const mDay = selectedMobileDay}
-	{@const mRootTasks = plannerStore.getRootTasksForDay(mDay.dateKey)}
-	{@const mCompletable = mRootTasks.filter((t) => t.kind !== 'event')}
-	{@const mCompleted = mCompletable.filter((t) => t.completed).length}
-	{@const mUntimed = mRootTasks.filter((t) => t.startMinute === null && isTaskVisible(t, mDay.dateKey))}
-	{@const mTimed = mRootTasks.filter((t) => t.startMinute !== null && isTaskVisible(t, mDay.dateKey))}
-	{@const mLayouts = computeBlockLayouts(mTimed)}
-	<div class="flex flex-1 min-h-0 flex-col sm:hidden">
+{#if uiStore.isMobile && !isPrintMode}
+	{#if selectedMobileDay}
+		{@const mDay = selectedMobileDay}
+		{@const mData = dayBlockDataByDate.get(mDay.dateKey)}
+		{@const mCompletableCount = mData?.completableCount ?? 0}
+		{@const mCompleted = mData?.completedCount ?? 0}
+		{@const mUntimed = mData?.untimed ?? []}
+		{@const mTimed = mData?.timed ?? []}
+		{@const mLayouts = mData?.layouts ?? computeBlockLayouts([])}
+		<div class="flex flex-1 min-h-0 flex-col">
 		<div
 			style="grid-template-columns: repeat({dayCount}, minmax(0, 1fr));"
 			class="grid gap-1 border-b border-border/60 bg-background px-3 py-2 text-center"
@@ -467,7 +524,7 @@
 					<DayHeaderTitle day={mDay} useHeading={true} />
 					{#if !uiStore.hideCompleted}
 						<span data-print-task-count class="font-mono text-xs text-muted-foreground tabular-nums">
-							{mCompleted}/{mCompletable.length}
+							{mCompleted}/{mCompletableCount}
 						</span>
 					{:else if mCompleted > 0}
 						{@const isPeeking = Boolean(showCompletedByDay[mDay.dateKey])}
@@ -495,7 +552,7 @@
 							{#each mUntimed as task (task.id)}
 								<TaskItem
 									{task}
-									subtasks={plannerStore.getSubtasksFor(task.id, plannerStore.weekTasks)}
+									subtasks={plannerStore.getSubtasksFromCache(task.id)}
 									compact={true}
 								/>
 							{/each}
@@ -634,11 +691,11 @@
 			</div>
 		</div>
 	</div>
-{/if}
-
+	{/if}
+{:else}
 <div
 	class={cn(
-		'hover-scrollbar hidden flex-1 min-h-0 flex-col overflow-auto print:overflow-hidden sm:flex',
+		'hover-scrollbar flex flex-1 min-h-0 flex-col overflow-auto print:overflow-hidden',
 		!isPaper && 'rounded-xl border border-border/80 bg-card shadow-xs'
 	)}
 >
@@ -661,9 +718,9 @@
 			class={cn('grid', isPaper && 'gap-3')}
 		>
 			{#each plannerStore.weekDays as day (day.dateKey)}
-				{@const dayRootTasks = plannerStore.getRootTasksForDay(day.dateKey)}
-				{@const dayCompletable = dayRootTasks.filter((t) => t.kind !== 'event')}
-				{@const completedCount = dayCompletable.filter((t) => t.completed).length}
+				{@const dayData = dayBlockDataByDate.get(day.dateKey)}
+				{@const dayCompletableCount = dayData?.completableCount ?? 0}
+				{@const completedCount = dayData?.completedCount ?? 0}
 				<div
 					class={cn(
 						'group/day flex items-center justify-between gap-1',
@@ -684,7 +741,7 @@
 								!isPrintMode && day.isToday ? 'font-medium text-foreground' : 'text-muted-foreground'
 							)}
 						>
-							{completedCount}/{dayCompletable.length}
+							{completedCount}/{dayCompletableCount}
 						</span>
 					{:else if completedCount > 0}
 						{@const isPeeking = Boolean(showCompletedByDay[day.dateKey])}
@@ -730,9 +787,7 @@
 			class={cn('grid', isPaper && 'gap-3')}
 		>
 			{#each plannerStore.weekDays as day (day.dateKey)}
-				{@const untimed = plannerStore
-					.getRootTasksForDay(day.dateKey)
-					.filter((t) => t.startMinute === null && isTaskVisible(t, day.dateKey))}
+				{@const untimed = dayBlockDataByDate.get(day.dateKey)?.untimed ?? []}
 				<div
 					role="region"
 					aria-label={`${t('untimed')} ${day.weekdayLabel} ${day.dayNumber}`}
@@ -787,7 +842,7 @@
 										<div data-print-task class="w-full min-w-0">
 											<TaskItem
 												task={rowTask}
-												subtasks={plannerStore.getSubtasksFor(rowTask.id, plannerStore.weekTasks)}
+												subtasks={plannerStore.getSubtasksFromCache(rowTask.id)}
 												compact={true}
 											/>
 										</div>
@@ -800,7 +855,7 @@
 							{#each untimed as task (task.id)}
 								<TaskItem
 									{task}
-									subtasks={plannerStore.getSubtasksFor(task.id, plannerStore.weekTasks)}
+									subtasks={plannerStore.getSubtasksFromCache(task.id)}
 									compact={true}
 								/>
 							{/each}
@@ -838,10 +893,9 @@
 			{/if}
 
 			{#each plannerStore.weekDays as day (day.dateKey)}
-				{@const timed = plannerStore
-					.getRootTasksForDay(day.dateKey)
-					.filter((t) => t.startMinute !== null && isTaskVisible(t, day.dateKey))}
-				{@const timedLayouts = computeBlockLayouts(timed)}
+				{@const dayData = dayBlockDataByDate.get(day.dateKey)}
+				{@const timed = dayData?.timed ?? []}
+				{@const timedLayouts = dayData?.layouts ?? computeBlockLayouts([])}
 				<div
 					class={cn(
 						'relative',
@@ -984,3 +1038,4 @@
 		</div>
 	</div>
 </div>
+{/if}

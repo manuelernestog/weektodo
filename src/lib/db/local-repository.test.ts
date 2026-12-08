@@ -270,4 +270,42 @@ describe('LocalRepository', () => {
 		await bus.restoreTask(created.id);
 		expect(mutations).toBe(3);
 	});
+
+	it('listOverdueTasks returns only pending overdue tasks and their non-deleted subtasks', async () => {
+		const repo = new LocalRepository();
+		await repo.init();
+
+		const overdueEarly = await repo.createTask({
+			title: 'Early overdue',
+			scheduledDate: '2026-12-01'
+		});
+		const overdueSub = await repo.createTask({
+			title: 'Subtask',
+			parentId: overdueEarly.id
+		});
+		const deletedSub = await repo.createTask({
+			title: 'Deleted sub',
+			parentId: overdueEarly.id
+		});
+		await repo.deleteTask(deletedSub.id);
+
+		const completedOverdue = await repo.createTask({
+			title: 'Done yesterday',
+			scheduledDate: '2026-12-07'
+		});
+		await repo.toggleTaskCompleted(completedOverdue.id, true);
+
+		await repo.createTask({
+			title: 'Past event',
+			kind: 'event',
+			scheduledDate: '2026-12-06'
+		});
+		await repo.createTask({
+			title: 'Today task',
+			scheduledDate: '2026-12-08'
+		});
+
+		const result = await repo.listOverdueTasks('2026-12-08');
+		expect(result.map((t) => t.id)).toEqual([overdueEarly.id, overdueSub.id]);
+	});
 });

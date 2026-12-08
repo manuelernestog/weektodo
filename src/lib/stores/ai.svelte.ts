@@ -383,7 +383,7 @@ class AiStore {
 		if (generation !== this.chatGeneration) return;
 
 		const cacheTitles = this.collectKnownTitles();
-		const history = this.messages.map((m) => this.formatHistoryMessage(m, cacheTitles));
+		const history = this.messages.slice(-8).map((m) => this.formatHistoryMessage(m, cacheTitles));
 
 		this.messages.push({
 			id: uuidv7(),
@@ -394,9 +394,12 @@ class AiStore {
 		this.isLoading = true;
 		this.loadingStatus = t('aiStatusReadingContext');
 		try {
-			const { contextJson, titles: dbTitles, upcomingDays } = await buildFullPlannerContext(
-				this.behavior
-			);
+			const {
+				contextJson,
+				titles: dbTitles,
+				upcomingDays,
+				preloaded
+			} = await buildFullPlannerContext(this.behavior);
 			if (generation !== this.chatGeneration) return;
 			const knownDaysByDate = new Map<string, AiDaySummary>();
 			for (const day of upcomingDays) {
@@ -416,7 +419,7 @@ class AiStore {
 					memoryMarkdown: this.memoryMarkdown,
 					signal: controller.signal,
 					onQuery: async (q) => {
-						const qr = await executeAiContextQuery(q, this.behavior);
+						const qr = await executeAiContextQuery(q, this.behavior, preloaded);
 						if (qr.days) {
 							for (const day of qr.days) {
 								knownDaysByDate.set(day.date, day);

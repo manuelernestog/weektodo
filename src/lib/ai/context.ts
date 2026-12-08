@@ -31,6 +31,32 @@ export type { AiDaySummary, AiDayTaskItem };
 const MAX_QUERY_RANGE_DAYS = 62;
 const VIRTUAL_SUB_PREFIX = 'virtualsub:';
 
+export interface AiPreloadedMetadata {
+	spaces?: Space[];
+	allLists?: TaskList[];
+	rules?: RecurrenceRule[];
+}
+
+function compactForJson(value: unknown): unknown {
+	if (Array.isArray(value)) {
+		return value.map(compactForJson);
+	}
+	if (value && typeof value === 'object') {
+		const out: Record<string, unknown> = {};
+		for (const [key, entry] of Object.entries(value)) {
+			if (entry === null || entry === undefined) continue;
+			if (key === 'subtasks' && Array.isArray(entry) && entry.length === 0) continue;
+			out[key] = compactForJson(entry);
+		}
+		return out;
+	}
+	return value;
+}
+
+function stringifyCompactJson(value: unknown): string {
+	return JSON.stringify(compactForJson(value));
+}
+
 export interface AiListSummary {
 	id: string;
 	title: string;
@@ -380,9 +406,8 @@ export async function queryOverdueTasks(
 	tasks: (AiDayTaskItem & { scheduledDate: string })[];
 	titles: Record<string, string>;
 }> {
-	const yesterday = addDays(today, -1);
 	const [raw, allLists, spaces] = await Promise.all([
-		commands.listWeekTasks('0000-01-01', yesterday),
+		commands.listOverdueTasks(today),
 		preloadedLists ? Promise.resolve(preloadedLists) : commands.listAllLists(),
 		preloadedSpaces ? Promise.resolve(preloadedSpaces) : commands.listSpaces()
 	]);
@@ -521,11 +546,16 @@ export async function queryListTasks(options: {
 	spaceId?: string | null;
 	spaceTitle?: string | null;
 	includeCompleted?: boolean;
+	preloadedLists?: TaskList[];
+	preloadedSpaces?: Space[];
 }): Promise<{
 	lists: AiListSummary[];
 	titles: Record<string, string>;
 }> {
-	const [allLists, spaces] = await Promise.all([commands.listAllLists(), commands.listSpaces()]);
+	const [allLists, spaces] = await Promise.all([
+		options.preloadedLists ? Promise.resolve(options.preloadedLists) : commands.listAllLists(),
+		options.preloadedSpaces ? Promise.resolve(options.preloadedSpaces) : commands.listSpaces()
+	]);
 	let targetLists = allLists;
 
 	if (options.listId || options.listTitle) {
@@ -560,6 +590,7 @@ export async function buildFullPlannerContext(behavior?: AiBehaviorConfig): Prom
 	contextJson: string;
 	titles: Record<string, string>;
 	upcomingDays: AiDaySummary[];
+	preloaded: Required<AiPreloadedMetadata>;
 }> {
 	const today = todayDateKey();
 	const nowMinute = getCurrentMinuteOfDay();
@@ -688,15 +719,17 @@ export async function buildFullPlannerContext(behavior?: AiBehaviorConfig): Prom
 	}
 
 	return {
-		contextJson: JSON.stringify(payload),
+		contextJson: stringifyCompactJson(payload),
 		titles,
-		upcomingDays: Array.from(knownDaysByDate.values())
+		upcomingDays: Array.from(knownDaysByDate.values()),
+		preloaded: { spaces, allLists, rules }
 	};
 }
 
 export async function executeAiContextQuery(
 	query: AiContextQuery,
-	behavior?: AiBehaviorConfig
+	behavior?: AiBehaviorConfig,
+	preloaded?: AiPreloadedMetadata
 ): Promise<{
 	resultJson: string;
 	titles: Record<string, string>;
@@ -706,7 +739,11 @@ export async function executeAiContextQuery(
 		const today = todayDateKey();
 		const nowMinute = getCurrentMinuteOfDay();
 		const effectiveBehavior = behavior ?? defaultAiBehavior();
-		const res = await queryScheduleRange(query.startDate, query.endDate);
+		const res = await queryScheduleRange(query.startDate, query.endDate, {
+			preloadedRules: preloaded?.rules,
+			preloadedLists: preloaded?.allLists,
+			preloadedSpaces: preloaded?.spaces
+		});
 		const analyzed = analyzeScheduleRange(res.days, effectiveBehavior, {
 			todayKey: today,
 			nowMinute,
@@ -715,7 +752,7 @@ export async function executeAiContextQuery(
 			respectCurrentTime: query.respectCurrentTime
 		});
 		return {
-			resultJson: JSON.stringify({
+			resultJson: stringifyCompactJson({
 				queryType: 'schedule_availability',
 				today,
 				currentTimeMinute: nowMinute,
@@ -744,12 +781,16 @@ export async function executeAiContextQuery(
 		};
 	}
 	if (query.type === 'schedule_range') {
-		const res = await queryScheduleRange(query.startDate, query.endDate);
+		const res = await queryScheduleRange(query.startDate, query.endDate, {
+			preloadedRules: preloaded?.rules,
+			preloadedLists: preloaded?.allLists,
+			preloadedSpaces: preloaded?.spaces
+		});
 		const totalTasks = res.days.reduce((sum, d) => sum + d.taskCount, 0);
 		if (res.days.length > 14) {
 			const nonEmptyDays = res.days.filter((d) => d.taskCount > 0);
 			return {
-				resultJson: JSON.stringify({
+				resultJson: stringifyCompactJson({
 					queryType: 'schedule_range',
 					startDate: res.startDate,
 					endDate: res.endDate,
@@ -763,7 +804,7 @@ export async function executeAiContextQuery(
 			};
 		}
 		return {
-			resultJson: JSON.stringify({
+			resultJson: stringifyCompactJson({
 				queryType: 'schedule_range',
 				startDate: res.startDate,
 				endDate: res.endDate,
@@ -781,10 +822,12 @@ export async function executeAiContextQuery(
 			listTitle: query.listTitle,
 			spaceId: query.spaceId,
 			spaceTitle: query.spaceTitle,
-			includeCompleted: query.includeCompleted
+			includeCompleted: query.includeCompleted,
+			preloadedLists: preloaded?.allLists,
+			preloadedSpaces: preloaded?.spaces
 		});
 		return {
-			resultJson: JSON.stringify({
+			resultJson: stringifyCompactJson({
 				queryType: 'list_tasks',
 				includeCompleted: Boolean(query.includeCompleted),
 				lists: res.lists
@@ -794,9 +837,9 @@ export async function executeAiContextQuery(
 	}
 
 	if (query.type === 'overdue_tasks') {
-		const res = await queryOverdueTasks(todayDateKey());
+		const res = await queryOverdueTasks(todayDateKey(), preloaded?.allLists, preloaded?.spaces);
 		return {
-			resultJson: JSON.stringify({
+			resultJson: stringifyCompactJson({
 				queryType: 'overdue_tasks',
 				count: res.count,
 				tasks: res.tasks
@@ -818,7 +861,7 @@ export async function executeAiContextQuery(
 	}
 
 	return {
-		resultJson: JSON.stringify({
+		resultJson: stringifyCompactJson({
 			queryType: 'search_tasks',
 			query: query.query,
 			tasks: searchRes.tasks.map((m) => ({

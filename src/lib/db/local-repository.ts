@@ -718,6 +718,32 @@ export class LocalRepository implements DbRepository {
 		).length;
 	}
 
+	async listOverdueTasks(todayDate: string): Promise<Task[]> {
+		const roots = this.state.tasks
+			.filter(
+				(t) =>
+					t.deletedAt === null &&
+					t.parentId === null &&
+					t.kind !== 'event' &&
+					!t.completed &&
+					!t.isSkipped &&
+					t.scheduledDate !== null &&
+					t.scheduledDate < todayDate
+			)
+			.sort(
+				(a, b) =>
+					(a.scheduledDate ?? '').localeCompare(b.scheduledDate ?? '') ||
+					a.sortOrder - b.sortOrder ||
+					a.id.localeCompare(b.id)
+			);
+		if (roots.length === 0) return [];
+		const rootIds = new Set(roots.map((r) => r.id));
+		const subtasks = this.state.tasks
+			.filter((t) => t.deletedAt === null && t.parentId !== null && rootIds.has(t.parentId))
+			.sort((a, b) => a.sortOrder - b.sortOrder || a.id.localeCompare(b.id));
+		return [...roots, ...subtasks].map((t) => structuredClone(t));
+	}
+
 	async rolloverOverdueTasks(todayDate: string): Promise<number> {
 		const now = nowUtcMs();
 		let moved = 0;

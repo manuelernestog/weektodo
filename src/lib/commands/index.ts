@@ -53,6 +53,7 @@ export interface AppCommands {
 	deleteTask(taskId: string): Promise<void>;
 	restoreTask(taskId: string): Promise<void>;
 	countOverdueTasks(todayDate: string): Promise<number>;
+	listOverdueTasks(todayDate: string): Promise<Task[]>;
 	rolloverOverdueTasks(todayDate: string): Promise<number>;
 	exportBackup(): Promise<BackupPayload>;
 	importBackup(payload: BackupPayload): Promise<ImportBackupResult>;
@@ -133,6 +134,7 @@ export function createCommandBus(ctx: CommandContext): AppCommands {
 		deleteTask: async (taskId) => mutate(async () => (await ctx.getRepo()).deleteTask(taskId)),
 		restoreTask: async (taskId) => mutate(async () => (await ctx.getRepo()).restoreTask(taskId)),
 		countOverdueTasks: async (todayDate) => (await ctx.getRepo()).countOverdueTasks(todayDate),
+		listOverdueTasks: async (todayDate) => (await ctx.getRepo()).listOverdueTasks(todayDate),
 		rolloverOverdueTasks: async (todayDate) =>
 			mutate(async () => (await ctx.getRepo()).rolloverOverdueTasks(todayDate)),
 		exportBackup: async () => (await ctx.getRepo()).exportBackupData(),

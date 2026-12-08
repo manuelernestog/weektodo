@@ -5,6 +5,7 @@ use serde::Serialize;
 use std::collections::HashSet;
 use std::io::{Read, Write};
 use std::net::TcpListener;
+use std::sync::OnceLock;
 use std::time::{Duration, Instant};
 use tauri_plugin_opener::OpenerExt;
 
@@ -22,12 +23,33 @@ pub struct OAuthCallbackPayload {
     pub redirect_uri: String,
 }
 
-fn build_client() -> Result<Client, String> {
-    Client::builder()
-        .timeout(Duration::from_secs(30))
-        .redirect(Policy::none())
-        .build()
-        .map_err(|e| format!("Error creando cliente HTTP: {}", e))
+static WEBDAV_CLIENT: OnceLock<Result<Client, String>> = OnceLock::new();
+static GENERAL_HTTP_CLIENT: OnceLock<Result<Client, String>> = OnceLock::new();
+
+fn webdav_client() -> Result<&'static Client, String> {
+    WEBDAV_CLIENT
+        .get_or_init(|| {
+            Client::builder()
+                .connect_timeout(Duration::from_secs(15))
+                .timeout(Duration::from_secs(30))
+                .redirect(Policy::none())
+                .build()
+                .map_err(|e| format!("Error creando cliente HTTP: {}", e))
+        })
+        .as_ref()
+        .map_err(Clone::clone)
+}
+
+fn general_http_client() -> Result<&'static Client, String> {
+    GENERAL_HTTP_CLIENT
+        .get_or_init(|| {
+            Client::builder()
+                .connect_timeout(Duration::from_secs(15))
+                .build()
+                .map_err(|e| format!("Error creando cliente HTTP: {}", e))
+        })
+        .as_ref()
+        .map_err(Clone::clone)
 }
 
 fn validate_http_url(url: &str) -> Result<(), String> {
@@ -229,7 +251,7 @@ pub async fn sync_webdav_test(
     password: String,
 ) -> Result<(), String> {
     let base = normalize_base_url(&base_url)?;
-    let client = build_client()?;
+    let client = webdav_client()?;
     let propfind = Method::from_bytes(b"PROPFIND").map_err(|e| e.to_string())?;
     let url = format!("{}/", base);
     let resp = apply_basic_auth(client.request(propfind, &url), &username, &password)
@@ -257,7 +279,7 @@ pub async fn sync_webdav_list(
 ) -> Result<Vec<String>, String> {
     let base = normalize_base_url(&base_url)?;
     let base_path = url_path_only(&base).trim_end_matches('/').to_string();
-    let client = build_client()?;
+    let client = webdav_client()?;
     let propfind = Method::from_bytes(b"PROPFIND").map_err(|e| e.to_string())?;
 
     let clean_prefix = prefix.trim_matches('/').to_string();
@@ -367,7 +389,7 @@ pub async fn sync_webdav_read(
     if encoded.is_empty() {
         return Err("Ruta WebDAV vacía.".to_string());
     }
-    let client = build_client()?;
+    let client = webdav_client()?;
     let url = format!("{}/{}", base, encoded);
     let resp = apply_basic_auth(client.get(&url), &username, &password)
         .send()
@@ -413,8 +435,8 @@ pub async fn sync_webdav_write(
     if encoded.is_empty() {
         return Err("Ruta WebDAV vacía.".to_string());
     }
-    let client = build_client()?;
-    ensure_webdav_parent_dirs(&client, &base, &username, &password, &path).await?;
+    let client = webdav_client()?;
+    ensure_webdav_parent_dirs(client, &base, &username, &password, &path).await?;
 
     let url = format!("{}/{}", base, encoded);
     let resp = apply_basic_auth(client.put(&url), &username, &password)
@@ -445,7 +467,7 @@ pub async fn sync_webdav_delete(
     if encoded.is_empty() {
         return Ok(());
     }
-    let client = build_client()?;
+    let client = webdav_client()?;
     let url = format!("{}/{}", base, encoded);
     let resp = apply_basic_auth(client.delete(&url), &username, &password)
         .send()
@@ -471,11 +493,7 @@ pub async fn sync_http_request(
     timeout_secs: Option<u64>,
 ) -> Result<HttpResponsePayload, String> {
     validate_http_url(&url)?;
-    let client = Client::builder()
-        .connect_timeout(Duration::from_secs(15))
-        .timeout(Duration::from_secs(timeout_secs.unwrap_or(180)))
-        .build()
-        .map_err(|e| format!("Error creando cliente HTTP: {}", e))?;
+    let client = general_http_client()?;
     let parsed_method = Method::from_bytes(method.trim().to_ascii_uppercase().as_bytes())
         .map_err(|e| format!("Método HTTP inválido: {}", e))?;
 
@@ -488,7 +506,10 @@ pub async fn sync_http_request(
         header_map.insert(name, val);
     }
 
-    let mut req = client.request(parsed_method, url.trim()).headers(header_map);
+    let mut req = client
+        .request(parsed_method, url.trim())
+        .timeout(Duration::from_secs(timeout_secs.unwrap_or(180)))
+        .headers(header_map);
     if let Some(bytes) = body {
         req = req.body(bytes);
     }

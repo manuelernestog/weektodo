@@ -284,83 +284,85 @@
 <div class={cn('flex h-dvh flex-col overflow-hidden bg-background print:hidden', isResizing && 'select-none')}>
 	<TopNavbar />
 
-	<main
-		bind:this={splitContainer}
-		class={cn(
-			'hidden min-h-0 flex-1 flex-col print:flex sm:flex',
-			uiStore.uiStyle === 'paper' ? 'bg-background' : 'bg-muted/35 dark:bg-background'
-		)}
-	>
-		{#if uiStore.layoutMode === 'week'}
-			<div class="min-h-0 flex-1">
-				<WeekPanel mode={uiStore.weekViewMode} />
-			</div>
-		{:else if uiStore.layoutMode === 'lists'}
-			<div class="min-h-0 flex-1">
-				<ListsPanel />
-			</div>
-		{:else}
-			<div
-				class={cn(
-					'min-h-0',
-					!hasDraggedSplit &&
-						'transition-[flex-basis] duration-200 ease-out motion-reduce:transition-none'
-				)}
-				style="flex: 0 0 {uiStore.splitRatio * 100}%"
-			>
-				<WeekPanel mode={uiStore.weekViewMode} />
-			</div>
-			<div
-				role="separator"
-				aria-orientation="horizontal"
-				aria-label={t('resizePanels')}
-				onpointerdown={startSplitResize}
-				ondblclick={resetSplitRatio}
-				class={cn(
-					'group flex shrink-0 cursor-row-resize items-center justify-center bg-transparent print:hidden',
-					uiStore.uiStyle === 'paper' ? 'mx-4 h-7 sm:mx-6' : 'h-2.5'
-				)}
-			>
-				{#if uiStore.uiStyle === 'paper'}
-					<span
-						class={cn(
-							'h-px w-full bg-foreground/15 transition-colors group-hover:h-[2px] group-hover:bg-foreground/35',
-							isResizing && 'h-[2px] bg-primary/60'
-						)}
-					></span>
-				{:else}
-					<span
-						class={cn(
-							'h-1 w-12 rounded-full bg-border/80 transition-colors group-hover:bg-foreground/35',
-							isResizing && 'bg-primary/60'
-						)}
-					></span>
-				{/if}
-			</div>
-			<div class="min-h-0 flex-1">
-				<ListsPanel />
-			</div>
-		{/if}
-	</main>
+	{#if !uiStore.isMobile}
+		<main
+			bind:this={splitContainer}
+			class={cn(
+				'flex min-h-0 flex-1 flex-col print:flex',
+				uiStore.uiStyle === 'paper' ? 'bg-background' : 'bg-muted/35 dark:bg-background'
+			)}
+		>
+			{#if uiStore.layoutMode === 'week'}
+				<div class="min-h-0 flex-1">
+					<WeekPanel mode={uiStore.weekViewMode} />
+				</div>
+			{:else if uiStore.layoutMode === 'lists'}
+				<div class="min-h-0 flex-1">
+					<ListsPanel />
+				</div>
+			{:else}
+				<div
+					class={cn(
+						'min-h-0',
+						!hasDraggedSplit &&
+							'transition-[flex-basis] duration-200 ease-out motion-reduce:transition-none'
+					)}
+					style="flex: 0 0 {uiStore.splitRatio * 100}%"
+				>
+					<WeekPanel mode={uiStore.weekViewMode} />
+				</div>
+				<div
+					role="separator"
+					aria-orientation="horizontal"
+					aria-label={t('resizePanels')}
+					onpointerdown={startSplitResize}
+					ondblclick={resetSplitRatio}
+					class={cn(
+						'group flex shrink-0 cursor-row-resize items-center justify-center bg-transparent print:hidden',
+						uiStore.uiStyle === 'paper' ? 'mx-4 h-7 sm:mx-6' : 'h-2.5'
+					)}
+				>
+					{#if uiStore.uiStyle === 'paper'}
+						<span
+							class={cn(
+								'h-px w-full bg-foreground/15 transition-colors group-hover:h-[2px] group-hover:bg-foreground/35',
+								isResizing && 'h-[2px] bg-primary/60'
+							)}
+						></span>
+					{:else}
+						<span
+							class={cn(
+								'h-1 w-12 rounded-full bg-border/80 transition-colors group-hover:bg-foreground/35',
+								isResizing && 'bg-primary/60'
+							)}
+						></span>
+					{/if}
+				</div>
+				<div class="min-h-0 flex-1">
+					<ListsPanel />
+				</div>
+			{/if}
+		</main>
+	{:else}
+		<main
+			class={cn(
+				'flex min-h-0 flex-1 flex-col print:hidden',
+				uiStore.uiStyle === 'paper' ? 'bg-background' : 'bg-muted/35 dark:bg-background'
+			)}
+		>
+			{#if uiStore.mobileTab === 'week'}
+				<div class="min-h-0 flex-1">
+					<WeekPanel mode={uiStore.weekViewMode} />
+				</div>
+			{:else}
+				<div class="min-h-0 flex-1">
+					<ListsPanel />
+				</div>
+			{/if}
+		</main>
 
-	<main
-		class={cn(
-			'flex min-h-0 flex-1 flex-col print:hidden sm:hidden',
-			uiStore.uiStyle === 'paper' ? 'bg-background' : 'bg-muted/35 dark:bg-background'
-		)}
-	>
-		{#if uiStore.mobileTab === 'week'}
-			<div class="min-h-0 flex-1">
-				<WeekPanel mode={uiStore.weekViewMode} />
-			</div>
-		{:else}
-			<div class="min-h-0 flex-1">
-				<ListsPanel />
-			</div>
-		{/if}
-	</main>
-
-	<MobileNavPill />
+		<MobileNavPill />
+	{/if}
 
 	<TaskDetailSheet />
 	<RecurringDeleteDialog />

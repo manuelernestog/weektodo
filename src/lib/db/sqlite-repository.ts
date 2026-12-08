@@ -1173,6 +1173,43 @@ export class SqliteRepository implements DbRepository {
 		return rows[0]?.cnt ?? 0;
 	}
 
+	async listOverdueTasks(todayDate: string): Promise<Task[]> {
+		const db = this.requireDb();
+		const roots = await db.select<TaskRow[]>(
+			`SELECT * FROM tasks
+			 WHERE deleted_at IS NULL
+			   AND parent_id IS NULL
+			   AND kind = 'task'
+			   AND completed = 0
+			   AND is_skipped = 0
+			   AND scheduled_date IS NOT NULL
+			   AND scheduled_date < $1
+			 ORDER BY scheduled_date ASC, sort_order ASC, id ASC`,
+			[todayDate]
+		);
+		if (roots.length === 0) return [];
+
+		const rootIds = roots.map((r) => r.id);
+		const subtasks: Task[] = [];
+		const chunkSize = 200;
+		for (let i = 0; i < rootIds.length; i += chunkSize) {
+			const chunk = rootIds.slice(i, i + chunkSize);
+			const placeholders = chunk.map((_, idx) => `$${idx + 1}`).join(', ');
+			const rows = await db.select<TaskRow[]>(
+				`SELECT * FROM tasks
+				 WHERE deleted_at IS NULL
+				   AND parent_id IN (${placeholders})
+				 ORDER BY sort_order ASC, id ASC`,
+				chunk
+			);
+			for (const row of rows) {
+				subtasks.push(mapTask(row));
+			}
+		}
+
+		return [...roots.map(mapTask), ...subtasks];
+	}
+
 	async rolloverOverdueTasks(todayDate: string): Promise<number> {
 		return this.withWriteLock(async () => {
 			const db = this.requireDb();
@@ -2088,10 +2125,18 @@ export class SqliteRepository implements DbRepository {
 
 	async markSyncOpsSynced(opIds: string[], syncedAt: number): Promise<void> {
 		if (opIds.length === 0) return;
-		const db = this.requireDb();
-		for (const opId of opIds) {
-			await db.execute('UPDATE sync_oplog SET synced_at = $1 WHERE op_id = $2', [syncedAt, opId]);
-		}
+		await this.withWriteLock(async () => {
+			const db = this.requireDb();
+			const chunkSize = 200;
+			for (let i = 0; i < opIds.length; i += chunkSize) {
+				const chunk = opIds.slice(i, i + chunkSize);
+				const placeholders = chunk.map((_, idx) => `$${idx + 2}`).join(', ');
+				await db.execute(
+					`UPDATE sync_oplog SET synced_at = $1 WHERE op_id IN (${placeholders})`,
+					[syncedAt, ...chunk]
+				);
+			}
+		});
 	}
 
 	private async rowExists(table: 'spaces' | 'lists' | 'recurrence_rules' | 'tasks', id: string): Promise<boolean> {

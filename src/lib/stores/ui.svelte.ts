@@ -268,6 +268,11 @@ class UiStore {
 	tourForceAddVisible = $state<boolean>(false);
 	tourOpenDropdown = $state<'planner' | 'board' | null>(null);
 	todayKey = $state<string>(todayDateKey());
+	isMobile = $state<boolean>(
+		typeof window !== 'undefined' && typeof window.matchMedia === 'function'
+			? window.matchMedia('(max-width: 639px)').matches
+			: false
+	);
 
 	get showPlanner(): boolean {
 		return this.layoutMode !== 'lists';
@@ -288,6 +293,13 @@ class UiStore {
 			}
 		}
 		if (typeof window !== 'undefined') {
+			if (typeof window.matchMedia === 'function') {
+				const mq = window.matchMedia('(max-width: 639px)');
+				this.isMobile = mq.matches;
+				mq.addEventListener('change', (e) => {
+					this.isMobile = e.matches;
+				});
+			}
 			setInterval(() => {
 				const next = todayDateKey();
 				if (next !== this.todayKey) {

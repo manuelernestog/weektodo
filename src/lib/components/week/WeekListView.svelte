@@ -268,7 +268,7 @@
           >
             {#each visibleTasks as task (task.id)}
               <div animate:flip={{ duration: 200 }} data-print-task>
-                <TaskItem {task} subtasks={plannerStore.getSubtasksFor(task.id, plannerStore.weekTasks)} />
+                <TaskItem {task} subtasks={plannerStore.getSubtasksFromCache(task.id)} />
               </div>
             {/each}
 

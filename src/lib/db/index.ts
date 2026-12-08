@@ -167,6 +167,7 @@ export interface DbRepository {
 	deleteTask(taskId: string): Promise<void>;
 	restoreTask(taskId: string): Promise<void>;
 	countOverdueTasks(todayDate: string): Promise<number>;
+	listOverdueTasks(todayDate: string): Promise<Task[]>;
 	rolloverOverdueTasks(todayDate: string): Promise<number>;
 	exportBackupData(): Promise<BackupPayload>;
 	importBackupData(payload: BackupPayload): Promise<ImportBackupResult>;
