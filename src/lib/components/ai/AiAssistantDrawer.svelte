@@ -597,32 +597,28 @@
 					{#each aiStore.messages as msg (msg.id)}
 						{#if msg.role === 'user'}
 							<div class="flex justify-end">
-								<div class="max-w-[85%] rounded-xl bg-primary px-3 py-2 text-xs text-primary-foreground">
+								<div class="max-w-[85%] rounded-xl border bg-muted/70 px-3 py-2 text-xs text-foreground">
 									<p class="whitespace-pre-wrap">{msg.content}</p>
 								</div>
 							</div>
 						{:else}
 							<div class="space-y-2">
 								{#if msg.content && msg.content !== '...'}
-									<div class="group relative rounded-xl border bg-card px-3 py-2.5">
+									<div class="group relative rounded-xl border bg-card py-2.5 pl-3 pr-9">
+										<button
+											type="button"
+											title={copiedMessageId === msg.id ? t('aiCopiedReply') : t('aiCopyReply')}
+											aria-label={copiedMessageId === msg.id ? t('aiCopiedReply') : t('aiCopyReply')}
+											onclick={() => void copyAssistantMessage(msg)}
+											class="absolute top-2 right-2 inline-flex size-6 items-center justify-center rounded-md text-muted-foreground/60 transition-colors hover:bg-accent hover:text-foreground cursor-pointer"
+										>
+											{#if copiedMessageId === msg.id}
+												<Check class="size-3.5 text-emerald-600 dark:text-emerald-400" />
+											{:else}
+												<Copy class="size-3.5" />
+											{/if}
+										</button>
 										<AiMarkdownMessage content={msg.content} />
-										<div class="mt-1.5 flex justify-end">
-											<button
-												type="button"
-												title={copiedMessageId === msg.id ? t('aiCopiedReply') : t('aiCopyReply')}
-												aria-label={copiedMessageId === msg.id ? t('aiCopiedReply') : t('aiCopyReply')}
-												onclick={() => void copyAssistantMessage(msg)}
-												class="inline-flex items-center gap-1 rounded px-1.5 py-0.5 text-[10px] text-muted-foreground transition-colors hover:bg-accent hover:text-foreground cursor-pointer"
-											>
-												{#if copiedMessageId === msg.id}
-													<Check class="size-3 text-emerald-600 dark:text-emerald-400" />
-													<span>{t('aiCopiedReply')}</span>
-												{:else}
-													<Copy class="size-3" />
-													<span>{t('aiCopyReply')}</span>
-												{/if}
-											</button>
-										</div>
 									</div>
 								{/if}
 
