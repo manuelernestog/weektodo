@@ -7,6 +7,7 @@
 	import Upload from 'lucide-svelte/icons/upload';
 	import { onMount } from 'svelte';
 	import { Button } from '$lib/components/ui/button';
+	import ConfirmDialog from '$lib/components/ui/ConfirmDialog.svelte';
 	import { Switch } from '$lib/components/ui/switch';
 	import { isTauriRuntime } from '$lib/db';
 	import { todayDateKey } from '$lib/domain/dates';
@@ -47,19 +48,6 @@
 	function formatTimestamp(ts: number | null): string {
 		if (!ts) return t('autoBackupNever');
 		return new Date(ts).toLocaleString(i18n.locale === 'es' ? 'es' : 'en');
-	}
-
-	function handleWindowKeydown(event: KeyboardEvent) {
-		if (event.key !== 'Escape') return;
-		if (pendingRestorePath && !restoring) {
-			event.preventDefault();
-			event.stopImmediatePropagation();
-			pendingRestorePath = null;
-		} else if (confirmResetConfigOpen && !resettingConfig) {
-			event.preventDefault();
-			event.stopImmediatePropagation();
-			confirmResetConfigOpen = false;
-		}
 	}
 
 	function formatBytes(bytes: number): string {
@@ -490,91 +478,22 @@
 	</div>
 </div>
 
-<svelte:window onkeydown={handleWindowKeydown} />
+<ConfirmDialog
+	open={confirmResetConfigOpen}
+	title={t('resetConfigConfirmTitle')}
+	description={t('resetConfigConfirmDesc')}
+	confirmLabel={t('resetConfigConfirmBtn')}
+	busy={resettingConfig}
+	onCancel={() => (confirmResetConfigOpen = false)}
+	onConfirm={() => void handleConfirmResetConfig()}
+/>
 
-{#if confirmResetConfigOpen}
-	<div class="fixed inset-0 z-50 flex items-center justify-center p-4">
-		<button
-			type="button"
-			aria-label={t('cancel')}
-			onclick={() => {
-				if (!resettingConfig) confirmResetConfigOpen = false;
-			}}
-			class="fixed inset-0 bg-black/45 backdrop-blur-[1px]"
-		></button>
-		<div
-			role="alertdialog"
-			aria-modal="true"
-			aria-label={t('resetConfigConfirmTitle')}
-			class="relative z-10 w-full max-w-sm space-y-3 rounded-xl border bg-background p-4 shadow-2xl"
-		>
-			<div class="space-y-1">
-				<h4 class="text-sm font-semibold">{t('resetConfigConfirmTitle')}</h4>
-				<p class="text-xs leading-relaxed text-muted-foreground">{t('resetConfigConfirmDesc')}</p>
-			</div>
-			<div class="flex justify-end gap-2">
-				<Button
-					variant="ghost"
-					size="sm"
-					class="h-8 text-xs"
-					disabled={resettingConfig}
-					onclick={() => (confirmResetConfigOpen = false)}
-				>
-					{t('cancel')}
-				</Button>
-				<Button
-					variant="default"
-					size="sm"
-					class="h-8 text-xs"
-					disabled={resettingConfig}
-					onclick={() => void handleConfirmResetConfig()}
-				>
-					{t('resetConfigConfirmBtn')}
-				</Button>
-			</div>
-		</div>
-	</div>
-{/if}
-
-{#if pendingRestorePath}
-	<div class="fixed inset-0 z-50 flex items-center justify-center p-4">
-		<button
-			type="button"
-			aria-label={t('cancel')}
-			onclick={() => {
-				if (!restoring) pendingRestorePath = null;
-			}}
-			class="fixed inset-0 bg-black/45 backdrop-blur-[1px]"
-		></button>
-		<div
-			role="alertdialog"
-			aria-modal="true"
-			class="relative z-10 w-full max-w-sm space-y-3 rounded-xl border bg-background p-4 shadow-2xl"
-		>
-			<div class="space-y-1">
-				<h4 class="text-sm font-semibold">{t('restoreConfirmTitle')}</h4>
-				<p class="text-xs text-muted-foreground">{t('restoreConfirmDesc')}</p>
-			</div>
-			<div class="flex justify-end gap-2">
-				<Button
-					variant="ghost"
-					size="sm"
-					class="h-8 text-xs"
-					disabled={restoring}
-					onclick={() => (pendingRestorePath = null)}
-				>
-					{t('cancel')}
-				</Button>
-				<Button
-					variant="default"
-					size="sm"
-					class="h-8 text-xs"
-					disabled={restoring}
-					onclick={() => void handleConfirmRestore()}
-				>
-					{t('restoreConfirmBtn')}
-				</Button>
-			</div>
-		</div>
-	</div>
-{/if}
+<ConfirmDialog
+	open={Boolean(pendingRestorePath)}
+	title={t('restoreConfirmTitle')}
+	description={t('restoreConfirmDesc')}
+	confirmLabel={t('restoreConfirmBtn')}
+	busy={restoring}
+	onCancel={() => (pendingRestorePath = null)}
+	onConfirm={() => void handleConfirmRestore()}
+/>

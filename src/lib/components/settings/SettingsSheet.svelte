@@ -10,6 +10,7 @@
 	import X from 'lucide-svelte/icons/x';
 	import Zap from 'lucide-svelte/icons/zap';
 	import { Button } from '$lib/components/ui/button';
+	import ConfirmDialog from '$lib/components/ui/ConfirmDialog.svelte';
 	import { APP_INFO } from '$lib/domain/app-info';
 	import { t, type TranslationKey } from '$lib/i18n';
 	import { plannerStore } from '$lib/stores/planner.svelte';
@@ -52,16 +53,13 @@
 	function handleWindowKeydown(event: KeyboardEvent) {
 		if (event.defaultPrevented) return;
 		if (event.key === 'Escape' && uiStore.settingsOpen) {
-			if (confirmClearAllOpen) {
-				confirmClearAllOpen = false;
-			} else if (
-				typeof document !== 'undefined' &&
-				document.querySelector('[role="alertdialog"]') !== null
+			if (
+				confirmClearAllOpen ||
+				(typeof document !== 'undefined' && document.querySelector('[role="alertdialog"]') !== null)
 			) {
 				return;
-			} else {
-				uiStore.closeSettings();
 			}
+			uiStore.closeSettings();
 		}
 	}
 
@@ -227,48 +225,16 @@
 		</div>
 	</div>
 
-	{#if confirmClearAllOpen}
-		<div class="fixed inset-0 z-[60] flex items-center justify-center p-4">
-			<button
-				type="button"
-				aria-label={t('cancel')}
-				onclick={() => {
-					if (!clearingAll) confirmClearAllOpen = false;
-				}}
-				class="fixed inset-0 bg-black/50 backdrop-blur-[1px]"
-			></button>
-
-			<div
-				role="alertdialog"
-				aria-modal="true"
-				aria-label={t('clearAllDataTitle')}
-				class="relative z-10 w-full max-w-sm rounded-xl border bg-background p-5 shadow-2xl"
-			>
-				<h3 class="text-sm font-semibold text-destructive">{t('clearAllDataTitle')}</h3>
-				<p class="mt-2 text-xs leading-relaxed text-muted-foreground">
-					{t('clearAllDataConfirmDesc')}
-				</p>
-				<div class="mt-4 flex justify-end gap-2">
-					<Button
-						variant="ghost"
-						size="sm"
-						class="h-8 text-xs"
-						disabled={clearingAll}
-						onclick={() => (confirmClearAllOpen = false)}
-					>
-						{t('cancel')}
-					</Button>
-					<Button
-						variant="destructive"
-						size="sm"
-						class="h-8 text-xs"
-						disabled={clearingAll}
-						onclick={() => void handleConfirmClearAll()}
-					>
-						{t('clearAllDataConfirmBtn')}
-					</Button>
-				</div>
-			</div>
-		</div>
-	{/if}
+	<ConfirmDialog
+		open={confirmClearAllOpen}
+		title={t('clearAllDataTitle')}
+		description={t('clearAllDataConfirmDesc')}
+		confirmLabel={t('clearAllDataConfirmBtn')}
+		confirmVariant="destructive"
+		titleClass="text-destructive"
+		busy={clearingAll}
+		zIndexClass="z-[60]"
+		onCancel={() => (confirmClearAllOpen = false)}
+		onConfirm={() => void handleConfirmClearAll()}
+	/>
 {/if}
