@@ -104,9 +104,9 @@ src-tauri/
 
 Before considering any task complete:
 
-1. Run TypeScript & Svelte diagnostics and verify production build passes with 0 errors and 0 warnings:
+1. Run unit tests, TypeScript & Svelte diagnostics, and verify production build passes with 0 errors and 0 warnings:
    ```bash
-   pnpm check && pnpm build
+   pnpm test && pnpm check && pnpm build
    ```
 2. If you modified anything under `src-tauri/` (`*.rs`, `Cargo.toml`, `tauri.conf.json`, `capabilities/`, `migrations/`), also run:
    ```bash
