@@ -45,7 +45,7 @@
   },
   "plugins": {
     "updater": {
-      "pubkey": "",
+      "pubkey": "dW50cnVzdGVkIGNvbW1lbnQ6IG1pbmlzaWduIHB1YmxpYyBrZXk6IDkyMzYyNEUyQjI0RDI2RDEKUldUUkprMnk0aVEya2lBVzNhM0QrbmpFbDVHNVdyZEhsTkl0Mkd2eUduaGl2SmErbnhNVURGYXMK",
       "endpoints": [
         "https://github.com/manuelernestog/weektodo3-temp/releases/latest/download/latest.json"
       ]
