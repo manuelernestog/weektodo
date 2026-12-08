@@ -1107,7 +1107,9 @@ function parseAssistantJson(rawText: string): {
 	actions: AiProposedAction[];
 	memoryUpdates: AiMemoryUpdate[];
 } {
-	const cleaned = rawText.trim();
+	const cleaned = rawText
+		.trim()
+		.replace(/^<span[^>]*>\s*\{[\s\S]*?(?:'reply'|"reply")[\s\S]*?\}\s*<\/span>\s*/i, '');
 	for (const candidate of extractJsonCandidates(cleaned)) {
 		try {
 			const parsed = JSON.parse(candidate) as {
@@ -1172,6 +1174,7 @@ export async function requestAiAssistant(
 		memoryMarkdown?: string;
 		onQuery?: (query: AiContextQuery) => Promise<{ resultJson: string; titles?: Record<string, string> }>;
 		onProgress?: (query: AiContextQuery) => void;
+		onValidateProposal?: (actions: AiProposedAction[]) => string | null;
 	}
 ): Promise<{
 	reply: string;
@@ -1220,9 +1223,9 @@ export async function requestAiAssistant(
 		'- {"type":"create_subtask","parentTaskId":"REAL_ROOT_TASK_ID","title":"..."}',
 		'- {"type":"rollover_overdue"}',
 		'Planning & scheduling intelligence rules:',
-		'1. Time & Duration Hierarchy: (a) User-specified time/duration always wins; (b) User memory preferences/rules apply next; (c) Semantic common sense from the task itself (e.g. quick call ~15–20m, deep work/study ~60–120m, errands ~30–45m). If a task depends on an unknown external constraint (e.g. picking someone up from work with no known exit time), ask briefly or propose it without a fixed hour (startMinute: null) instead of inventing an arbitrary time; (d) Use planningConfig.defaultDurationMinutes only as fallback when duration is genuinely ambiguous.',
-		'2. Precomputed Availability: Always place new or newly-timed tasks inside analysis.freeSlots (which already respect planStartHour..planEndHour, activeDays, bufferMinutes, and currentTimeMinute on today). Never schedule in the past on today unless the user explicitly asks. Watch analysis.overDailyLimit and avoid overloading a single day when other active days have free capacity.',
-		'3. Reorganizing Untimed Tasks & Moving Tasks to Another Day: When organizing untimed tasks, fit them into freeSlots WITHOUT moving already-timed blocks. When moving timed tasks from one day to another (e.g. "move today\'s tasks to tomorrow"), check the destination day\'s existing blocks and analysis.freeSlots first: (a) if the task\'s original time (startMinute + durationMinutes) is completely free on the destination day (respecting bufferMinutes), keep its original time; (b) if there is a conflict at that hour on the destination day, reschedule the moved task into another available freeSlots window on that day (keeping its duration if possible); (c) only if it still does not fit on the destination day, slightly shorten its duration to fit an open slot or warn the user clearly if an overlap is unavoidable. Only move or shorten existing timed blocks on the destination day when there is no room and the user asks to make space / rebalance (or when planningConfig.allowRescheduleExisting is true), always protecting fixed commitments (appointments, meetings, recurring events, tasks with reminders).',
+		'1. Time & Duration Hierarchy (USER EXPLICIT REQUEST ALWAYS WINS): (a) If the user explicitly specifies a time, "at the same time", or a duration, ALWAYS honor that exact time/duration — never silently move it to a different hour; (b) User memory preferences/rules apply next; (c) Semantic common sense from the task itself (e.g. quick call ~15–20m, deep work/study ~60–120m, errands ~30–45m). If a task depends on an unknown external constraint (e.g. picking someone up from work with no known exit time), ask briefly or propose it without a fixed hour (startMinute: null) instead of inventing an arbitrary time; (d) Use planningConfig.defaultDurationMinutes only as fallback when duration is genuinely ambiguous.',
+		'2. Precomputed Availability & Conflicts: When the user does NOT specify an exact hour (or asks to fit tasks without conflicts), place blocks strictly INSIDE a single analysis.freeSlots interval ([slot.startMinute .. slot.endMinute], meaning startMinute >= slot.startMinute AND startMinute + durationMinutes <= slot.endMinute) with no overlaps. However, if the user EXPLICITLY asked for a specific hour (or "at the same time") and that hour is already occupied on the target day: keep the user\'s requested hour, and either (i) also propose moving the conflicting flexible task (kind="task") to an open freeSlot if appropriate, or (ii) keep it at the requested hour and clearly warn the user about the overlap in "reply". Watch analysis.overDailyLimit and avoid overloading a single day when other active days have free capacity.',
+		'3. Reorganizing Untimed Tasks & Moving Tasks to Another Day: When organizing untimed tasks, fit them into freeSlots WITHOUT moving already-timed blocks. When the user asks to move/reschedule tasks from a day (e.g. "move Wednesday\'s tasks to the rest of the week"), include EVERY pending task (kind="task") from that day in "actions" — never silently drop tasks. Leave kind="event" items (or fixed appointments/meetings) untouched unless the user explicitly asks to move events too, and explicitly state in "reply" which items were left untouched and why. For each moved task: (a) keep its original durationMinutes whenever a free slot fits it (only shorten as a last resort if no slot fits); (b) if moving to a single target day and the original time (startMinute + durationMinutes) is free on that day (respecting bufferMinutes), keep the original time; otherwise place it into an open freeSlots window; (c) if moving across multiple days, spread tasks across active days with available freeSlots.',
 		'4. Auditing & Optimizing the Week: When asked to review/optimize the week without applying edits, return "actions": [] and give specific, actionable observations backed by real tasks (overloaded days vs light days, overlaps, back-to-back blocks without breaks, overdue items, untimed pileups) and offer to prepare a proposal if they want.',
 		'5. Planning a List into a Day or Week: First call get_list_tasks (and get_schedule_availability if outside upcomingDays). Estimate realistic durations for the pending items, sum total required minutes vs available freeMinutes in the requested window, and warn clearly if it does not fit. Support both workflows: (a) moving individual list tasks into scheduled days/slots via move_task, OR (b) creating scheduled focus blocks linked to the list (create_task with linkedListId/linkedListTitle) when the user prefers keeping the list intact or per memory preferences.',
 		'General rules:',
@@ -1354,7 +1357,21 @@ export async function requestAiAssistant(
 		response = await callProviderRaw(config, systemPrompt, turnMessages, enableTools);
 	}
 
-	const parsed = parseAssistantJson(response.text);
+	let parsed = parseAssistantJson(response.text);
+	if (parsed.actions.length > 0 && options?.onValidateProposal) {
+		const conflictFeedback = options.onValidateProposal(parsed.actions);
+		if (conflictFeedback) {
+			turnMessages.push(
+				{ role: 'assistant', content: response.text },
+				{ role: 'user', content: conflictFeedback }
+			);
+			const repaired = await callProviderRaw(config, systemPrompt, turnMessages, false);
+			const repairedParsed = parseAssistantJson(repaired.text);
+			if (repairedParsed.reply || repairedParsed.actions.length > 0) {
+				parsed = repairedParsed;
+			}
+		}
+	}
 	return { ...parsed, resolvedTitles };
 }
 

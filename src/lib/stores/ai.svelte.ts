@@ -14,6 +14,7 @@ import {
 	resolveReminderInput
 } from '$lib/ai/context';
 import {
+	analyzeDaySchedule,
 	applyMemoryUpdatesToMarkdown,
 	defaultAiBehavior,
 	getCurrentMinuteOfDay,
@@ -410,6 +411,68 @@ class AiStore {
 					onQuery: (q) => executeAiContextQuery(q, this.behavior),
 					onProgress: (q) => {
 						this.loadingStatus = this.statusForQuery(q);
+					},
+					onValidateProposal: (actions) => {
+						const check = simulateProposedActions({
+							actions,
+							existingTasksById: this.buildTaskSnapshotMap(),
+							existingDays: upcomingDays,
+							behavior: this.behavior,
+							todayKey: todayDateKey(),
+							nowMinute: getCurrentMinuteOfDay(),
+							locale: i18n.locale,
+							timeFormat: uiStore.timeFormat
+						});
+						if (check.summary.conflictCount === 0) return null;
+
+						const conflictLines: string[] = [];
+						const affectedDates = new Set<string>();
+						actions.forEach((act, idx) => {
+							const warnings = check.actionWarnings[idx];
+							const diff = check.actionDiffs[idx];
+							if (diff?.targetDate) affectedDates.add(diff.targetDate);
+							if (!warnings || warnings.length === 0) return;
+							const desc = describeAiAction(act, {
+								getTaskTitle: (id) =>
+									plannerStore.getTaskByIdFromCache(id)?.title ?? cacheTitles[id] ?? dbTitles[id] ?? null,
+								getListTitle: (id) =>
+									plannerStore.getListTitleById(id) ?? cacheTitles[id] ?? dbTitles[id] ?? null,
+								getSpaceTitle: (id) =>
+									plannerStore.getSpaceTitleById(id) ?? cacheTitles[id] ?? dbTitles[id] ?? null,
+								locale: i18n.locale,
+								timeFormat: uiStore.timeFormat
+							});
+							conflictLines.push(`- Action #${idx + 1} (${desc}): ${warnings.join('; ')}`);
+						});
+
+						const slotHints: string[] = [];
+						for (const dateKey of affectedDates) {
+							const dayObj = upcomingDays.find((d) => d.date === dateKey);
+							if (!dayObj) continue;
+							const analysis = analyzeDaySchedule(dayObj, this.behavior, {
+								todayKey: todayDateKey(),
+								nowMinute: getCurrentMinuteOfDay(),
+								timeFormat: uiStore.timeFormat
+							});
+							const slotsText = analysis.freeSlots
+								.map(
+									(s) =>
+										`${s.label} (startMinute=${s.startMinute}, endMinute=${s.endMinute}, ${s.durationMinutes}m)`
+								)
+								.join(', ');
+							slotHints.push(`- ${dateKey} freeSlots: ${slotsText || 'none'}`);
+						}
+
+						this.loadingStatus = t('aiThinking');
+						return [
+							'Validator detected schedule overlaps in your proposed actions:',
+							...conflictLines,
+							...(slotHints.length > 0 ? ['Available freeSlots on target days:', ...slotHints] : []),
+							'How to resolve:',
+							'- If the user did NOT specify an exact hour (or asked to avoid overlaps), move/fit the conflicting actions strictly inside an available freeSlot (startMinute >= slot.startMinute and startMinute + durationMinutes <= slot.endMinute) so there are ZERO overlaps.',
+							'- If the user EXPLICITLY requested that exact hour (e.g. "at 09:00" or "at the same time"), DO NOT change their requested hour: either also move the flexible conflicting task to an open freeSlot, or keep the requested hour and clearly mention the overlap in "reply".',
+							'Return ONLY valid JSON {"reply":"...","actions":[...]}.'
+						].join('\n');
 					}
 				}
 			);
