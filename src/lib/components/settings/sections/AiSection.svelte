@@ -169,7 +169,6 @@
 			<h3 class="text-xs font-semibold text-muted-foreground uppercase tracking-wider">
 				{t('sectionAi')}
 			</h3>
-			<p class="mt-1 text-[11px] text-muted-foreground">{t('aiDesc')}</p>
 		</div>
 	</div>
 
@@ -196,6 +195,7 @@
 
 	{#if activeTab === 'connection'}
 		<div class="space-y-3 rounded-lg border bg-card p-3.5">
+			<p class="text-[11px] text-muted-foreground">{t('aiDesc')}</p>
 			<div class="space-y-1.5">
 				<span class="block text-xs font-medium">{t('aiProvider')}</span>
 				<div class="flex flex-wrap gap-1.5">

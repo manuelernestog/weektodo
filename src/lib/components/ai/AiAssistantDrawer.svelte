@@ -206,7 +206,19 @@
 		}
 	}
 
-	function describeActionForMessage(action: AiProposedAction, msg: AiChatMessage): string {
+	function describeActionForMessage(
+		action: AiProposedAction,
+		msg: AiChatMessage,
+		idx: number
+	): string {
+		const diff = msg.actionDiffs?.[idx];
+		if (action.type === 'move_task' && diff?.before && diff?.after) {
+			const title =
+				plannerStore.getTaskByIdFromCache(action.taskId)?.title ??
+				msg.resolvedTitles?.[action.taskId] ??
+				(i18n.locale === 'es' ? 'Tarea' : 'Task');
+			return `${i18n.locale === 'es' ? 'Mover' : 'Move'}: "${title}"`;
+		}
 		return describeAiAction(action, {
 			getTaskTitle: (id: string) =>
 				plannerStore.getTaskByIdFromCache(id)?.title ?? msg.resolvedTitles?.[id] ?? null,
@@ -727,7 +739,7 @@
 																		msg.cancelled && 'opacity-55 line-through'
 																	)}
 																>
-																	{describeActionForMessage(action, msg)}
+																	{describeActionForMessage(action, msg, idx)}
 																</span>
 																{#if diff?.before && diff?.after}
 																	<div class="text-[11px] text-muted-foreground">
