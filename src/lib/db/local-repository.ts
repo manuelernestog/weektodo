@@ -75,7 +75,8 @@ export class LocalRepository implements DbRepository {
 				lists: parsed.lists ?? [],
 				tasks: parsed.tasks ?? [],
 				recurrenceRules: parsed.recurrenceRules ?? [],
-				oplog: parsed.oplog ?? []
+				oplog: parsed.oplog ?? [],
+				meta: parsed.meta && typeof parsed.meta === 'object' ? parsed.meta : {}
 			};
 		} catch {
 			this.state = createEmptyState();
@@ -811,9 +812,11 @@ export class LocalRepository implements DbRepository {
 			linkedListId,
 			linkedSpaceId,
 			subtaskTemplates:
-				patch.subtaskTemplates !== undefined
-					? patch.subtaskTemplates.map((s) => s.trim()).filter(Boolean)
-					: current.subtaskTemplates,
+				current.kind === 'event'
+					? []
+					: patch.subtaskTemplates !== undefined
+						? patch.subtaskTemplates.map((s) => s.trim()).filter(Boolean)
+						: current.subtaskTemplates,
 			updatedAt: now
 		};
 		this.state.recurrenceRules[idx] = updated;
@@ -919,14 +922,24 @@ export class LocalRepository implements DbRepository {
 
 		if (existingIdx !== -1) {
 			const existing = this.state.tasks[existingIdx];
-			const completed = overrides.completed !== undefined ? overrides.completed : existing.completed;
+			const isEvent = existing.kind === 'event';
+			const completed = isEvent
+				? false
+				: overrides.completed !== undefined
+					? overrides.completed
+					: existing.completed;
 			const next: Task = {
 				...existing,
 				title: overrides.title !== undefined ? normalizeTitle(overrides.title) : existing.title,
 				notes: overrides.notes !== undefined ? overrides.notes : existing.notes,
 				completed,
-				completedAt:
-					overrides.completed !== undefined ? (completed ? now : null) : existing.completedAt,
+				completedAt: isEvent
+					? null
+					: overrides.completed !== undefined
+						? completed
+							? now
+							: null
+						: existing.completedAt,
 				startMinute:
 					overrides.startMinute !== undefined ? overrides.startMinute : existing.startMinute,
 				durationMinutes:
@@ -967,10 +980,11 @@ export class LocalRepository implements DbRepository {
 				: startMinute !== null && rule.reminderOffsetMinutes !== null
 					? computeReminderEpochMs(occurrenceDate, startMinute - rule.reminderOffsetMinutes)
 					: null;
-		const completed = overrides.completed ?? false;
+		const instanceKind: TaskKind = rule.kind === 'event' ? 'event' : 'task';
+		const completed = instanceKind === 'event' ? false : (overrides.completed ?? false);
 		const instance: Task = {
 			id: uuidv7(),
-			kind: rule.kind === 'event' ? 'event' : 'task',
+			kind: instanceKind,
 			parentId: null,
 			title: overrides.title !== undefined ? normalizeTitle(overrides.title) : rule.title,
 			notes: overrides.notes !== undefined ? overrides.notes : rule.notes,
@@ -1004,7 +1018,7 @@ export class LocalRepository implements DbRepository {
 		this.state.tasks.push(instance);
 		this.recordOp('task', instance.id, 'upsert', instance, now);
 
-		if (!instance.isSkipped && rule.subtaskTemplates.length > 0) {
+		if (!instance.isSkipped && instance.kind !== 'event' && rule.subtaskTemplates.length > 0) {
 			rule.subtaskTemplates.forEach((rawSub, idx) => {
 				const subTitle = normalizeTitle(rawSub);
 				const subTask: Task = {

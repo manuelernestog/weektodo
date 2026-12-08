@@ -1008,6 +1008,7 @@ class PlannerStore {
 			}
 
 			const created = await commands.createTask({
+				kind: task.kind,
 				title: task.title,
 				notes: task.notes,
 				listId: task.listId,
@@ -1020,14 +1021,16 @@ class PlannerStore {
 				linkedSpaceId: task.linkedSpaceId
 			});
 
-			const subtasks = this.getSubtasksFromCache(task.id);
-			for (const sub of subtasks) {
-				await commands.createTask({
-					title: sub.title,
-					notes: sub.notes,
-					parentId: created.id,
-					color: sub.color
-				});
+			if (task.kind !== 'event') {
+				const subtasks = this.getSubtasksFromCache(task.id);
+				for (const sub of subtasks) {
+					await commands.createTask({
+						title: sub.title,
+						notes: sub.notes,
+						parentId: created.id,
+						color: sub.color
+					});
+				}
 			}
 
 			await this.refreshAllTaskViews();

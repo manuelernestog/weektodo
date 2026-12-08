@@ -190,6 +190,13 @@ function mapRecurrenceRule(row: RecurrenceRuleRow): RecurrenceRule {
 export class SqliteRepository implements DbRepository {
 	private db: Database | null = null;
 	private deviceId = 'local-device';
+	private txDepth = 0;
+	private txQueue: Promise<void> = Promise.resolve();
+
+	constructor(db?: Database, deviceId?: string) {
+		if (db) this.db = db;
+		if (deviceId) this.deviceId = deviceId;
+	}
 
 	private requireDb(): Database {
 		if (!this.db) {
@@ -198,11 +205,32 @@ export class SqliteRepository implements DbRepository {
 		return this.db;
 	}
 
+	private async withWriteLock<T>(fn: () => Promise<T>): Promise<T> {
+		if (this.txDepth > 0) {
+			return await fn();
+		}
+		this.requireDb();
+		const prevQueue = this.txQueue;
+		let releaseQueue!: () => void;
+		this.txQueue = new Promise<void>((resolve) => {
+			releaseQueue = resolve;
+		});
+		await prevQueue;
+		this.txDepth++;
+		try {
+			return await fn();
+		} finally {
+			this.txDepth--;
+			releaseQueue();
+		}
+	}
+
 	async init(): Promise<void> {
 		if (this.db) return;
 		const { default: SqlDatabase } = await import('@tauri-apps/plugin-sql');
 		this.db = await SqlDatabase.load(DB_URL);
 		await this.db.execute('PRAGMA foreign_keys = ON;');
+		await this.db.execute('PRAGMA busy_timeout = 5000;');
 
 		const rows = await this.db.select<{ value: string }[]>(
 			'SELECT value FROM app_meta WHERE key = $1',
@@ -333,127 +361,131 @@ export class SqliteRepository implements DbRepository {
 	}
 
 	async deleteSpace(id: string): Promise<void> {
-		const db = this.requireDb();
-		const now = nowUtcMs();
-		const listRows = await db.select<{ id: string }[]>(
-			'SELECT id FROM lists WHERE space_id = $1 AND deleted_at IS NULL',
-			[id]
-		);
-		const listIds = listRows.map((r) => r.id);
-		const taskRows =
-			listIds.length > 0
-				? await db.select<{ id: string }[]>(
-						`SELECT id FROM tasks
-						 WHERE deleted_at IS NULL AND (
-						   list_id IN (SELECT id FROM lists WHERE space_id = $1 AND deleted_at IS NULL)
-						   OR parent_id IN (
-						     SELECT id FROM tasks
-						     WHERE deleted_at IS NULL AND list_id IN (SELECT id FROM lists WHERE space_id = $1 AND deleted_at IS NULL)
-						   )
-						 )`,
-						[id]
-					)
-				: [];
+		await this.withWriteLock(async () => {
+			const db = this.requireDb();
+			const now = nowUtcMs();
+			const listRows = await db.select<{ id: string }[]>(
+				'SELECT id FROM lists WHERE space_id = $1 AND deleted_at IS NULL',
+				[id]
+			);
+			const listIds = listRows.map((r) => r.id);
+			const taskRows =
+				listIds.length > 0
+					? await db.select<{ id: string }[]>(
+							`SELECT id FROM tasks
+							 WHERE deleted_at IS NULL AND (
+							   list_id IN (SELECT id FROM lists WHERE space_id = $1 AND deleted_at IS NULL)
+							   OR parent_id IN (
+							     SELECT id FROM tasks
+							     WHERE deleted_at IS NULL AND list_id IN (SELECT id FROM lists WHERE space_id = $1 AND deleted_at IS NULL)
+							   )
+							 )`,
+							[id]
+						)
+					: [];
 
-		if (listIds.length > 0) {
+			if (listIds.length > 0) {
+				await db.execute(
+					`UPDATE tasks SET deleted_at = $1, updated_at = $1
+					 WHERE deleted_at IS NULL AND parent_id IN (
+					   SELECT id FROM tasks
+					   WHERE deleted_at IS NULL AND list_id IN (SELECT id FROM lists WHERE space_id = $2 AND deleted_at IS NULL)
+					 )`,
+					[now, id]
+				);
+				await db.execute(
+					`UPDATE tasks SET deleted_at = $1, updated_at = $1
+					 WHERE deleted_at IS NULL AND list_id IN (SELECT id FROM lists WHERE space_id = $2 AND deleted_at IS NULL)`,
+					[now, id]
+				);
+				await db.execute(
+					`UPDATE tasks SET linked_list_id = NULL, updated_at = $1
+					 WHERE deleted_at IS NULL AND linked_list_id IN (SELECT id FROM lists WHERE space_id = $2 AND deleted_at IS NULL)`,
+					[now, id]
+				);
+				await db.execute(
+					'UPDATE lists SET deleted_at = $1, updated_at = $1 WHERE space_id = $2 AND deleted_at IS NULL',
+					[now, id]
+				);
+			}
 			await db.execute(
-				`UPDATE tasks SET deleted_at = $1, updated_at = $1
-				 WHERE deleted_at IS NULL AND parent_id IN (
-				   SELECT id FROM tasks
-				   WHERE deleted_at IS NULL AND list_id IN (SELECT id FROM lists WHERE space_id = $2 AND deleted_at IS NULL)
-				 )`,
+				'UPDATE tasks SET linked_space_id = NULL, updated_at = $1 WHERE linked_space_id = $2 AND deleted_at IS NULL',
 				[now, id]
 			);
 			await db.execute(
-				`UPDATE tasks SET deleted_at = $1, updated_at = $1
-				 WHERE deleted_at IS NULL AND list_id IN (SELECT id FROM lists WHERE space_id = $2 AND deleted_at IS NULL)`,
+				'UPDATE spaces SET deleted_at = $1, updated_at = $1 WHERE id = $2 AND deleted_at IS NULL',
 				[now, id]
 			);
-			await db.execute(
-				`UPDATE tasks SET linked_list_id = NULL, updated_at = $1
-				 WHERE deleted_at IS NULL AND linked_list_id IN (SELECT id FROM lists WHERE space_id = $2 AND deleted_at IS NULL)`,
-				[now, id]
-			);
-			await db.execute(
-				'UPDATE lists SET deleted_at = $1, updated_at = $1 WHERE space_id = $2 AND deleted_at IS NULL',
-				[now, id]
-			);
-		}
-		await db.execute(
-			'UPDATE tasks SET linked_space_id = NULL, updated_at = $1 WHERE linked_space_id = $2 AND deleted_at IS NULL',
-			[now, id]
-		);
-		await db.execute(
-			'UPDATE spaces SET deleted_at = $1, updated_at = $1 WHERE id = $2 AND deleted_at IS NULL',
-			[now, id]
-		);
 
-		for (const taskRow of taskRows) {
-			await this.appendOplog('task', taskRow.id, 'delete', { id: taskRow.id, deletedAt: now }, now);
-		}
-		for (const listId of listIds) {
-			await this.appendOplog('list', listId, 'delete', { id: listId, deletedAt: now }, now);
-		}
-		await this.appendOplog('space', id, 'delete', { id, deletedAt: now }, now);
+			for (const taskRow of taskRows) {
+				await this.appendOplog('task', taskRow.id, 'delete', { id: taskRow.id, deletedAt: now }, now);
+			}
+			for (const listId of listIds) {
+				await this.appendOplog('list', listId, 'delete', { id: listId, deletedAt: now }, now);
+			}
+			await this.appendOplog('space', id, 'delete', { id, deletedAt: now }, now);
+		});
 	}
 
 	async restoreSpace(id: string): Promise<void> {
-		const db = this.requireDb();
-		const spaceRows = await db.select<SpaceRow[]>('SELECT * FROM spaces WHERE id = $1', [id]);
-		if (spaceRows.length === 0) return;
-		const prevDeletedAt = spaceRows[0].deleted_at;
-		const now = nowUtcMs();
+		await this.withWriteLock(async () => {
+			const db = this.requireDb();
+			const spaceRows = await db.select<SpaceRow[]>('SELECT * FROM spaces WHERE id = $1', [id]);
+			if (spaceRows.length === 0) return;
+			const prevDeletedAt = spaceRows[0].deleted_at;
+			const now = nowUtcMs();
 
-		await db.execute('UPDATE spaces SET deleted_at = NULL, updated_at = $1 WHERE id = $2', [
-			now,
-			id
-		]);
+			await db.execute('UPDATE spaces SET deleted_at = NULL, updated_at = $1 WHERE id = $2', [
+				now,
+				id
+			]);
 
-		if (prevDeletedAt !== null) {
-			await db.execute(
-				'UPDATE lists SET deleted_at = NULL, updated_at = $1 WHERE space_id = $2 AND deleted_at = $3',
-				[now, id, prevDeletedAt]
-			);
-			await db.execute(
-				`UPDATE tasks SET deleted_at = NULL, updated_at = $1
-				 WHERE deleted_at = $2 AND list_id IN (SELECT id FROM lists WHERE space_id = $3 AND deleted_at IS NULL)`,
-				[now, prevDeletedAt, id]
-			);
-			await db.execute(
-				`UPDATE tasks SET deleted_at = NULL, updated_at = $1
-				 WHERE deleted_at = $2 AND parent_id IN (
-				   SELECT id FROM tasks WHERE list_id IN (SELECT id FROM lists WHERE space_id = $3 AND deleted_at IS NULL)
-				 )`,
-				[now, prevDeletedAt, id]
-			);
+			if (prevDeletedAt !== null) {
+				await db.execute(
+					'UPDATE lists SET deleted_at = NULL, updated_at = $1 WHERE space_id = $2 AND deleted_at = $3',
+					[now, id, prevDeletedAt]
+				);
+				await db.execute(
+					`UPDATE tasks SET deleted_at = NULL, updated_at = $1
+					 WHERE deleted_at = $2 AND list_id IN (SELECT id FROM lists WHERE space_id = $3 AND deleted_at IS NULL)`,
+					[now, prevDeletedAt, id]
+				);
+				await db.execute(
+					`UPDATE tasks SET deleted_at = NULL, updated_at = $1
+					 WHERE deleted_at = $2 AND parent_id IN (
+					   SELECT id FROM tasks WHERE list_id IN (SELECT id FROM lists WHERE space_id = $3 AND deleted_at IS NULL)
+					 )`,
+					[now, prevDeletedAt, id]
+				);
 
-			const restoredLists = await db.select<ListRow[]>(
-				'SELECT * FROM lists WHERE space_id = $1 AND deleted_at IS NULL AND updated_at = $2',
-				[id, now]
-			);
-			for (const listRow of restoredLists) {
-				await this.appendOplog('list', listRow.id, 'upsert', mapList(listRow), now);
+				const restoredLists = await db.select<ListRow[]>(
+					'SELECT * FROM lists WHERE space_id = $1 AND deleted_at IS NULL AND updated_at = $2',
+					[id, now]
+				);
+				for (const listRow of restoredLists) {
+					await this.appendOplog('list', listRow.id, 'upsert', mapList(listRow), now);
+				}
+
+				const restoredTasks = await db.select<TaskRow[]>(
+					`SELECT * FROM tasks
+					 WHERE deleted_at IS NULL AND updated_at = $1 AND (
+					   list_id IN (SELECT id FROM lists WHERE space_id = $2 AND deleted_at IS NULL)
+					   OR parent_id IN (
+					     SELECT id FROM tasks WHERE list_id IN (SELECT id FROM lists WHERE space_id = $2 AND deleted_at IS NULL)
+					   )
+					 )`,
+					[now, id]
+				);
+				for (const taskRow of restoredTasks) {
+					await this.appendOplog('task', taskRow.id, 'upsert', mapTask(taskRow), now);
+				}
 			}
 
-			const restoredTasks = await db.select<TaskRow[]>(
-				`SELECT * FROM tasks
-				 WHERE deleted_at IS NULL AND updated_at = $1 AND (
-				   list_id IN (SELECT id FROM lists WHERE space_id = $2 AND deleted_at IS NULL)
-				   OR parent_id IN (
-				     SELECT id FROM tasks WHERE list_id IN (SELECT id FROM lists WHERE space_id = $2 AND deleted_at IS NULL)
-				   )
-				 )`,
-				[now, id]
-			);
-			for (const taskRow of restoredTasks) {
-				await this.appendOplog('task', taskRow.id, 'upsert', mapTask(taskRow), now);
+			const rows = await db.select<SpaceRow[]>('SELECT * FROM spaces WHERE id = $1', [id]);
+			if (rows.length > 0) {
+				await this.appendOplog('space', id, 'upsert', mapSpace(rows[0]), now);
 			}
-		}
-
-		const rows = await db.select<SpaceRow[]>('SELECT * FROM spaces WHERE id = $1', [id]);
-		if (rows.length > 0) {
-			await this.appendOplog('space', id, 'upsert', mapSpace(rows[0]), now);
-		}
+		});
 	}
 
 	async listTaskLists(spaceId: string | null = null): Promise<TaskList[]> {
@@ -574,55 +606,59 @@ export class SqliteRepository implements DbRepository {
 	}
 
 	async deleteTaskList(id: string): Promise<void> {
-		const db = this.requireDb();
-		const now = nowUtcMs();
-		await db.execute(
-			`UPDATE tasks SET deleted_at = $1, updated_at = $1
-			 WHERE deleted_at IS NULL AND parent_id IN (SELECT id FROM tasks WHERE list_id = $2 AND deleted_at IS NULL)`,
-			[now, id]
-		);
-		await db.execute(
-			'UPDATE tasks SET deleted_at = $1, updated_at = $1 WHERE list_id = $2 AND deleted_at IS NULL',
-			[now, id]
-		);
-		await db.execute(
-			'UPDATE tasks SET linked_list_id = NULL, updated_at = $1 WHERE linked_list_id = $2 AND deleted_at IS NULL',
-			[now, id]
-		);
-		await db.execute(
-			'UPDATE lists SET deleted_at = $1, updated_at = $1 WHERE id = $2 AND deleted_at IS NULL',
-			[now, id]
-		);
-		await this.appendOplog('list', id, 'delete', { id, deletedAt: now }, now);
+		await this.withWriteLock(async () => {
+			const db = this.requireDb();
+			const now = nowUtcMs();
+			await db.execute(
+				`UPDATE tasks SET deleted_at = $1, updated_at = $1
+				 WHERE deleted_at IS NULL AND parent_id IN (SELECT id FROM tasks WHERE list_id = $2 AND deleted_at IS NULL)`,
+				[now, id]
+			);
+			await db.execute(
+				'UPDATE tasks SET deleted_at = $1, updated_at = $1 WHERE list_id = $2 AND deleted_at IS NULL',
+				[now, id]
+			);
+			await db.execute(
+				'UPDATE tasks SET linked_list_id = NULL, updated_at = $1 WHERE linked_list_id = $2 AND deleted_at IS NULL',
+				[now, id]
+			);
+			await db.execute(
+				'UPDATE lists SET deleted_at = $1, updated_at = $1 WHERE id = $2 AND deleted_at IS NULL',
+				[now, id]
+			);
+			await this.appendOplog('list', id, 'delete', { id, deletedAt: now }, now);
+		});
 	}
 
 	async restoreTaskList(id: string): Promise<void> {
-		const db = this.requireDb();
-		const listRows = await db.select<ListRow[]>('SELECT * FROM lists WHERE id = $1', [id]);
-		if (listRows.length === 0) return;
-		const prevDeletedAt = listRows[0].deleted_at;
-		const now = nowUtcMs();
+		await this.withWriteLock(async () => {
+			const db = this.requireDb();
+			const listRows = await db.select<ListRow[]>('SELECT * FROM lists WHERE id = $1', [id]);
+			if (listRows.length === 0) return;
+			const prevDeletedAt = listRows[0].deleted_at;
+			const now = nowUtcMs();
 
-		await db.execute('UPDATE lists SET deleted_at = NULL, updated_at = $1 WHERE id = $2', [
-			now,
-			id
-		]);
-		if (prevDeletedAt !== null) {
-			await db.execute(
-				`UPDATE tasks SET deleted_at = NULL, updated_at = $1
-				 WHERE list_id = $2 AND deleted_at = $3`,
-				[now, id, prevDeletedAt]
-			);
-			await db.execute(
-				`UPDATE tasks SET deleted_at = NULL, updated_at = $1
-				 WHERE deleted_at = $2 AND parent_id IN (SELECT id FROM tasks WHERE list_id = $3)`,
-				[now, prevDeletedAt, id]
-			);
-		}
-		const updatedRows = await db.select<ListRow[]>('SELECT * FROM lists WHERE id = $1', [id]);
-		if (updatedRows.length > 0) {
-			await this.appendOplog('list', id, 'upsert', mapList(updatedRows[0]), now);
-		}
+			await db.execute('UPDATE lists SET deleted_at = NULL, updated_at = $1 WHERE id = $2', [
+				now,
+				id
+			]);
+			if (prevDeletedAt !== null) {
+				await db.execute(
+					`UPDATE tasks SET deleted_at = NULL, updated_at = $1
+					 WHERE list_id = $2 AND deleted_at = $3`,
+					[now, id, prevDeletedAt]
+				);
+				await db.execute(
+					`UPDATE tasks SET deleted_at = NULL, updated_at = $1
+					 WHERE deleted_at = $2 AND parent_id IN (SELECT id FROM tasks WHERE list_id = $3)`,
+					[now, prevDeletedAt, id]
+				);
+			}
+			const updatedRows = await db.select<ListRow[]>('SELECT * FROM lists WHERE id = $1', [id]);
+			if (updatedRows.length > 0) {
+				await this.appendOplog('list', id, 'upsert', mapList(updatedRows[0]), now);
+			}
+		});
 	}
 
 	async getTaskById(id: string): Promise<Task | null> {
@@ -1008,40 +1044,44 @@ export class SqliteRepository implements DbRepository {
 	}
 
 	async deleteTask(taskId: string): Promise<void> {
-		const db = this.requireDb();
-		const now = nowUtcMs();
-		await db.execute(
-			'UPDATE tasks SET deleted_at = $1, updated_at = $1 WHERE parent_id = $2 AND deleted_at IS NULL',
-			[now, taskId]
-		);
-		await db.execute(
-			'UPDATE tasks SET deleted_at = $1, updated_at = $1 WHERE id = $2 AND deleted_at IS NULL',
-			[now, taskId]
-		);
-		await this.appendOplog('task', taskId, 'delete', { id: taskId, deletedAt: now }, now);
+		await this.withWriteLock(async () => {
+			const db = this.requireDb();
+			const now = nowUtcMs();
+			await db.execute(
+				'UPDATE tasks SET deleted_at = $1, updated_at = $1 WHERE parent_id = $2 AND deleted_at IS NULL',
+				[now, taskId]
+			);
+			await db.execute(
+				'UPDATE tasks SET deleted_at = $1, updated_at = $1 WHERE id = $2 AND deleted_at IS NULL',
+				[now, taskId]
+			);
+			await this.appendOplog('task', taskId, 'delete', { id: taskId, deletedAt: now }, now);
+		});
 	}
 
 	async restoreTask(taskId: string): Promise<void> {
-		const db = this.requireDb();
-		const rows = await db.select<TaskRow[]>('SELECT * FROM tasks WHERE id = $1', [taskId]);
-		if (rows.length === 0) return;
-		const prevDeletedAt = rows[0].deleted_at;
-		const now = nowUtcMs();
+		await this.withWriteLock(async () => {
+			const db = this.requireDb();
+			const rows = await db.select<TaskRow[]>('SELECT * FROM tasks WHERE id = $1', [taskId]);
+			if (rows.length === 0) return;
+			const prevDeletedAt = rows[0].deleted_at;
+			const now = nowUtcMs();
 
-		await db.execute(
-			'UPDATE tasks SET deleted_at = NULL, is_skipped = 0, updated_at = $1 WHERE id = $2',
-			[now, taskId]
-		);
-		if (prevDeletedAt !== null) {
 			await db.execute(
-				'UPDATE tasks SET deleted_at = NULL, updated_at = $1 WHERE parent_id = $2 AND deleted_at = $3',
-				[now, taskId, prevDeletedAt]
+				'UPDATE tasks SET deleted_at = NULL, is_skipped = 0, updated_at = $1 WHERE id = $2',
+				[now, taskId]
 			);
-		}
-		const updatedRows = await db.select<TaskRow[]>('SELECT * FROM tasks WHERE id = $1', [taskId]);
-		if (updatedRows.length > 0) {
-			await this.appendOplog('task', taskId, 'upsert', mapTask(updatedRows[0]), now);
-		}
+			if (prevDeletedAt !== null) {
+				await db.execute(
+					'UPDATE tasks SET deleted_at = NULL, updated_at = $1 WHERE parent_id = $2 AND deleted_at = $3',
+					[now, taskId, prevDeletedAt]
+				);
+			}
+			const updatedRows = await db.select<TaskRow[]>('SELECT * FROM tasks WHERE id = $1', [taskId]);
+			if (updatedRows.length > 0) {
+				await this.appendOplog('task', taskId, 'upsert', mapTask(updatedRows[0]), now);
+			}
+		});
 	}
 
 	async countOverdueTasks(todayDate: string): Promise<number> {
@@ -1061,44 +1101,46 @@ export class SqliteRepository implements DbRepository {
 	}
 
 	async rolloverOverdueTasks(todayDate: string): Promise<number> {
-		const db = this.requireDb();
-		const rows = await db.select<TaskRow[]>(
-			`SELECT * FROM tasks
-			 WHERE deleted_at IS NULL
-			   AND parent_id IS NULL
-			   AND kind = 'task'
-			   AND completed = 0
-			   AND is_skipped = 0
-			   AND scheduled_date IS NOT NULL
-			   AND scheduled_date < $1`,
-			[todayDate]
-		);
-		if (rows.length === 0) return 0;
+		return this.withWriteLock(async () => {
+			const db = this.requireDb();
+			const rows = await db.select<TaskRow[]>(
+				`SELECT * FROM tasks
+				 WHERE deleted_at IS NULL
+				   AND parent_id IS NULL
+				   AND kind = 'task'
+				   AND completed = 0
+				   AND is_skipped = 0
+				   AND scheduled_date IS NOT NULL
+				   AND scheduled_date < $1`,
+				[todayDate]
+			);
+			if (rows.length === 0) return 0;
 
-		const now = nowUtcMs();
-		await db.execute(
-			`UPDATE tasks
-			 SET scheduled_date = $1, start_minute = NULL, updated_at = $2
-			 WHERE deleted_at IS NULL
-			   AND parent_id IS NULL
-			   AND kind = 'task'
-			   AND completed = 0
-			   AND is_skipped = 0
-			   AND scheduled_date IS NOT NULL
-			   AND scheduled_date < $1`,
-			[todayDate, now]
-		);
+			const now = nowUtcMs();
+			await db.execute(
+				`UPDATE tasks
+				 SET scheduled_date = $1, start_minute = NULL, updated_at = $2
+				 WHERE deleted_at IS NULL
+				   AND parent_id IS NULL
+				   AND kind = 'task'
+				   AND completed = 0
+				   AND is_skipped = 0
+				   AND scheduled_date IS NOT NULL
+				   AND scheduled_date < $1`,
+				[todayDate, now]
+			);
 
-		for (const row of rows) {
-			const updated: Task = {
-				...mapTask(row),
-				scheduledDate: todayDate,
-				startMinute: null,
-				updatedAt: now
-			};
-			await this.appendOplog('task', updated.id, 'upsert', updated, now);
-		}
-		return rows.length;
+			for (const row of rows) {
+				const updated: Task = {
+					...mapTask(row),
+					scheduledDate: todayDate,
+					startMinute: null,
+					updatedAt: now
+				};
+				await this.appendOplog('task', updated.id, 'upsert', updated, now);
+			}
+			return rows.length;
+		});
 	}
 
 	async listActiveRecurrenceRules(): Promise<RecurrenceRule[]> {
@@ -1221,9 +1263,11 @@ export class SqliteRepository implements DbRepository {
 			linkedListId,
 			linkedSpaceId,
 			subtaskTemplates:
-				patch.subtaskTemplates !== undefined
-					? patch.subtaskTemplates.map((s) => s.trim()).filter(Boolean)
-					: current.subtaskTemplates,
+				current.kind === 'event'
+					? []
+					: patch.subtaskTemplates !== undefined
+						? patch.subtaskTemplates.map((s) => s.trim()).filter(Boolean)
+						: current.subtaskTemplates,
 			updatedAt: now
 		};
 
@@ -1255,44 +1299,48 @@ export class SqliteRepository implements DbRepository {
 	}
 
 	async deleteRecurrenceRule(id: string): Promise<void> {
-		const db = this.requireDb();
-		const now = nowUtcMs();
-		await db.execute(
-			'UPDATE tasks SET recurrence_id = NULL, occurrence_date = NULL, updated_at = $1 WHERE recurrence_id = $2 AND deleted_at IS NULL',
-			[now, id]
-		);
-		await db.execute(
-			'UPDATE recurrence_rules SET deleted_at = $1, updated_at = $1 WHERE id = $2 AND deleted_at IS NULL',
-			[now, id]
-		);
-		await this.appendOplog('recurrence_rule', id, 'delete', { id, deletedAt: now }, now);
+		await this.withWriteLock(async () => {
+			const db = this.requireDb();
+			const now = nowUtcMs();
+			await db.execute(
+				'UPDATE tasks SET recurrence_id = NULL, occurrence_date = NULL, updated_at = $1 WHERE recurrence_id = $2 AND deleted_at IS NULL',
+				[now, id]
+			);
+			await db.execute(
+				'UPDATE recurrence_rules SET deleted_at = $1, updated_at = $1 WHERE id = $2 AND deleted_at IS NULL',
+				[now, id]
+			);
+			await this.appendOplog('recurrence_rule', id, 'delete', { id, deletedAt: now }, now);
+		});
 	}
 
 	async deleteTasksForRuleFromDate(ruleId: string, fromDate: string): Promise<string[]> {
-		const db = this.requireDb();
-		const rows = await db.select<TaskRow[]>(
-			`SELECT * FROM tasks
-			 WHERE deleted_at IS NULL
-			   AND parent_id IS NULL
-			   AND recurrence_id = $1
-			   AND occurrence_date >= $2`,
-			[ruleId, fromDate]
-		);
-		if (rows.length === 0) return [];
-		const now = nowUtcMs();
-		const ids = rows.map((r) => r.id);
-		for (const id of ids) {
-			await db.execute(
-				'UPDATE tasks SET deleted_at = $1, updated_at = $1 WHERE parent_id = $2 AND deleted_at IS NULL',
-				[now, id]
+		return this.withWriteLock(async () => {
+			const db = this.requireDb();
+			const rows = await db.select<TaskRow[]>(
+				`SELECT * FROM tasks
+				 WHERE deleted_at IS NULL
+				   AND parent_id IS NULL
+				   AND recurrence_id = $1
+				   AND occurrence_date >= $2`,
+				[ruleId, fromDate]
 			);
-			await db.execute(
-				'UPDATE tasks SET deleted_at = $1, updated_at = $1 WHERE id = $2 AND deleted_at IS NULL',
-				[now, id]
-			);
-			await this.appendOplog('task', id, 'delete', { id, deletedAt: now }, now);
-		}
-		return ids;
+			if (rows.length === 0) return [];
+			const now = nowUtcMs();
+			const ids = rows.map((r) => r.id);
+			for (const id of ids) {
+				await db.execute(
+					'UPDATE tasks SET deleted_at = $1, updated_at = $1 WHERE parent_id = $2 AND deleted_at IS NULL',
+					[now, id]
+				);
+				await db.execute(
+					'UPDATE tasks SET deleted_at = $1, updated_at = $1 WHERE id = $2 AND deleted_at IS NULL',
+					[now, id]
+				);
+				await this.appendOplog('task', id, 'delete', { id, deletedAt: now }, now);
+			}
+			return ids;
+		});
 	}
 
 	async updateTasksForRule(ruleId: string, patch: UpdateTaskInput): Promise<void> {
@@ -1315,22 +1363,24 @@ export class SqliteRepository implements DbRepository {
 		previousEndDate: string | null,
 		taskIdsToRestore: string[]
 	): Promise<void> {
-		const db = this.requireDb();
-		const now = nowUtcMs();
-		await db.execute(
-			'UPDATE recurrence_rules SET deleted_at = NULL, end_date = $1, updated_at = $2 WHERE id = $3',
-			[previousEndDate, now, ruleId]
-		);
-		for (const taskId of taskIdsToRestore) {
-			await this.restoreTask(taskId);
-		}
-		const ruleRows = await db.select<RecurrenceRuleRow[]>(
-			'SELECT * FROM recurrence_rules WHERE id = $1',
-			[ruleId]
-		);
-		if (ruleRows.length > 0) {
-			await this.appendOplog('recurrence_rule', ruleId, 'upsert', mapRecurrenceRule(ruleRows[0]), now);
-		}
+		await this.withWriteLock(async () => {
+			const db = this.requireDb();
+			const now = nowUtcMs();
+			await db.execute(
+				'UPDATE recurrence_rules SET deleted_at = NULL, end_date = $1, updated_at = $2 WHERE id = $3',
+				[previousEndDate, now, ruleId]
+			);
+			for (const taskId of taskIdsToRestore) {
+				await this.restoreTask(taskId);
+			}
+			const ruleRows = await db.select<RecurrenceRuleRow[]>(
+				'SELECT * FROM recurrence_rules WHERE id = $1',
+				[ruleId]
+			);
+			if (ruleRows.length > 0) {
+				await this.appendOplog('recurrence_rule', ruleId, 'upsert', mapRecurrenceRule(ruleRows[0]), now);
+			}
+		});
 	}
 
 	async materializeRecurrenceOccurrence(
@@ -1338,206 +1388,219 @@ export class SqliteRepository implements DbRepository {
 		occurrenceDate: string,
 		overrides: MaterializeRecurrenceOverrides = {}
 	): Promise<Task> {
-		const db = this.requireDb();
-		const existingRows = await db.select<TaskRow[]>(
-			`SELECT * FROM tasks
-			 WHERE recurrence_id = $1 AND occurrence_date = $2 AND deleted_at IS NULL AND parent_id IS NULL
-			 LIMIT 1`,
-			[ruleId, occurrenceDate]
-		);
+		return this.withWriteLock(async () => {
+			const db = this.requireDb();
+			const existingRows = await db.select<TaskRow[]>(
+				`SELECT * FROM tasks
+				 WHERE recurrence_id = $1 AND occurrence_date = $2 AND deleted_at IS NULL AND parent_id IS NULL
+				 LIMIT 1`,
+				[ruleId, occurrenceDate]
+			);
 
-		if (existingRows.length > 0) {
-			const existing = mapTask(existingRows[0]);
+			if (existingRows.length > 0) {
+				const existing = mapTask(existingRows[0]);
+				const now = nowUtcMs();
+				const isEvent = existing.kind === 'event';
+				const completed = isEvent
+					? false
+					: overrides.completed !== undefined
+						? overrides.completed
+						: existing.completed;
+				const next: Task = {
+					...existing,
+					title: overrides.title !== undefined ? normalizeTitle(overrides.title) : existing.title,
+					notes: overrides.notes !== undefined ? overrides.notes : existing.notes,
+					completed,
+					completedAt: isEvent
+						? null
+						: overrides.completed !== undefined
+							? completed
+								? now
+								: null
+							: existing.completedAt,
+					startMinute:
+						overrides.startMinute !== undefined ? overrides.startMinute : existing.startMinute,
+					durationMinutes:
+						overrides.durationMinutes !== undefined
+							? overrides.durationMinutes
+							: existing.durationMinutes,
+					color: overrides.color !== undefined ? overrides.color : existing.color,
+					reminderAt:
+						overrides.reminderAt !== undefined ? overrides.reminderAt : existing.reminderAt,
+					linkedListId:
+						overrides.linkedListId !== undefined ? overrides.linkedListId : existing.linkedListId,
+					linkedSpaceId:
+						overrides.linkedSpaceId !== undefined ? overrides.linkedSpaceId : existing.linkedSpaceId,
+					isSkipped: overrides.isSkipped !== undefined ? overrides.isSkipped : existing.isSkipped,
+					updatedAt: now
+				};
+				validateTaskInvariants(next, null);
+				await db.execute(
+					`UPDATE tasks
+					 SET title = $1, notes = $2, completed = $3, completed_at = $4,
+					     start_minute = $5, duration_minutes = $6, color = $7, reminder_at = $8,
+					     linked_list_id = $9, linked_space_id = $10, is_skipped = $11, updated_at = $12
+					 WHERE id = $13`,
+					[
+						next.title,
+						next.notes,
+						next.completed ? 1 : 0,
+						next.completedAt,
+						next.startMinute,
+						next.durationMinutes,
+						next.color,
+						next.reminderAt,
+						next.linkedListId,
+						next.linkedSpaceId,
+						next.isSkipped ? 1 : 0,
+						now,
+						next.id
+					]
+				);
+				await this.appendOplog('task', next.id, 'upsert', next, now);
+				return next;
+			}
+
+			const ruleRows = await db.select<RecurrenceRuleRow[]>(
+				'SELECT * FROM recurrence_rules WHERE id = $1 AND deleted_at IS NULL',
+				[ruleId]
+			);
+			if (ruleRows.length === 0) throw new Error('Regla recurrente no encontrada.');
+			const rule = mapRecurrenceRule(ruleRows[0]);
+
 			const now = nowUtcMs();
-			const completed = overrides.completed !== undefined ? overrides.completed : existing.completed;
-			const next: Task = {
-				...existing,
-				title: overrides.title !== undefined ? normalizeTitle(overrides.title) : existing.title,
-				notes: overrides.notes !== undefined ? overrides.notes : existing.notes,
+			const instanceId = uuidv7();
+			const instanceKind: TaskKind = rule.kind === 'event' ? 'event' : 'task';
+			const completed = instanceKind === 'event' ? false : (overrides.completed ?? false);
+			const startMinute =
+				overrides.startMinute !== undefined ? overrides.startMinute : rule.startMinute;
+			const durationMinutes =
+				overrides.durationMinutes !== undefined
+					? overrides.durationMinutes
+					: startMinute !== null
+						? (rule.durationMinutes ?? 60)
+						: rule.durationMinutes;
+			const reminderAt =
+				overrides.reminderAt !== undefined
+					? overrides.reminderAt
+					: startMinute !== null && rule.reminderOffsetMinutes !== null
+						? computeReminderEpochMs(occurrenceDate, startMinute - rule.reminderOffsetMinutes)
+						: null;
+			const sortOrder = await this.nextSortOrder(
+				'tasks',
+				'deleted_at IS NULL AND parent_id IS NULL AND scheduled_date = $1',
+				[occurrenceDate]
+			);
+
+			const instance: Task = {
+				id: instanceId,
+				kind: instanceKind,
+				parentId: null,
+				title: overrides.title !== undefined ? normalizeTitle(overrides.title) : rule.title,
+				notes: overrides.notes !== undefined ? overrides.notes : rule.notes,
 				completed,
-				completedAt:
-					overrides.completed !== undefined ? (completed ? now : null) : existing.completedAt,
-				startMinute:
-					overrides.startMinute !== undefined ? overrides.startMinute : existing.startMinute,
-				durationMinutes:
-					overrides.durationMinutes !== undefined
-						? overrides.durationMinutes
-						: existing.durationMinutes,
-				color: overrides.color !== undefined ? overrides.color : existing.color,
-				reminderAt:
-					overrides.reminderAt !== undefined ? overrides.reminderAt : existing.reminderAt,
+				completedAt: completed ? now : null,
+				scheduledDate: occurrenceDate,
+				startMinute,
+				durationMinutes,
+				color: overrides.color !== undefined ? overrides.color : rule.color,
+				reminderAt,
+				listId: null,
 				linkedListId:
-					overrides.linkedListId !== undefined ? overrides.linkedListId : existing.linkedListId,
+					overrides.linkedListId !== undefined ? overrides.linkedListId : rule.linkedListId,
 				linkedSpaceId:
-					overrides.linkedSpaceId !== undefined ? overrides.linkedSpaceId : existing.linkedSpaceId,
-				isSkipped: overrides.isSkipped !== undefined ? overrides.isSkipped : existing.isSkipped,
-				updatedAt: now
+					overrides.linkedSpaceId !== undefined ? overrides.linkedSpaceId : rule.linkedSpaceId,
+				recurrenceId: ruleId,
+				occurrenceDate,
+				isSkipped: overrides.isSkipped ?? false,
+				sortOrder,
+				updatedAt: now,
+				deletedAt: null
 			};
-			validateTaskInvariants(next, null);
+			validateTaskInvariants(instance, null);
+
 			await db.execute(
-				`UPDATE tasks
-				 SET title = $1, notes = $2, completed = $3, completed_at = $4,
-				     start_minute = $5, duration_minutes = $6, color = $7, reminder_at = $8,
-				     linked_list_id = $9, linked_space_id = $10, is_skipped = $11, updated_at = $12
-				 WHERE id = $13`,
+				`INSERT INTO tasks (
+					id, parent_id, title, notes, completed, completed_at,
+					scheduled_date, start_minute, duration_minutes, color, reminder_at,
+					list_id, linked_list_id, linked_space_id, recurrence_id, occurrence_date,
+					is_skipped, sort_order, updated_at, deleted_at, kind
+				) VALUES (
+					$1, NULL, $2, $3, $4, $5,
+					$6, $7, $8, $9, $10,
+					NULL, $11, $12, $13, $14,
+					$15, $16, $17, NULL, $18
+				)`,
 				[
-					next.title,
-					next.notes,
-					next.completed ? 1 : 0,
-					next.completedAt,
-					next.startMinute,
-					next.durationMinutes,
-					next.color,
-					next.reminderAt,
-					next.linkedListId,
-					next.linkedSpaceId,
-					next.isSkipped ? 1 : 0,
+					instance.id,
+					instance.title,
+					instance.notes,
+					instance.completed ? 1 : 0,
+					instance.completedAt,
+					instance.scheduledDate,
+					instance.startMinute,
+					instance.durationMinutes,
+					instance.color,
+					instance.reminderAt,
+					instance.linkedListId,
+					instance.linkedSpaceId,
+					instance.recurrenceId,
+					instance.occurrenceDate,
+					instance.isSkipped ? 1 : 0,
+					instance.sortOrder,
 					now,
-					next.id
+					instance.kind
 				]
 			);
-			await this.appendOplog('task', next.id, 'upsert', next, now);
-			return next;
-		}
+			await this.appendOplog('task', instance.id, 'upsert', instance, now);
 
-		const ruleRows = await db.select<RecurrenceRuleRow[]>(
-			'SELECT * FROM recurrence_rules WHERE id = $1 AND deleted_at IS NULL',
-			[ruleId]
-		);
-		if (ruleRows.length === 0) throw new Error('Regla recurrente no encontrada.');
-		const rule = mapRecurrenceRule(ruleRows[0]);
-
-		const now = nowUtcMs();
-		const instanceId = uuidv7();
-		const completed = overrides.completed ?? false;
-		const startMinute =
-			overrides.startMinute !== undefined ? overrides.startMinute : rule.startMinute;
-		const durationMinutes =
-			overrides.durationMinutes !== undefined
-				? overrides.durationMinutes
-				: startMinute !== null
-					? (rule.durationMinutes ?? 60)
-					: rule.durationMinutes;
-		const reminderAt =
-			overrides.reminderAt !== undefined
-				? overrides.reminderAt
-				: startMinute !== null && rule.reminderOffsetMinutes !== null
-					? computeReminderEpochMs(occurrenceDate, startMinute - rule.reminderOffsetMinutes)
-					: null;
-		const sortOrder = await this.nextSortOrder(
-			'tasks',
-			'deleted_at IS NULL AND parent_id IS NULL AND scheduled_date = $1',
-			[occurrenceDate]
-		);
-
-		const instance: Task = {
-			id: instanceId,
-			kind: rule.kind === 'event' ? 'event' : 'task',
-			parentId: null,
-			title: overrides.title !== undefined ? normalizeTitle(overrides.title) : rule.title,
-			notes: overrides.notes !== undefined ? overrides.notes : rule.notes,
-			completed,
-			completedAt: completed ? now : null,
-			scheduledDate: occurrenceDate,
-			startMinute,
-			durationMinutes,
-			color: overrides.color !== undefined ? overrides.color : rule.color,
-			reminderAt,
-			listId: null,
-			linkedListId:
-				overrides.linkedListId !== undefined ? overrides.linkedListId : rule.linkedListId,
-			linkedSpaceId:
-				overrides.linkedSpaceId !== undefined ? overrides.linkedSpaceId : rule.linkedSpaceId,
-			recurrenceId: ruleId,
-			occurrenceDate,
-			isSkipped: overrides.isSkipped ?? false,
-			sortOrder,
-			updatedAt: now,
-			deletedAt: null
-		};
-		validateTaskInvariants(instance, null);
-
-		await db.execute(
-			`INSERT INTO tasks (
-				id, parent_id, title, notes, completed, completed_at,
-				scheduled_date, start_minute, duration_minutes, color, reminder_at,
-				list_id, linked_list_id, linked_space_id, recurrence_id, occurrence_date,
-				is_skipped, sort_order, updated_at, deleted_at, kind
-			) VALUES (
-				$1, NULL, $2, $3, $4, $5,
-				$6, $7, $8, $9, $10,
-				NULL, $11, $12, $13, $14,
-				$15, $16, $17, NULL, $18
-			)`,
-			[
-				instance.id,
-				instance.title,
-				instance.notes,
-				instance.completed ? 1 : 0,
-				instance.completedAt,
-				instance.scheduledDate,
-				instance.startMinute,
-				instance.durationMinutes,
-				instance.color,
-				instance.reminderAt,
-				instance.linkedListId,
-				instance.linkedSpaceId,
-				instance.recurrenceId,
-				instance.occurrenceDate,
-				instance.isSkipped ? 1 : 0,
-				instance.sortOrder,
-				now,
-				instance.kind
-			]
-		);
-		await this.appendOplog('task', instance.id, 'upsert', instance, now);
-
-		if (!instance.isSkipped && rule.subtaskTemplates.length > 0) {
-			for (let i = 0; i < rule.subtaskTemplates.length; i++) {
-				const subId = uuidv7();
-				const subTitle = normalizeTitle(rule.subtaskTemplates[i]);
-				const subTask: Task = {
-					id: subId,
-					kind: 'task',
-					parentId: instance.id,
-					title: subTitle,
-					notes: null,
-					completed: false,
-					completedAt: null,
-					scheduledDate: null,
-					startMinute: null,
-					durationMinutes: null,
-					color: null,
-					reminderAt: null,
-					listId: null,
-					linkedListId: null,
-					linkedSpaceId: null,
-					recurrenceId: null,
-					occurrenceDate: null,
-					isSkipped: false,
-					sortOrder: (i + 1) * 1000,
-					updatedAt: now,
-					deletedAt: null
-				};
-				await db.execute(
-					`INSERT INTO tasks (
-						id, parent_id, title, notes, completed, completed_at,
-						scheduled_date, start_minute, duration_minutes, color, reminder_at,
-						list_id, linked_list_id, linked_space_id, recurrence_id, occurrence_date,
-						is_skipped, sort_order, updated_at, deleted_at
-					) VALUES (
-						$1, $2, $3, NULL, 0, NULL,
-						NULL, NULL, NULL, NULL, NULL,
-						NULL, NULL, NULL, NULL, NULL,
-						0, $4, $5, NULL
-					)`,
-					[subId, instance.id, subTitle, subTask.sortOrder, now]
-				);
-				await this.appendOplog('task', subId, 'upsert', subTask, now);
+			if (!instance.isSkipped && instance.kind !== 'event' && rule.subtaskTemplates.length > 0) {
+				for (let i = 0; i < rule.subtaskTemplates.length; i++) {
+					const subId = uuidv7();
+					const subTitle = normalizeTitle(rule.subtaskTemplates[i]);
+					const subTask: Task = {
+						id: subId,
+						kind: 'task',
+						parentId: instance.id,
+						title: subTitle,
+						notes: null,
+						completed: false,
+						completedAt: null,
+						scheduledDate: null,
+						startMinute: null,
+						durationMinutes: null,
+						color: null,
+						reminderAt: null,
+						listId: null,
+						linkedListId: null,
+						linkedSpaceId: null,
+						recurrenceId: null,
+						occurrenceDate: null,
+						isSkipped: false,
+						sortOrder: (i + 1) * 1000,
+						updatedAt: now,
+						deletedAt: null
+					};
+					await db.execute(
+						`INSERT INTO tasks (
+							id, parent_id, title, notes, completed, completed_at,
+							scheduled_date, start_minute, duration_minutes, color, reminder_at,
+							list_id, linked_list_id, linked_space_id, recurrence_id, occurrence_date,
+							is_skipped, sort_order, updated_at, deleted_at
+						) VALUES (
+							$1, $2, $3, NULL, 0, NULL,
+							NULL, NULL, NULL, NULL, NULL,
+							NULL, NULL, NULL, NULL, NULL,
+							0, $4, $5, NULL
+						)`,
+						[subId, instance.id, subTitle, subTask.sortOrder, now]
+					);
+					await this.appendOplog('task', subId, 'upsert', subTask, now);
+				}
 			}
-		}
 
-		return instance;
+			return instance;
+		});
 	}
 
 	async exportSqliteBackup(destPath: string, preferencesJson: string | null): Promise<void> {
@@ -1583,165 +1646,174 @@ export class SqliteRepository implements DbRepository {
 	}
 
 	async importBackupData(payload: BackupPayload): Promise<ImportBackupResult> {
-		const db = this.requireDb();
-		const now = nowUtcMs();
+		return this.withWriteLock(async () => {
+			const db = this.requireDb();
+			const now = nowUtcMs();
 
-		for (const space of payload.spaces) {
-			if (space.deletedAt !== null) continue;
-			const nextSpace: Space = { ...space, updatedAt: now };
-			await db.execute(
-				`INSERT INTO spaces (id, title, color, icon, sort_order, is_archived, updated_at, deleted_at)
-				 VALUES ($1, $2, $3, $4, $5, $6, $7, NULL)
-				 ON CONFLICT(id) DO UPDATE SET
-				   title = excluded.title, color = excluded.color, icon = excluded.icon,
-				   sort_order = excluded.sort_order, is_archived = excluded.is_archived,
-				   updated_at = excluded.updated_at, deleted_at = NULL`,
-				[
-					nextSpace.id,
-					nextSpace.title,
-					nextSpace.color,
-					nextSpace.icon,
-					nextSpace.sortOrder,
-					nextSpace.isArchived ? 1 : 0,
-					now
-				]
-			);
-			await this.appendOplog('space', nextSpace.id, 'upsert', nextSpace, now);
-		}
+			const activeTasks = payload.tasks.filter((t) => t.deletedAt === null);
+			const orderedTasks = [
+				...activeTasks.filter((t) => t.parentId === null),
+				...activeTasks.filter((t) => t.parentId !== null)
+			];
+			const taskMap = new Map(activeTasks.map((t) => [t.id, t]));
+			const validatedTasks = orderedTasks.map((task) => {
+				const parent = task.parentId ? (taskMap.get(task.parentId) ?? null) : null;
+				const normalizedKind: TaskKind = task.kind === 'event' ? 'event' : 'task';
+				const nextTask: Task = { ...task, kind: normalizedKind, updatedAt: now };
+				validateTaskInvariants(nextTask, parent);
+				return nextTask;
+			});
 
-		for (const list of payload.lists) {
-			if (list.deletedAt !== null) continue;
-			const nextList: TaskList = { ...list, updatedAt: now };
-			await db.execute(
-				`INSERT INTO lists (id, space_id, title, description, color, icon, due_date, sort_order, is_archived, updated_at, deleted_at)
-				 VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, NULL)
-				 ON CONFLICT(id) DO UPDATE SET
-				   space_id = excluded.space_id, title = excluded.title, description = excluded.description,
-				   color = excluded.color, icon = excluded.icon, due_date = excluded.due_date,
-				   sort_order = excluded.sort_order, is_archived = excluded.is_archived,
-				   updated_at = excluded.updated_at, deleted_at = NULL`,
-				[
-					nextList.id,
-					nextList.spaceId,
-					nextList.title,
-					nextList.description,
-					nextList.color,
-					nextList.icon,
-					nextList.dueDate,
-					nextList.sortOrder,
-					nextList.isArchived ? 1 : 0,
-					now
-				]
-			);
-			await this.appendOplog('list', nextList.id, 'upsert', nextList, now);
-		}
+			for (const space of payload.spaces) {
+				if (space.deletedAt !== null) continue;
+				const nextSpace: Space = { ...space, updatedAt: now };
+				await db.execute(
+					`INSERT INTO spaces (id, title, color, icon, sort_order, is_archived, updated_at, deleted_at)
+					 VALUES ($1, $2, $3, $4, $5, $6, $7, NULL)
+					 ON CONFLICT(id) DO UPDATE SET
+					   title = excluded.title, color = excluded.color, icon = excluded.icon,
+					   sort_order = excluded.sort_order, is_archived = excluded.is_archived,
+					   updated_at = excluded.updated_at, deleted_at = NULL`,
+					[
+						nextSpace.id,
+						nextSpace.title,
+						nextSpace.color,
+						nextSpace.icon,
+						nextSpace.sortOrder,
+						nextSpace.isArchived ? 1 : 0,
+						now
+					]
+				);
+				await this.appendOplog('space', nextSpace.id, 'upsert', nextSpace, now);
+			}
 
-		for (const rule of payload.recurrenceRules) {
-			if (rule.deletedAt !== null) continue;
-			const nextRule: RecurrenceRule = { ...rule, updatedAt: now };
-			await db.execute(
-				`INSERT INTO recurrence_rules (id, title, notes, rrule, start_date, end_date, start_minute, duration_minutes, color, reminder_offset_minutes, linked_list_id, linked_space_id, subtask_templates_json, updated_at, deleted_at, kind)
-				 VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, NULL, $15)
-				 ON CONFLICT(id) DO UPDATE SET
-				   kind = excluded.kind,
-				   title = excluded.title, notes = excluded.notes, rrule = excluded.rrule,
-				   start_date = excluded.start_date, end_date = excluded.end_date,
-				   start_minute = excluded.start_minute, duration_minutes = excluded.duration_minutes,
-				   color = excluded.color, reminder_offset_minutes = excluded.reminder_offset_minutes,
-				   linked_list_id = excluded.linked_list_id, linked_space_id = excluded.linked_space_id,
-				   subtask_templates_json = excluded.subtask_templates_json,
-				   updated_at = excluded.updated_at, deleted_at = NULL`,
-				[
-					nextRule.id,
-					nextRule.title,
-					nextRule.notes,
-					nextRule.rrule,
-					nextRule.startDate,
-					nextRule.endDate,
-					nextRule.startMinute,
-					nextRule.durationMinutes,
-					nextRule.color,
-					nextRule.reminderOffsetMinutes,
-					nextRule.linkedListId,
-					nextRule.linkedSpaceId,
-					JSON.stringify(nextRule.subtaskTemplates),
-					now,
-					nextRule.kind === 'event' ? 'event' : 'task'
-				]
-			);
-			await this.appendOplog('recurrence_rule', nextRule.id, 'upsert', nextRule, now);
-		}
+			for (const list of payload.lists) {
+				if (list.deletedAt !== null) continue;
+				const nextList: TaskList = { ...list, updatedAt: now };
+				await db.execute(
+					`INSERT INTO lists (id, space_id, title, description, color, icon, due_date, sort_order, is_archived, updated_at, deleted_at)
+					 VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, NULL)
+					 ON CONFLICT(id) DO UPDATE SET
+					   space_id = excluded.space_id, title = excluded.title, description = excluded.description,
+					   color = excluded.color, icon = excluded.icon, due_date = excluded.due_date,
+					   sort_order = excluded.sort_order, is_archived = excluded.is_archived,
+					   updated_at = excluded.updated_at, deleted_at = NULL`,
+					[
+						nextList.id,
+						nextList.spaceId,
+						nextList.title,
+						nextList.description,
+						nextList.color,
+						nextList.icon,
+						nextList.dueDate,
+						nextList.sortOrder,
+						nextList.isArchived ? 1 : 0,
+						now
+					]
+				);
+				await this.appendOplog('list', nextList.id, 'upsert', nextList, now);
+			}
 
-		const activeTasks = payload.tasks.filter((t) => t.deletedAt === null);
-		const orderedTasks = [
-			...activeTasks.filter((t) => t.parentId === null),
-			...activeTasks.filter((t) => t.parentId !== null)
-		];
-		const taskMap = new Map(activeTasks.map((t) => [t.id, t]));
+			for (const rule of payload.recurrenceRules) {
+				if (rule.deletedAt !== null) continue;
+				const nextRule: RecurrenceRule = { ...rule, updatedAt: now };
+				await db.execute(
+					`INSERT INTO recurrence_rules (id, title, notes, rrule, start_date, end_date, start_minute, duration_minutes, color, reminder_offset_minutes, linked_list_id, linked_space_id, subtask_templates_json, updated_at, deleted_at, kind)
+					 VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, NULL, $15)
+					 ON CONFLICT(id) DO UPDATE SET
+					   kind = excluded.kind,
+					   title = excluded.title, notes = excluded.notes, rrule = excluded.rrule,
+					   start_date = excluded.start_date, end_date = excluded.end_date,
+					   start_minute = excluded.start_minute, duration_minutes = excluded.duration_minutes,
+					   color = excluded.color, reminder_offset_minutes = excluded.reminder_offset_minutes,
+					   linked_list_id = excluded.linked_list_id, linked_space_id = excluded.linked_space_id,
+					   subtask_templates_json = excluded.subtask_templates_json,
+					   updated_at = excluded.updated_at, deleted_at = NULL`,
+					[
+						nextRule.id,
+						nextRule.title,
+						nextRule.notes,
+						nextRule.rrule,
+						nextRule.startDate,
+						nextRule.endDate,
+						nextRule.startMinute,
+						nextRule.durationMinutes,
+						nextRule.color,
+						nextRule.reminderOffsetMinutes,
+						nextRule.linkedListId,
+						nextRule.linkedSpaceId,
+						JSON.stringify(nextRule.subtaskTemplates),
+						now,
+						nextRule.kind === 'event' ? 'event' : 'task'
+					]
+				);
+				await this.appendOplog('recurrence_rule', nextRule.id, 'upsert', nextRule, now);
+			}
 
-		for (const task of orderedTasks) {
-			const parent = task.parentId ? (taskMap.get(task.parentId) ?? null) : null;
-			validateTaskInvariants(task, parent);
-			const nextTask: Task = { ...task, updatedAt: now };
-			await db.execute(
-				`INSERT INTO tasks (
-					id, parent_id, title, notes, completed, completed_at,
-					scheduled_date, start_minute, duration_minutes, color, reminder_at,
-					list_id, linked_list_id, linked_space_id, recurrence_id, occurrence_date,
-					is_skipped, sort_order, updated_at, deleted_at
-				) VALUES (
-					$1, $2, $3, $4, $5, $6,
-					$7, $8, $9, $10, $11,
-					$12, $13, $14, $15, $16,
-					$17, $18, $19, NULL
-				)
-				ON CONFLICT(id) DO UPDATE SET
-					parent_id = excluded.parent_id, title = excluded.title, notes = excluded.notes,
-					completed = excluded.completed, completed_at = excluded.completed_at,
-					scheduled_date = excluded.scheduled_date, start_minute = excluded.start_minute,
-					duration_minutes = excluded.duration_minutes, color = excluded.color,
-					reminder_at = excluded.reminder_at, list_id = excluded.list_id,
-					linked_list_id = excluded.linked_list_id, linked_space_id = excluded.linked_space_id,
-					recurrence_id = excluded.recurrence_id, occurrence_date = excluded.occurrence_date,
-					is_skipped = excluded.is_skipped, sort_order = excluded.sort_order,
-					updated_at = excluded.updated_at, deleted_at = NULL`,
-				[
-					nextTask.id,
-					nextTask.parentId,
-					nextTask.title,
-					nextTask.notes,
-					nextTask.completed ? 1 : 0,
-					nextTask.completedAt,
-					nextTask.scheduledDate,
-					nextTask.startMinute,
-					nextTask.durationMinutes,
-					nextTask.color,
-					nextTask.reminderAt,
-					nextTask.listId,
-					nextTask.linkedListId,
-					nextTask.linkedSpaceId,
-					nextTask.recurrenceId,
-					nextTask.occurrenceDate,
-					nextTask.isSkipped ? 1 : 0,
-					nextTask.sortOrder,
-					now
-				]
-			);
-			await this.appendOplog('task', nextTask.id, 'upsert', nextTask, now);
-		}
+			for (const nextTask of validatedTasks) {
+				const normalizedKind = nextTask.kind;
+				await db.execute(
+					`INSERT INTO tasks (
+						id, parent_id, title, notes, completed, completed_at,
+						scheduled_date, start_minute, duration_minutes, color, reminder_at,
+						list_id, linked_list_id, linked_space_id, recurrence_id, occurrence_date,
+						is_skipped, sort_order, updated_at, deleted_at, kind
+					) VALUES (
+						$1, $2, $3, $4, $5, $6,
+						$7, $8, $9, $10, $11,
+						$12, $13, $14, $15, $16,
+						$17, $18, $19, NULL, $20
+					)
+					ON CONFLICT(id) DO UPDATE SET
+						parent_id = excluded.parent_id, title = excluded.title, notes = excluded.notes,
+						completed = excluded.completed, completed_at = excluded.completed_at,
+						scheduled_date = excluded.scheduled_date, start_minute = excluded.start_minute,
+						duration_minutes = excluded.duration_minutes, color = excluded.color,
+						reminder_at = excluded.reminder_at, list_id = excluded.list_id,
+						linked_list_id = excluded.linked_list_id, linked_space_id = excluded.linked_space_id,
+						recurrence_id = excluded.recurrence_id, occurrence_date = excluded.occurrence_date,
+						is_skipped = excluded.is_skipped, sort_order = excluded.sort_order,
+						updated_at = excluded.updated_at, deleted_at = NULL,
+						kind = excluded.kind`,
+					[
+						nextTask.id,
+						nextTask.parentId,
+						nextTask.title,
+						nextTask.notes,
+						nextTask.completed ? 1 : 0,
+						nextTask.completedAt,
+						nextTask.scheduledDate,
+						nextTask.startMinute,
+						nextTask.durationMinutes,
+						nextTask.color,
+						nextTask.reminderAt,
+						nextTask.listId,
+						nextTask.linkedListId,
+						nextTask.linkedSpaceId,
+						nextTask.recurrenceId,
+						nextTask.occurrenceDate,
+						nextTask.isSkipped ? 1 : 0,
+						nextTask.sortOrder,
+						now,
+						normalizedKind
+					]
+				);
+				await this.appendOplog('task', nextTask.id, 'upsert', nextTask, now);
+			}
 
-		if (typeof payload.aiBehaviorJson === 'string') {
-			await this.setMeta('ai_behavior_json', payload.aiBehaviorJson);
-		}
-		if (typeof payload.aiMemoryMarkdown === 'string') {
-			await this.setMeta('ai_memory_md', payload.aiMemoryMarkdown);
-		}
+			if (typeof payload.aiBehaviorJson === 'string') {
+				await this.setMeta('ai_behavior_json', payload.aiBehaviorJson);
+			}
+			if (typeof payload.aiMemoryMarkdown === 'string') {
+				await this.setMeta('ai_memory_md', payload.aiMemoryMarkdown);
+			}
 
-		return {
-			spaces: payload.spaces.filter((s) => s.deletedAt === null).length,
-			lists: payload.lists.filter((l) => l.deletedAt === null).length,
-			tasks: orderedTasks.length
-		};
+			return {
+				spaces: payload.spaces.filter((s) => s.deletedAt === null).length,
+				lists: payload.lists.filter((l) => l.deletedAt === null).length,
+				tasks: orderedTasks.length
+			};
+		});
 	}
 
 	async search(query: string, limit = 40): Promise<SearchResults> {
@@ -1818,38 +1890,45 @@ export class SqliteRepository implements DbRepository {
 	}
 
 	async clearAllData(): Promise<void> {
-		const db = this.requireDb();
-		const now = nowUtcMs();
+		await this.withWriteLock(async () => {
+			const db = this.requireDb();
+			const now = nowUtcMs();
 
-		const [taskRows, ruleRows, listRows, spaceRows] = await Promise.all([
-			db.select<{ id: string }[]>('SELECT id FROM tasks WHERE deleted_at IS NULL'),
-			db.select<{ id: string }[]>('SELECT id FROM recurrence_rules WHERE deleted_at IS NULL'),
-			db.select<{ id: string }[]>('SELECT id FROM lists WHERE deleted_at IS NULL'),
-			db.select<{ id: string }[]>('SELECT id FROM spaces WHERE deleted_at IS NULL')
-		]);
+			const [taskRows, ruleRows, listRows, spaceRows] = await Promise.all([
+				db.select<{ id: string }[]>('SELECT id FROM tasks WHERE deleted_at IS NULL'),
+				db.select<{ id: string }[]>('SELECT id FROM recurrence_rules WHERE deleted_at IS NULL'),
+				db.select<{ id: string }[]>('SELECT id FROM lists WHERE deleted_at IS NULL'),
+				db.select<{ id: string }[]>('SELECT id FROM spaces WHERE deleted_at IS NULL')
+			]);
 
-		await Promise.all([
-			db.execute('UPDATE tasks SET deleted_at = $1, updated_at = $1 WHERE deleted_at IS NULL', [now]),
-			db.execute(
+			await db.execute('UPDATE tasks SET deleted_at = $1, updated_at = $1 WHERE deleted_at IS NULL', [
+				now
+			]);
+			await db.execute(
 				'UPDATE recurrence_rules SET deleted_at = $1, updated_at = $1 WHERE deleted_at IS NULL',
 				[now]
-			),
-			db.execute('UPDATE lists SET deleted_at = $1, updated_at = $1 WHERE deleted_at IS NULL', [now]),
-			db.execute('UPDATE spaces SET deleted_at = $1, updated_at = $1 WHERE deleted_at IS NULL', [now])
-		]);
+			);
+			await db.execute('UPDATE lists SET deleted_at = $1, updated_at = $1 WHERE deleted_at IS NULL', [
+				now
+			]);
+			await db.execute(
+				'UPDATE spaces SET deleted_at = $1, updated_at = $1 WHERE deleted_at IS NULL',
+				[now]
+			);
 
-		for (const r of taskRows) {
-			await this.appendOplog('task', r.id, 'delete', { id: r.id, deletedAt: now }, now);
-		}
-		for (const r of ruleRows) {
-			await this.appendOplog('recurrence_rule', r.id, 'delete', { id: r.id, deletedAt: now }, now);
-		}
-		for (const r of listRows) {
-			await this.appendOplog('list', r.id, 'delete', { id: r.id, deletedAt: now }, now);
-		}
-		for (const r of spaceRows) {
-			await this.appendOplog('space', r.id, 'delete', { id: r.id, deletedAt: now }, now);
-		}
+			for (const r of taskRows) {
+				await this.appendOplog('task', r.id, 'delete', { id: r.id, deletedAt: now }, now);
+			}
+			for (const r of ruleRows) {
+				await this.appendOplog('recurrence_rule', r.id, 'delete', { id: r.id, deletedAt: now }, now);
+			}
+			for (const r of listRows) {
+				await this.appendOplog('list', r.id, 'delete', { id: r.id, deletedAt: now }, now);
+			}
+			for (const r of spaceRows) {
+				await this.appendOplog('space', r.id, 'delete', { id: r.id, deletedAt: now }, now);
+			}
+		});
 	}
 
 	async getDeviceId(): Promise<string> {
@@ -2055,8 +2134,15 @@ export class SqliteRepository implements DbRepository {
 		if (existing.length > 0 && existing[0].updated_at > task.updatedAt) {
 			return false;
 		}
-		if (task.parentId && !(await this.rowExists('tasks', task.parentId))) {
-			return false;
+		let parentTask: Task | null = null;
+		if (task.parentId) {
+			const parentRows = await db.select<TaskRow[]>('SELECT * FROM tasks WHERE id = $1', [
+				task.parentId
+			]);
+			if (parentRows.length === 0) {
+				return false;
+			}
+			parentTask = mapTask(parentRows[0]);
 		}
 		if (task.listId && !(await this.rowExists('lists', task.listId))) {
 			return false;
@@ -2074,13 +2160,17 @@ export class SqliteRepository implements DbRepository {
 				? task.recurrenceId
 				: null;
 
+		const normalizedKind: TaskKind = task.kind === 'event' ? 'event' : 'task';
 		const sanitized: Task = {
 			...task,
+			kind: normalizedKind,
+			completed: normalizedKind === 'event' ? false : task.completed,
+			completedAt: normalizedKind === 'event' ? null : task.completedAt,
 			linkedListId,
 			linkedSpaceId,
 			recurrenceId
 		};
-		validateTaskInvariants(sanitized, null);
+		validateTaskInvariants(sanitized, parentTask);
 
 		await db.execute(
 			`INSERT INTO tasks (
@@ -2148,54 +2238,56 @@ export class SqliteRepository implements DbRepository {
 	async applyRemoteSyncOps(ops: SyncOp[]): Promise<number> {
 		if (ops.length === 0) return 0;
 
-		const entityRank = (op: SyncOp, payload: Record<string, unknown>): number => {
-			if (op.entity === 'space') return 0;
-			if (op.entity === 'list') return 1;
-			if (op.entity === 'recurrence_rule') return 2;
-			return payload.parentId ? 4 : 3;
-		};
+		return this.withWriteLock(async () => {
+			const entityRank = (op: SyncOp, payload: Record<string, unknown>): number => {
+				if (op.entity === 'space') return 0;
+				if (op.entity === 'list') return 1;
+				if (op.entity === 'recurrence_rule') return 2;
+				return payload.parentId ? 4 : 3;
+			};
 
-		const parsedOps = ops.map((op) => ({
-			op,
-			payload: JSON.parse(op.payloadJson) as Record<string, unknown>
-		}));
-		parsedOps.sort((a, b) => {
-			const rankDiff = entityRank(a.op, a.payload) - entityRank(b.op, b.payload);
-			if (rankDiff !== 0) return rankDiff;
-			return a.op.hlcTimestamp.localeCompare(b.op.hlcTimestamp);
-		});
+			const parsedOps = ops.map((op) => ({
+				op,
+				payload: JSON.parse(op.payloadJson) as Record<string, unknown>
+			}));
+			parsedOps.sort((a, b) => {
+				const rankDiff = entityRank(a.op, a.payload) - entityRank(b.op, b.payload);
+				if (rankDiff !== 0) return rankDiff;
+				return a.op.hlcTimestamp.localeCompare(b.op.hlcTimestamp);
+			});
 
-		let applied = 0;
-		for (const { op, payload } of parsedOps) {
-			if (op.action === 'delete') {
-				const deletedAt =
-					typeof payload.deletedAt === 'number' ? payload.deletedAt : nowUtcMs();
-				const table =
-					op.entity === 'space'
-						? 'spaces'
-						: op.entity === 'list'
-							? 'lists'
-							: op.entity === 'recurrence_rule'
-								? 'recurrence_rules'
-								: 'tasks';
-				if (await this.softDeleteRemoteRow(table, op.entityId, deletedAt)) {
-					applied++;
+			let applied = 0;
+			for (const { op, payload } of parsedOps) {
+				if (op.action === 'delete') {
+					const deletedAt =
+						typeof payload.deletedAt === 'number' ? payload.deletedAt : nowUtcMs();
+					const table =
+						op.entity === 'space'
+							? 'spaces'
+							: op.entity === 'list'
+								? 'lists'
+								: op.entity === 'recurrence_rule'
+									? 'recurrence_rules'
+									: 'tasks';
+					if (await this.softDeleteRemoteRow(table, op.entityId, deletedAt)) {
+						applied++;
+					}
+					continue;
 				}
-				continue;
+
+				if (op.entity === 'space') {
+					if (await this.upsertRemoteSpace(payload as unknown as Space)) applied++;
+				} else if (op.entity === 'list') {
+					if (await this.upsertRemoteList(payload as unknown as TaskList)) applied++;
+				} else if (op.entity === 'recurrence_rule') {
+					if (await this.upsertRemoteRecurrenceRule(payload as unknown as RecurrenceRule)) applied++;
+				} else if (op.entity === 'task') {
+					if (await this.upsertRemoteTask(payload as unknown as Task)) applied++;
+				}
 			}
 
-			if (op.entity === 'space') {
-				if (await this.upsertRemoteSpace(payload as unknown as Space)) applied++;
-			} else if (op.entity === 'list') {
-				if (await this.upsertRemoteList(payload as unknown as TaskList)) applied++;
-			} else if (op.entity === 'recurrence_rule') {
-				if (await this.upsertRemoteRecurrenceRule(payload as unknown as RecurrenceRule)) applied++;
-			} else if (op.entity === 'task') {
-				if (await this.upsertRemoteTask(payload as unknown as Task)) applied++;
-			}
-		}
-
-		return applied;
+			return applied;
+		});
 	}
 
 	async exportSyncSnapshot(): Promise<SyncSnapshotPayload> {
@@ -2218,23 +2310,25 @@ export class SqliteRepository implements DbRepository {
 	}
 
 	async applySyncSnapshot(snapshot: SyncSnapshotPayload): Promise<number> {
-		let applied = 0;
-		for (const space of snapshot.spaces ?? []) {
-			if (await this.upsertRemoteSpace(space)) applied++;
-		}
-		for (const list of snapshot.lists ?? []) {
-			if (await this.upsertRemoteList(list)) applied++;
-		}
-		for (const rule of snapshot.recurrenceRules ?? []) {
-			if (await this.upsertRemoteRecurrenceRule(rule)) applied++;
-		}
-		const tasks = snapshot.tasks ?? [];
-		for (const task of tasks.filter((t) => t.parentId === null)) {
-			if (await this.upsertRemoteTask(task)) applied++;
-		}
-		for (const task of tasks.filter((t) => t.parentId !== null)) {
-			if (await this.upsertRemoteTask(task)) applied++;
-		}
-		return applied;
+		return this.withWriteLock(async () => {
+			let applied = 0;
+			for (const space of snapshot.spaces ?? []) {
+				if (await this.upsertRemoteSpace(space)) applied++;
+			}
+			for (const list of snapshot.lists ?? []) {
+				if (await this.upsertRemoteList(list)) applied++;
+			}
+			for (const rule of snapshot.recurrenceRules ?? []) {
+				if (await this.upsertRemoteRecurrenceRule(rule)) applied++;
+			}
+			const tasks = snapshot.tasks ?? [];
+			for (const task of tasks.filter((t) => t.parentId === null)) {
+				if (await this.upsertRemoteTask(task)) applied++;
+			}
+			for (const task of tasks.filter((t) => t.parentId !== null)) {
+				if (await this.upsertRemoteTask(task)) applied++;
+			}
+			return applied;
+		});
 	}
 }
