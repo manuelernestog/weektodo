@@ -65,40 +65,20 @@ export interface ProposalOverlapDetail {
 	collidingKind: TaskKind;
 }
 
-export function defaultAiBehavior(fallback?: {
-	startHour?: number;
-	endHour?: number;
-	visibleDays?: number[];
-}): AiBehaviorConfig {
-	const rawStart = fallback?.startHour ?? 8;
-	const planStartHour = Math.max(0, Math.min(22, Math.trunc(rawStart)));
-	const rawEnd = fallback?.endHour ?? 20;
-	const planEndHour = Math.max(planStartHour + 1, Math.min(23, Math.trunc(rawEnd)));
-	const activeDays =
-		fallback?.visibleDays && fallback.visibleDays.length > 0
-			? Array.from(new Set(fallback.visibleDays.filter((d) => Number.isInteger(d) && d >= 0 && d <= 6)))
-			: [1, 2, 3, 4, 5];
-
+export function defaultAiBehavior(): AiBehaviorConfig {
 	return {
-		planStartHour,
-		planEndHour,
-		activeDays: activeDays.length > 0 ? activeDays : [1, 2, 3, 4, 5],
+		planStartHour: 0,
+		planEndHour: 23,
+		activeDays: [0, 1, 2, 3, 4, 5, 6],
 		defaultDurationMinutes: 60,
-		bufferMinutes: 10,
-		maxDailyHours: 6,
+		bufferMinutes: 0,
+		maxDailyHours: 12,
 		memoryEnabled: true
 	};
 }
 
-export function normalizeAiBehavior(
-	raw: unknown,
-	fallback?: {
-		startHour?: number;
-		endHour?: number;
-		visibleDays?: number[];
-	}
-): AiBehaviorConfig {
-	const base = defaultAiBehavior(fallback);
+export function normalizeAiBehavior(raw: unknown): AiBehaviorConfig {
+	const base = defaultAiBehavior();
 	if (!raw || typeof raw !== 'object') return base;
 	const obj = raw as Partial<AiBehaviorConfig>;
 
@@ -130,7 +110,7 @@ export function normalizeAiBehavior(
 
 	const maxDailyHours =
 		typeof obj.maxDailyHours === 'number' && Number.isFinite(obj.maxDailyHours)
-			? Math.max(1, Math.min(16, Math.round(obj.maxDailyHours)))
+			? Math.max(1, Math.min(24, Math.round(obj.maxDailyHours)))
 			: base.maxDailyHours;
 
 	return {

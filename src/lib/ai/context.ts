@@ -563,13 +563,7 @@ export async function buildFullPlannerContext(behavior?: AiBehaviorConfig): Prom
 }> {
 	const today = todayDateKey();
 	const nowMinute = getCurrentMinuteOfDay();
-	const effectiveBehavior =
-		behavior ??
-		defaultAiBehavior({
-			startHour: uiStore.blockStartHour,
-			endHour: uiStore.blockEndHour,
-			visibleDays: uiStore.visibleDays
-		});
+	const effectiveBehavior = behavior ?? defaultAiBehavior();
 
 	const currentWeekBounds = getWeekQueryBounds(today, uiStore.weekStartsOn);
 	const windowStart = currentWeekBounds.startDate;
@@ -711,13 +705,7 @@ export async function executeAiContextQuery(
 	if (query.type === 'schedule_availability') {
 		const today = todayDateKey();
 		const nowMinute = getCurrentMinuteOfDay();
-		const effectiveBehavior =
-			behavior ??
-			defaultAiBehavior({
-				startHour: uiStore.blockStartHour,
-				endHour: uiStore.blockEndHour,
-				visibleDays: uiStore.visibleDays
-			});
+		const effectiveBehavior = behavior ?? defaultAiBehavior();
 		const res = await queryScheduleRange(query.startDate, query.endDate);
 		const analyzed = analyzeScheduleRange(res.days, effectiveBehavior, {
 			todayKey: today,

@@ -483,7 +483,7 @@
 							})}
 						class="h-7 rounded-md border border-input bg-background px-2 text-xs text-foreground outline-none focus:border-foreground/45"
 					>
-						{#each [3, 4, 5, 6, 7, 8, 10, 12] as hrs (hrs)}
+						{#each [3, 4, 5, 6, 7, 8, 10, 12, 14, 16, 20, 24] as hrs (hrs)}
 							<option value={hrs}>{hrs}h</option>
 						{/each}
 					</select>

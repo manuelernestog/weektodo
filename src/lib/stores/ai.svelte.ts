@@ -132,13 +132,7 @@ class AiStore {
 	private profiles: Partial<Record<AiProviderId, AiProviderProfile>> = initialStoredState.profiles;
 	config = $state<AiConfig>(initialStoredState.config);
 	configured = $state<boolean>(initialStoredState.configured);
-	behavior = $state<AiBehaviorConfig>(
-		defaultAiBehavior({
-			startHour: uiStore.blockStartHour,
-			endHour: uiStore.blockEndHour,
-			visibleDays: uiStore.visibleDays
-		})
-	);
+	behavior = $state<AiBehaviorConfig>(defaultAiBehavior());
 	memoryMarkdown = $state<string>('');
 	metaLoaded = $state<boolean>(false);
 	messages = $state<AiChatMessage[]>([]);
@@ -148,14 +142,6 @@ class AiStore {
 	availableModels = $state<string[]>([]);
 	settingsTab = $state<'connection' | 'behavior' | 'memory' | 'mcp'>('connection');
 	private initPromise: Promise<void> | null = null;
-
-	private getUiBehaviorFallback() {
-		return {
-			startHour: uiStore.blockStartHour,
-			endHour: uiStore.blockEndHour,
-			visibleDays: uiStore.visibleDays
-		};
-	}
 
 	async init(force = false): Promise<void> {
 		if (this.metaLoaded && !force) return;
@@ -169,12 +155,12 @@ class AiStore {
 				]);
 				if (rawBehavior) {
 					try {
-						this.behavior = normalizeAiBehavior(JSON.parse(rawBehavior), this.getUiBehaviorFallback());
+						this.behavior = normalizeAiBehavior(JSON.parse(rawBehavior));
 					} catch {
-						this.behavior = defaultAiBehavior(this.getUiBehaviorFallback());
+						this.behavior = defaultAiBehavior();
 					}
 				} else {
-					this.behavior = defaultAiBehavior(this.getUiBehaviorFallback());
+					this.behavior = defaultAiBehavior();
 				}
 				this.memoryMarkdown = rawMemory ?? '';
 				this.metaLoaded = true;
@@ -190,16 +176,13 @@ class AiStore {
 	}
 
 	async updateBehavior(patch: Partial<AiBehaviorConfig>): Promise<void> {
-		this.behavior = normalizeAiBehavior(
-			{ ...this.behavior, ...patch },
-			this.getUiBehaviorFallback()
-		);
+		this.behavior = normalizeAiBehavior({ ...this.behavior, ...patch });
 		this.metaLoaded = true;
 		await commands.setMeta(AI_BEHAVIOR_META_KEY, JSON.stringify(this.behavior));
 	}
 
 	async resetBehavior(): Promise<void> {
-		this.behavior = defaultAiBehavior(this.getUiBehaviorFallback());
+		this.behavior = defaultAiBehavior();
 		this.metaLoaded = true;
 		await commands.setMeta(AI_BEHAVIOR_META_KEY, JSON.stringify(this.behavior));
 	}
