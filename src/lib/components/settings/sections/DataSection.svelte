@@ -35,6 +35,8 @@
 	let configFileInput = $state<HTMLInputElement | null>(null);
 	let pendingRestorePath = $state<string | null>(null);
 	let restoring = $state(false);
+	let confirmResetConfigOpen = $state(false);
+	let resettingConfig = $state(false);
 
 	onMount(() => {
 		if (isDesktop) {
@@ -171,6 +173,23 @@
 			configMessage = t('importAppConfigInvalid');
 		} finally {
 			input.value = '';
+		}
+	}
+
+	async function handleConfirmResetConfig() {
+		resettingConfig = true;
+		onStatus(null, false);
+		try {
+			uiStore.resetPreferences();
+			await aiStore.resetBehavior();
+			await plannerStore.refreshWeek();
+			confirmResetConfigOpen = false;
+			onStatus(t('resetConfigSuccess'), false);
+		} catch (err) {
+			confirmResetConfigOpen = false;
+			onStatus(err instanceof Error ? err.message : String(err), true);
+		} finally {
+			resettingConfig = false;
 		}
 	}
 </script>
@@ -424,6 +443,22 @@
 		</div>
 	{/if}
 
+	<div class="flex flex-wrap items-center justify-between gap-3 rounded-lg border bg-card p-3.5">
+		<div class="min-w-0 flex-1 space-y-0.5">
+			<div class="text-xs font-medium">{t('resetConfigTitle')}</div>
+			<p class="text-[11px] text-muted-foreground">{t('resetConfigDesc')}</p>
+		</div>
+		<Button
+			variant="outline"
+			size="sm"
+			class="h-8 shrink-0 text-xs"
+			onclick={() => (confirmResetConfigOpen = true)}
+		>
+			<RotateCcw class="size-3.5" />
+			{t('resetConfigBtn')}
+		</Button>
+	</div>
+
 	<div class="flex flex-wrap items-center justify-between gap-3 rounded-lg border border-destructive/30 bg-card p-3.5">
 		<div class="min-w-0 flex-1 space-y-0.5">
 			<div class="text-xs font-medium text-destructive">{t('dangerZoneTitle')}</div>
@@ -435,6 +470,50 @@
 		</Button>
 	</div>
 </div>
+
+{#if confirmResetConfigOpen}
+	<div class="fixed inset-0 z-50 flex items-center justify-center p-4">
+		<button
+			type="button"
+			aria-label={t('cancel')}
+			onclick={() => {
+				if (!resettingConfig) confirmResetConfigOpen = false;
+			}}
+			class="fixed inset-0 bg-black/45 backdrop-blur-[1px]"
+		></button>
+		<div
+			role="alertdialog"
+			aria-modal="true"
+			aria-label={t('resetConfigConfirmTitle')}
+			class="relative z-10 w-full max-w-sm space-y-3 rounded-xl border bg-background p-4 shadow-2xl"
+		>
+			<div class="space-y-1">
+				<h4 class="text-sm font-semibold">{t('resetConfigConfirmTitle')}</h4>
+				<p class="text-xs leading-relaxed text-muted-foreground">{t('resetConfigConfirmDesc')}</p>
+			</div>
+			<div class="flex justify-end gap-2">
+				<Button
+					variant="ghost"
+					size="sm"
+					class="h-8 text-xs"
+					disabled={resettingConfig}
+					onclick={() => (confirmResetConfigOpen = false)}
+				>
+					{t('cancel')}
+				</Button>
+				<Button
+					variant="default"
+					size="sm"
+					class="h-8 text-xs"
+					disabled={resettingConfig}
+					onclick={() => void handleConfirmResetConfig()}
+				>
+					{t('resetConfigConfirmBtn')}
+				</Button>
+			</div>
+		</div>
+	</div>
+{/if}
 
 {#if pendingRestorePath}
 	<div class="fixed inset-0 z-50 flex items-center justify-center p-4">

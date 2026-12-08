@@ -807,6 +807,32 @@ class UiStore {
 			this.setZoomLevel(parsed.zoomLevel);
 		}
 	}
+
+	resetPreferences(): void {
+		this.setDarkMode(false);
+		this.setAccentColor('neutral');
+		this.setUiStyle('paper');
+		this.setCompactTasks(true);
+		this.setCompactBlocks(true);
+		this.setWeekStartsOn(1);
+		this.visibleDays = [0, 1, 2, 3, 4, 5, 6];
+		writeStorage(KEYS.visibleDays, JSON.stringify(this.visibleDays));
+		writeStorage(KEYS.hideWeekends, 'false');
+		this.setWeekViewMode('list');
+		this.setBoardColumnsMode('match_days');
+		this.setBoardColumnsCount(7);
+		this.setBlockStartHour(6);
+		this.setBlockEndHour(22);
+		this.setTimeFormat('24h');
+		this.setAutoRollover(false);
+		this.setMoveCompletedToBottom(true);
+		this.setHideCompleted(false);
+		this.setDragToSubtask(true);
+		this.setStartupSummaryNotification(true);
+		this.setAutoCheckUpdates(true);
+		this.setSplitRatio(0.55);
+		this.setZoomLevel(100);
+	}
 }
 
 export const uiStore = new UiStore();
