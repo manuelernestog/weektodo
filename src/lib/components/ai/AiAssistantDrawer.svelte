@@ -12,7 +12,7 @@
 	import TriangleAlert from 'lucide-svelte/icons/triangle-alert';
 	import Undo2 from 'lucide-svelte/icons/undo-2';
 	import X from 'lucide-svelte/icons/x';
-	import { describeAiAction, PROVIDER_DEFAULTS } from '$lib/ai/client';
+	import { describeAiActionParts, PROVIDER_DEFAULTS } from '$lib/ai/client';
 	import { analyzeDaySchedule, getCurrentMinuteOfDay } from '$lib/ai/schedule-analysis';
 	import type { AiChatMessage, AiProposedAction } from '$lib/ai/types';
 	import AiMarkdownMessage from './AiMarkdownMessage.svelte';
@@ -208,29 +208,31 @@
 		}
 	}
 
-	function describeActionForMessage(
+	function getActionCardDisplay(
 		action: AiProposedAction,
 		msg: AiChatMessage,
 		idx: number
-	): string {
-		const diff = msg.actionDiffs?.[idx];
-		if (action.type === 'move_task' && diff?.before && diff?.after) {
-			const title =
-				plannerStore.getTaskByIdFromCache(action.taskId)?.title ??
-				msg.resolvedTitles?.[action.taskId] ??
-				t('aiEntityTask');
-			return `${t('aiActionMove')}: "${title}"`;
-		}
-		return describeAiAction(action, {
-			getTaskTitle: (id: string) =>
-				plannerStore.getTaskByIdFromCache(id)?.title ?? msg.resolvedTitles?.[id] ?? null,
-			getListTitle: (id: string) =>
-				plannerStore.getListTitleById(id) ?? msg.resolvedTitles?.[id] ?? null,
-			getSpaceTitle: (id: string) =>
-				plannerStore.getSpaceTitleById(id) ?? msg.resolvedTitles?.[id] ?? null,
-			locale: i18n.locale,
-			timeFormat: uiStore.timeFormat
-		});
+	): { title: string; subtitle: string | null } {
+		return describeAiActionParts(
+			action,
+			{
+				getTaskTitle: (id: string) =>
+					plannerStore.getTaskByIdFromCache(id)?.title ?? msg.resolvedTitles?.[id] ?? null,
+				getListTitle: (id: string) =>
+					plannerStore.getListTitleById(id) ?? msg.resolvedTitles?.[id] ?? null,
+				getSpaceTitle: (id: string) =>
+					plannerStore.getSpaceTitleById(id) ?? msg.resolvedTitles?.[id] ?? null,
+				getListSpaceTitle: (listId: string) => {
+					const list = plannerStore.allLists.find((l) => l.id === listId);
+					if (!list) return null;
+					if (list.spaceId === null) return t('principalSpace');
+					return plannerStore.getSpaceTitleById(list.spaceId) ?? msg.resolvedTitles?.[list.spaceId] ?? null;
+				},
+				locale: i18n.locale,
+				timeFormat: uiStore.timeFormat
+			},
+			msg.actionDiffs?.[idx]
+		);
 	}
 
 	const quickSuggestions = $derived.by(() => {
@@ -720,6 +722,7 @@
 														{@const checked = selected.includes(idx)}
 														{@const diff = msg.actionDiffs?.[idx]}
 														{@const warnings = msg.actionWarnings?.[idx]}
+														{@const cardDisplay = getActionCardDisplay(action, msg, idx)}
 														<div
 															class={cn(
 																'flex items-start gap-2 rounded-lg border bg-background px-2.5 py-2 text-xs',
@@ -742,11 +745,11 @@
 																		msg.cancelled && 'opacity-55 line-through'
 																	)}
 																>
-																	{describeActionForMessage(action, msg, idx)}
+																	{cardDisplay.title}
 																</span>
-																{#if diff?.before && diff?.after}
+																{#if cardDisplay.subtitle}
 																	<div class="text-[11px] text-muted-foreground">
-																		{diff.before} → {diff.after}
+																		{cardDisplay.subtitle}
 																	</div>
 																{/if}
 																{#if warnings && warnings.length > 0 && !msg.applied && !msg.cancelled}

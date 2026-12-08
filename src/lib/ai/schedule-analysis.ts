@@ -448,7 +448,10 @@ export function simulateProposedActions(params: {
 				durationMinutes,
 				listId: hasListTarget ? (action.listId ?? action.listTitle ?? '__list') : null
 			});
-			actionDiffs[idx] = { kind: 'new', targetDate };
+			const after = hasListTarget
+				? (action.listTitle ?? action.listId ?? listFallback)
+				: formatDaySlotLabel(targetDate, startMinute, durationMinutes, locale, timeFormat, true);
+			actionDiffs[idx] = { kind: 'new', after, targetDate };
 			if (targetDate && startMinute !== null) {
 				const dur = durationMinutes ?? 60;
 				totalScheduledMinutes += dur;
