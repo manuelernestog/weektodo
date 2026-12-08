@@ -36,6 +36,10 @@ Mandatory instructions for any AI agent or contributor working in this repositor
   - **Focus styling**: Text inputs, textareas, and selects use subtle border emphasis (`focus:border-foreground/45` / `focus-within:border-foreground/30`) with `outline-none` rather than heavy `focus:ring-*` halos.
   - **Code comments**: Avoid obvious or redundant comments; add comments only for genuinely non-obvious behavior or workarounds, and always write them in **English**.
 - **Runtime & Persistence**: **Tauri v2** (Rust) + **SQLite** (`@tauri-apps/plugin-sql`, migrations in `src-tauri/migrations/`).
+- **Modularity & File Size**:
+  - Keep `.svelte` components roughly **< 400–500 lines** and `.ts` / `.rs` modules **< 500–700 lines** as a soft ceiling. When a file grows past ~600 lines or a feature adds a distinct tab, modal, or workflow, extract cohesive sub-components or pure helper modules (parsers, mappers, executors) while keeping `*.svelte.ts` stores focused on reactive state and coordination.
+  - Reuse existing primitives in `src/lib/components/ui/` (e.g. `ConfirmDialog`) and shared domain/AI helpers before duplicating markup or logic.
+  - Split strictly along clear responsibility boundaries; avoid over-fragmenting into trivial micro-files.
 
 ### Folder Structure
 
