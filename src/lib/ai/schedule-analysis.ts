@@ -516,6 +516,18 @@ export function simulateProposedActions(params: {
 					prev.listId = null;
 				}
 			} else {
+				if (!hasListTarget && nextDate) {
+					simTasks.set(action.taskId, {
+						id: action.taskId,
+						kind: 'task',
+						title: action.taskId,
+						completed: false,
+						scheduledDate: nextDate,
+						startMinute: nextStart,
+						durationMinutes: nextDur,
+						listId: null
+					});
+				}
 				actionDiffs[idx] = { kind: 'moved', targetDate: nextDate };
 			}
 
@@ -776,7 +788,7 @@ export function applyMemoryUpdatesToMarkdown(
 		const cleanText = text.replace(/^\s*[-*•]\s*/, '').trim();
 		if (!cleanText) return false;
 		const normTarget = cleanText.toLowerCase();
-		const { headerIdx, endIdx } = ensureSectionBounds(section);
+		let { headerIdx, endIdx } = ensureSectionBounds(section);
 
 		// Remove empty placeholder "- " lines inside the section and check duplicates
 		for (let i = headerIdx + 1; i < endIdx; i++) {
@@ -784,6 +796,7 @@ export function applyMemoryUpdatesToMarkdown(
 			if (trimmed === '-' || trimmed === '*' || trimmed === '•') {
 				lines.splice(i, 1);
 				i--;
+				endIdx--;
 				continue;
 			}
 			if (normalizeBulletText(lines[i]) === normTarget) {

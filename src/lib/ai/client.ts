@@ -55,13 +55,21 @@ interface HttpResponsePayload {
 	body: number[];
 }
 
+function throwIfAborted(signal?: AbortSignal): void {
+	if (signal?.aborted) {
+		throw new DOMException('Aborted', 'AbortError');
+	}
+}
+
 async function aiHttpRequest(
 	method: string,
 	url: string,
 	headers: [string, string][] = [],
 	bodyObj?: unknown,
-	timeoutSecs = 180
+	timeoutSecs = 180,
+	signal?: AbortSignal
 ): Promise<{ status: number; text: string }> {
+	throwIfAborted(signal);
 	const encodedBody =
 		bodyObj !== undefined ? new TextEncoder().encode(JSON.stringify(bodyObj)) : undefined;
 
@@ -73,6 +81,7 @@ async function aiHttpRequest(
 			body: encodedBody ? Array.from(encodedBody) : null,
 			timeoutSecs
 		});
+		throwIfAborted(signal);
 		return {
 			status: resp.status,
 			text: new TextDecoder().decode(new Uint8Array(resp.body))
@@ -81,15 +90,42 @@ async function aiHttpRequest(
 
 	const headerRecord: Record<string, string> = {};
 	for (const [k, v] of headers) headerRecord[k] = v;
-	const resp = await fetch(url, {
-		method,
-		headers: headerRecord,
-		body: bodyObj !== undefined ? JSON.stringify(bodyObj) : undefined
-	});
-	return {
-		status: resp.status,
-		text: await resp.text()
-	};
+	const controller = new AbortController();
+	const onExternalAbort = () => controller.abort();
+	signal?.addEventListener('abort', onExternalAbort, { once: true });
+	const timeoutId = setTimeout(() => controller.abort(), timeoutSecs * 1000);
+	try {
+		const resp = await fetch(url, {
+			method,
+			headers: headerRecord,
+			body: bodyObj !== undefined ? JSON.stringify(bodyObj) : undefined,
+			signal: controller.signal
+		});
+		return {
+			status: resp.status,
+			text: await resp.text()
+		};
+	} finally {
+		clearTimeout(timeoutId);
+		signal?.removeEventListener('abort', onExternalAbort);
+	}
+}
+
+function safeParseJsonResponse<T>(resp: { status: number; text: string }): T {
+	try {
+		return JSON.parse(resp.text) as T;
+	} catch {
+		const snippet = resp.text.trim().slice(0, 180);
+		throw new Error(
+			snippet
+				? `Respuesta JSON inválida del proveedor IA (HTTP ${resp.status}): ${snippet}`
+				: `Respuesta JSON vacía o inválida del proveedor IA (HTTP ${resp.status}).`
+		);
+	}
+}
+
+export function shouldOmitTemperature(model: string): boolean {
+	return /^(o[134]|gpt-5)/i.test(model.trim());
 }
 
 function normalizeBaseUrl(url: string, fallback: string): string {
@@ -122,17 +158,17 @@ export async function fetchAvailableModels(config: AiConfig): Promise<string[]> 
 		}
 		const resp = await aiHttpRequest(
 			'GET',
-			`${baseUrl}/models?key=${encodeURIComponent(apiKey)}`,
-			[],
+			`${baseUrl}/models`,
+			[['x-goog-api-key', apiKey]],
 			undefined,
 			15
 		);
 		if (resp.status < 200 || resp.status >= 300) {
 			throw new Error(extractApiError(resp.status, resp.text));
 		}
-		const parsed = JSON.parse(resp.text) as {
+		const parsed = safeParseJsonResponse<{
 			models?: { name?: string; supportedGenerationMethods?: string[] }[];
-		};
+		}>(resp);
 		return (parsed.models ?? [])
 			.filter(
 				(m) =>
@@ -162,7 +198,7 @@ export async function fetchAvailableModels(config: AiConfig): Promise<string[]> 
 		if (resp.status < 200 || resp.status >= 300) {
 			throw new Error(extractApiError(resp.status, resp.text));
 		}
-		const parsed = JSON.parse(resp.text) as { data?: { id?: string }[] };
+		const parsed = safeParseJsonResponse<{ data?: { id?: string }[] }>(resp);
 		return (parsed.data ?? [])
 			.map((m) => m.id?.trim() ?? '')
 			.filter((id) => id.length > 0);
@@ -176,7 +212,9 @@ export async function fetchAvailableModels(config: AiConfig): Promise<string[]> 
 	if (resp.status < 200 || resp.status >= 300) {
 		throw new Error(extractApiError(resp.status, resp.text));
 	}
-	const parsed = JSON.parse(resp.text) as { data?: { id?: string }[]; models?: { name?: string }[] };
+	const parsed = safeParseJsonResponse<{ data?: { id?: string }[]; models?: { name?: string }[] }>(
+		resp
+	);
 	const ids = (parsed.data ?? [])
 		.map((m) => m.id)
 		.filter((id): id is string => typeof id === 'string' && id.trim().length > 0);
@@ -346,6 +384,78 @@ function toolCallToContextQuery(name: string, args: Record<string, unknown>): Ai
 	return null;
 }
 
+function flattenTurnMessagesToPlainText(
+	messages: unknown[]
+): { role: 'user' | 'assistant'; content: string }[] {
+	const out: { role: 'user' | 'assistant'; content: string }[] = [];
+	for (const item of messages) {
+		if (!item || typeof item !== 'object') continue;
+		const m = item as Record<string, unknown>;
+		const rawRole = m.role === 'assistant' || m.role === 'model' ? 'assistant' : 'user';
+
+		if (typeof m.content === 'string') {
+			if (m.role === 'tool') {
+				out.push({ role: 'user', content: `Tool result:\n${m.content}` });
+			} else {
+				out.push({ role: rawRole, content: m.content });
+			}
+			continue;
+		}
+
+		if (Array.isArray(m.parts)) {
+			const texts: string[] = [];
+			for (const part of m.parts) {
+				if (!part || typeof part !== 'object') continue;
+				const p = part as Record<string, unknown>;
+				if (typeof p.text === 'string' && p.text) {
+					texts.push(p.text);
+				} else if (p.functionCall && typeof p.functionCall === 'object') {
+					const fc = p.functionCall as { name?: string; args?: unknown };
+					texts.push(`[Tool call ${fc.name ?? 'unknown'}: ${JSON.stringify(fc.args ?? {})}]`);
+				} else if (p.functionResponse && typeof p.functionResponse === 'object') {
+					const fr = p.functionResponse as { name?: string; response?: unknown };
+					texts.push(`[Tool result ${fr.name ?? 'unknown'}: ${JSON.stringify(fr.response ?? {})}]`);
+				}
+			}
+			if (texts.length > 0) out.push({ role: rawRole, content: texts.join('\n') });
+			continue;
+		}
+
+		if (Array.isArray(m.content)) {
+			const texts: string[] = [];
+			for (const block of m.content) {
+				if (!block || typeof block !== 'object') continue;
+				const b = block as Record<string, unknown>;
+				if (b.type === 'text' && typeof b.text === 'string') {
+					texts.push(b.text);
+				} else if (b.type === 'tool_use') {
+					texts.push(`[Tool call ${String(b.name ?? 'unknown')}: ${JSON.stringify(b.input ?? {})}]`);
+				} else if (b.type === 'tool_result') {
+					texts.push(
+						`[Tool result: ${typeof b.content === 'string' ? b.content : JSON.stringify(b.content ?? '')}]`
+					);
+				}
+			}
+			if (texts.length > 0) out.push({ role: rawRole, content: texts.join('\n') });
+			continue;
+		}
+
+		if (Array.isArray(m.tool_calls)) {
+			const calls = m.tool_calls
+				.map((tc) => {
+					const call = tc as OpenAiToolCall;
+					return `[Tool call ${call.function?.name ?? 'unknown'}: ${call.function?.arguments ?? '{}'}]`;
+				})
+				.join('\n');
+			const prefix = typeof m.content === 'string' && m.content ? `${m.content}\n` : '';
+			if (prefix || calls) {
+				out.push({ role: 'assistant', content: `${prefix}${calls}`.trim() });
+			}
+		}
+	}
+	return out;
+}
+
 async function callProvider(
 	config: AiConfig,
 	systemPrompt: string,
@@ -359,7 +469,8 @@ async function callProviderRaw(
 	config: AiConfig,
 	systemPrompt: string,
 	rawMessages: unknown[],
-	enableTools: boolean
+	enableTools: boolean,
+	signal?: AbortSignal
 ): Promise<ProviderTurnResponse> {
 	const model = config.model.trim() || PROVIDER_DEFAULTS[config.provider].model;
 	const apiKey = config.apiKey.trim();
@@ -372,7 +483,7 @@ async function callProviderRaw(
 
 	if (config.provider === 'gemini') {
 		const baseUrl = normalizeBaseUrl(config.baseUrl, PROVIDER_DEFAULTS.gemini.baseUrl);
-		const url = `${baseUrl}/models/${encodeURIComponent(model)}:generateContent?key=${encodeURIComponent(apiKey)}`;
+		const url = `${baseUrl}/models/${encodeURIComponent(model)}:generateContent`;
 		const contents = rawMessages.map((m) => {
 			const msg = m as { role: string; content?: string; parts?: unknown[] };
 			if (Array.isArray(msg.parts)) {
@@ -399,14 +510,30 @@ async function callProviderRaw(
 				}
 			];
 		}
-		const resp = await aiHttpRequest('POST', url, [['Content-Type', 'application/json']], body);
+		const resp = await aiHttpRequest(
+			'POST',
+			url,
+			[
+				['Content-Type', 'application/json'],
+				['x-goog-api-key', apiKey]
+			],
+			body,
+			180,
+			signal
+		);
 		if (resp.status < 200 || resp.status >= 300) {
 			if (enableTools && (resp.status === 400 || resp.status === 422)) {
-				return callProviderRaw(config, systemPrompt, rawMessages, false);
+				return callProviderRaw(
+					config,
+					systemPrompt,
+					flattenTurnMessagesToPlainText(rawMessages),
+					false,
+					signal
+				);
 			}
 			throw new Error(extractApiError(resp.status, resp.text));
 		}
-		const data = JSON.parse(resp.text) as {
+		const data = safeParseJsonResponse<{
 			candidates?: {
 				content?: {
 					parts?: {
@@ -415,7 +542,7 @@ async function callProviderRaw(
 					}[];
 				};
 			}[];
-		};
+		}>(resp);
 		const parts = data.candidates?.[0]?.content?.parts ?? [];
 		const toolCalls = parts
 			.filter((p) => p.functionCall && typeof p.functionCall.name === 'string')
@@ -454,15 +581,23 @@ async function callProviderRaw(
 				['x-api-key', apiKey],
 				['anthropic-version', '2023-06-01']
 			],
-			body
+			body,
+			180,
+			signal
 		);
 		if (resp.status < 200 || resp.status >= 300) {
 			if (enableTools && (resp.status === 400 || resp.status === 422)) {
-				return callProviderRaw(config, systemPrompt, rawMessages, false);
+				return callProviderRaw(
+					config,
+					systemPrompt,
+					flattenTurnMessagesToPlainText(rawMessages),
+					false,
+					signal
+				);
 			}
 			throw new Error(extractApiError(resp.status, resp.text));
 		}
-		const data = JSON.parse(resp.text) as {
+		const data = safeParseJsonResponse<{
 			content?: {
 				type?: string;
 				text?: string;
@@ -470,7 +605,7 @@ async function callProviderRaw(
 				name?: string;
 				input?: Record<string, unknown>;
 			}[];
-		};
+		}>(resp);
 		const content = data.content ?? [];
 		const toolCalls = content
 			.filter((c) => c.type === 'tool_use' && typeof c.name === 'string')
@@ -497,7 +632,7 @@ async function callProviderRaw(
 	}
 	const body: Record<string, unknown> = {
 		model,
-		temperature: 0.2,
+		...(shouldOmitTemperature(model) ? {} : { temperature: 0.2 }),
 		messages: [{ role: 'system', content: systemPrompt }, ...rawMessages]
 	};
 	if (enableTools) {
@@ -511,21 +646,27 @@ async function callProviderRaw(
 		}));
 		body.tool_choice = 'auto';
 	}
-	const resp = await aiHttpRequest('POST', `${baseUrl}/chat/completions`, headers, body);
+	const resp = await aiHttpRequest('POST', `${baseUrl}/chat/completions`, headers, body, 180, signal);
 	if (resp.status < 200 || resp.status >= 300) {
 		if (enableTools && (resp.status === 400 || resp.status === 422)) {
-			return callProviderRaw(config, systemPrompt, rawMessages, false);
+			return callProviderRaw(
+				config,
+				systemPrompt,
+				flattenTurnMessagesToPlainText(rawMessages),
+				false,
+				signal
+			);
 		}
 		throw new Error(extractApiError(resp.status, resp.text));
 	}
-	const data = JSON.parse(resp.text) as {
+	const data = safeParseJsonResponse<{
 		choices?: {
 			message?: {
 				content?: string | null;
 				tool_calls?: OpenAiToolCall[];
 			};
 		}[];
-	};
+	}>(resp);
 	const message = data.choices?.[0]?.message;
 	const rawToolCalls = message?.tool_calls ?? [];
 	const toolCalls = rawToolCalls
@@ -1097,7 +1238,7 @@ function parseAssistantQuery(rawText: string): AiContextQuery | null {
 	return null;
 }
 
-function parseAssistantJson(rawText: string): {
+export function parseAssistantJson(rawText: string): {
 	reply: string;
 	actions: AiProposedAction[];
 	memoryUpdates: AiMemoryUpdate[];
@@ -1105,7 +1246,8 @@ function parseAssistantJson(rawText: string): {
 	const cleaned = rawText
 		.trim()
 		.replace(/^<span[^>]*>\s*\{[\s\S]*?(?:'reply'|"reply")[\s\S]*?\}\s*<\/span>\s*/i, '');
-	for (const candidate of extractJsonCandidates(cleaned)) {
+	const candidates = extractJsonCandidates(cleaned);
+	for (const candidate of candidates) {
 		try {
 			const parsed = JSON.parse(candidate) as {
 				reply?: unknown;
@@ -1136,13 +1278,19 @@ function parseAssistantJson(rawText: string): {
 		}
 	}
 
-	if (/^\s*\{[\s\S]*"reply"\s*:\s*"/.test(cleaned)) {
-		const recoveredReply = extractJsonStringField(cleaned, 'reply');
+	const unfenced = cleaned
+		.replace(/^```(?:json)?\s*/i, '')
+		.replace(/```\s*$/, '')
+		.trim();
+	const recoveryTargets = [unfenced, cleaned, ...candidates];
+	for (const target of recoveryTargets) {
+		if (!/^\s*\{[\s\S]*"reply"\s*:\s*"/.test(target)) continue;
+		const recoveredReply = extractJsonStringField(target, 'reply');
 		if (recoveredReply !== null) {
-			const actions = extractJsonArrayField(cleaned, 'actions')
+			const actions = extractJsonArrayField(target, 'actions')
 				.map(sanitizeAction)
 				.filter((a): a is AiProposedAction => a !== null);
-			const memoryUpdates = extractJsonArrayField(cleaned, 'memoryUpdates')
+			const memoryUpdates = extractJsonArrayField(target, 'memoryUpdates')
 				.map(sanitizeMemoryUpdate)
 				.filter((m): m is AiMemoryUpdate => m !== null);
 			return {
@@ -1167,6 +1315,7 @@ export async function requestAiAssistant(
 	options?: {
 		behavior?: AiBehaviorConfig;
 		memoryMarkdown?: string;
+		signal?: AbortSignal;
 		onQuery?: (query: AiContextQuery) => Promise<{ resultJson: string; titles?: Record<string, string> }>;
 		onProgress?: (query: AiContextQuery) => void;
 		onValidateProposal?: (actions: AiProposedAction[]) => string | null;
@@ -1177,6 +1326,8 @@ export async function requestAiAssistant(
 	memoryUpdates: AiMemoryUpdate[];
 	resolvedTitles: Record<string, string>;
 }> {
+	const signal = options?.signal;
+	throwIfAborted(signal);
 	const onQuery = options?.onQuery;
 	const onProgress = options?.onProgress;
 	const behavior = options?.behavior;
@@ -1279,11 +1430,13 @@ export async function requestAiAssistant(
 	const resolvedTitles: Record<string, string> = {};
 	const enableTools = Boolean(onQuery);
 
-	let response = await callProviderRaw(config, systemPrompt, turnMessages, enableTools);
+	let response = await callProviderRaw(config, systemPrompt, turnMessages, enableTools, signal);
 	for (let round = 0; round < MAX_QUERY_ROUNDS && onQuery; round++) {
+		throwIfAborted(signal);
 		if (response.toolCalls && response.toolCalls.length > 0) {
 			const toolResults: { id: string; name: string; resultJson: string }[] = [];
 			for (const tc of response.toolCalls) {
+				throwIfAborted(signal);
 				const q = toolCallToContextQuery(tc.name, tc.args);
 				if (!q) {
 					toolResults.push({
@@ -1295,6 +1448,7 @@ export async function requestAiAssistant(
 				}
 				onProgress?.(q);
 				const qr = await onQuery(q);
+				throwIfAborted(signal);
 				if (qr.titles) {
 					Object.assign(resolvedTitles, qr.titles);
 				}
@@ -1331,10 +1485,14 @@ export async function requestAiAssistant(
 					content?: string | null;
 					tool_calls?: OpenAiToolCall[];
 				};
+				const normalizedToolCalls = (rawMsg?.tool_calls ?? []).map((tc, idx) => ({
+					...tc,
+					id: tc.id || `openai-${idx}`
+				}));
 				turnMessages.push({
 					role: 'assistant',
 					content: rawMsg?.content ?? null,
-					tool_calls: rawMsg?.tool_calls
+					tool_calls: normalizedToolCalls
 				});
 				for (const tr of toolResults) {
 					turnMessages.push({
@@ -1345,7 +1503,7 @@ export async function requestAiAssistant(
 				}
 			}
 
-			response = await callProviderRaw(config, systemPrompt, turnMessages, enableTools);
+			response = await callProviderRaw(config, systemPrompt, turnMessages, enableTools, signal);
 			continue;
 		}
 
@@ -1354,6 +1512,7 @@ export async function requestAiAssistant(
 
 		onProgress?.(fallbackQuery);
 		const queryResult = await onQuery(fallbackQuery);
+		throwIfAborted(signal);
 		if (queryResult.titles) {
 			Object.assign(resolvedTitles, queryResult.titles);
 		}
@@ -1368,18 +1527,31 @@ export async function requestAiAssistant(
 				].join('\n')
 			}
 		);
-		response = await callProviderRaw(config, systemPrompt, turnMessages, enableTools);
+		response = await callProviderRaw(config, systemPrompt, turnMessages, enableTools, signal);
+	}
+
+	if (response.toolCalls && response.toolCalls.length > 0 && !response.text.trim()) {
+		const summaryTurn = [
+			...flattenTurnMessagesToPlainText(turnMessages),
+			{
+				role: 'user' as const,
+				content:
+					'You have gathered enough context. Do not request more tools. Respond now to the user using ONLY valid JSON {"reply":"...","actions":[...]} (and "memoryUpdates":[...] only if needed).'
+			}
+		];
+		response = await callProviderRaw(config, systemPrompt, summaryTurn, false, signal);
 	}
 
 	let parsed = parseAssistantJson(response.text);
 	if (parsed.actions.length > 0 && options?.onValidateProposal) {
 		const conflictFeedback = options.onValidateProposal(parsed.actions);
 		if (conflictFeedback) {
-			turnMessages.push(
-				{ role: 'assistant', content: response.text },
-				{ role: 'user', content: conflictFeedback }
-			);
-			const repaired = await callProviderRaw(config, systemPrompt, turnMessages, false);
+			const repairTurn = [
+				...flattenTurnMessagesToPlainText(turnMessages),
+				{ role: 'assistant' as const, content: response.text },
+				{ role: 'user' as const, content: conflictFeedback }
+			];
+			const repaired = await callProviderRaw(config, systemPrompt, repairTurn, false, signal);
 			const repairedParsed = parseAssistantJson(repaired.text);
 			if (repairedParsed.reply || repairedParsed.actions.length > 0) {
 				parsed = repairedParsed;

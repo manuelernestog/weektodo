@@ -66,6 +66,10 @@
 		}
 	});
 
+	$effect(() => {
+		draftMcpPort = String(mcpStore.port);
+	});
+
 	onDestroy(() => {
 		if (memorySaveTimer) {
 			clearTimeout(memorySaveTimer);
@@ -606,9 +610,12 @@
 						max={65535}
 						value={draftMcpPort}
 						oninput={(e) => (draftMcpPort = (e.currentTarget as HTMLInputElement).value)}
-						onblur={() => {
+						onblur={async () => {
 							const parsed = Number(draftMcpPort);
-							if (Number.isInteger(parsed)) void mcpStore.setPort(parsed);
+							if (Number.isInteger(parsed)) {
+								await mcpStore.setPort(parsed);
+							}
+							draftMcpPort = String(mcpStore.port);
 						}}
 						class="h-8 w-full rounded-md border border-input bg-background px-2.5 text-xs outline-none focus:border-foreground/45"
 					/>

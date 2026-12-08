@@ -211,6 +211,50 @@ fn write_http_response(
 }
 
 #[cfg(desktop)]
+const MAX_MCP_BODY_BYTES: usize = 4 * 1024 * 1024;
+
+#[cfg(any(desktop, test))]
+fn decode_chunked_body(raw: &[u8], max_bytes: usize) -> Option<Vec<u8>> {
+    let mut out = Vec::new();
+    let mut pos = 0usize;
+
+    loop {
+        let rel_crlf = raw[pos..].windows(2).position(|w| w == b"\r\n")?;
+        let size_line = std::str::from_utf8(&raw[pos..pos + rel_crlf]).ok()?;
+        let hex_part = size_line.split(';').next()?.trim();
+        if hex_part.is_empty() {
+            return None;
+        }
+        let chunk_size = usize::from_str_radix(hex_part, 16).ok()?;
+        pos += rel_crlf + 2;
+
+        if chunk_size == 0 {
+            if raw[pos..].starts_with(b"\r\n") {
+                return Some(out);
+            }
+            // Optional trailing headers ending in \r\n\r\n
+            if raw[pos..].windows(4).any(|w| w == b"\r\n\r\n") {
+                return Some(out);
+            }
+            return None;
+        }
+
+        if out.len().checked_add(chunk_size)? > max_bytes {
+            return None;
+        }
+        let chunk_end = pos.checked_add(chunk_size)?;
+        if chunk_end.checked_add(2)? > raw.len() {
+            return None;
+        }
+        if &raw[chunk_end..chunk_end + 2] != b"\r\n" {
+            return None;
+        }
+        out.extend_from_slice(&raw[pos..chunk_end]);
+        pos = chunk_end + 2;
+    }
+}
+
+#[cfg(desktop)]
 fn read_http_request(stream: &mut TcpStream) -> Option<(String, String, Vec<u8>)> {
     let _ = stream.set_read_timeout(Some(Duration::from_secs(5)));
     let mut buf = Vec::with_capacity(4096);
@@ -242,23 +286,49 @@ fn read_http_request(stream: &mut TcpStream) -> Option<(String, String, Vec<u8>)
     let path = parts.next()?.split('?').next().unwrap_or("/").to_string();
 
     let mut content_length: usize = 0;
+    let mut is_chunked = false;
     for line in lines {
         if let Some((k, v)) = line.split_once(':') {
             if k.trim().eq_ignore_ascii_case("content-length") {
                 content_length = v.trim().parse::<usize>().unwrap_or(0);
+            } else if k.trim().eq_ignore_ascii_case("transfer-encoding")
+                && v.to_ascii_lowercase().contains("chunked")
+            {
+                is_chunked = true;
             }
         }
     }
 
     let body_start = header_end + 4;
     let mut body = buf[body_start..].to_vec();
+
+    if is_chunked {
+        loop {
+            if body.len() > MAX_MCP_BODY_BYTES + 64 * 1024 {
+                return None;
+            }
+            if let Some(decoded) = decode_chunked_body(&body, MAX_MCP_BODY_BYTES) {
+                return Some((method, path, decoded));
+            }
+            match stream.read(&mut tmp) {
+                Ok(0) => return None,
+                Ok(n) => body.extend_from_slice(&tmp[..n]),
+                Err(_) => return None,
+            }
+        }
+    }
+
+    if content_length > MAX_MCP_BODY_BYTES {
+        return None;
+    }
+
     while body.len() < content_length {
         match stream.read(&mut tmp) {
             Ok(0) => break,
             Ok(n) => body.extend_from_slice(&tmp[..n]),
             Err(_) => break,
         }
-        if body.len() > 4 * 1024 * 1024 {
+        if body.len() > MAX_MCP_BODY_BYTES {
             return None;
         }
     }
@@ -741,4 +811,27 @@ fn handle_connection(
         &[("Content-Type", "application/json")],
         Some(&response.to_string()),
     );
+}
+
+#[cfg(test)]
+mod tests {
+    use super::decode_chunked_body;
+
+    #[test]
+    fn decodes_single_and_multi_chunk_with_extensions() {
+        let single = b"5\r\nhello\r\n0\r\n\r\n";
+        assert_eq!(decode_chunked_body(single, 1024), Some(b"hello".to_vec()));
+
+        let multi = b"5;ext=1\r\nhello\r\n6\r\n world\r\n0\r\n\r\n";
+        assert_eq!(decode_chunked_body(multi, 1024), Some(b"hello world".to_vec()));
+    }
+
+    #[test]
+    fn rejects_oversized_or_incomplete_chunks() {
+        let oversized = b"6\r\n123456\r\n0\r\n\r\n";
+        assert_eq!(decode_chunked_body(oversized, 5), None);
+
+        let incomplete = b"5\r\nhel";
+        assert_eq!(decode_chunked_body(incomplete, 1024), None);
+    }
 }

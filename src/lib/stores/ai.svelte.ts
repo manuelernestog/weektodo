@@ -271,7 +271,17 @@ class AiStore {
 		return info;
 	}
 
+	private chatGeneration = 0;
+	private activeAbortController: AbortController | null = null;
+
 	clearChat() {
+		this.chatGeneration++;
+		if (this.activeAbortController) {
+			this.activeAbortController.abort();
+			this.activeAbortController = null;
+		}
+		this.isLoading = false;
+		this.loadingStatus = null;
 		this.messages = [];
 		this.error = null;
 	}
@@ -365,7 +375,12 @@ class AiStore {
 		if (!prompt || this.isLoading) return;
 
 		this.error = null;
+		const generation = this.chatGeneration;
+		const controller = new AbortController();
+		this.activeAbortController = controller;
+
 		await this.init();
+		if (generation !== this.chatGeneration) return;
 
 		const cacheTitles = this.collectKnownTitles();
 		const history = this.messages.map((m) => this.formatHistoryMessage(m, cacheTitles));
@@ -382,6 +397,7 @@ class AiStore {
 			const { contextJson, titles: dbTitles, upcomingDays } = await buildFullPlannerContext(
 				this.behavior
 			);
+			if (generation !== this.chatGeneration) return;
 			const knownDaysByDate = new Map<string, AiDaySummary>();
 			for (const day of upcomingDays) {
 				knownDaysByDate.set(day.date, day);
@@ -398,6 +414,7 @@ class AiStore {
 				{
 					behavior: this.behavior,
 					memoryMarkdown: this.memoryMarkdown,
+					signal: controller.signal,
 					onQuery: async (q) => {
 						const qr = await executeAiContextQuery(q, this.behavior);
 						if (qr.days) {
@@ -411,7 +428,9 @@ class AiStore {
 						return qr;
 					},
 					onProgress: (q) => {
-						this.loadingStatus = this.statusForQuery(q);
+						if (generation === this.chatGeneration) {
+							this.loadingStatus = this.statusForQuery(q);
+						}
 					},
 					onValidateProposal: (actions) => {
 						const allKnownDays = Array.from(knownDaysByDate.values());
@@ -496,6 +515,8 @@ class AiStore {
 				}
 			);
 
+			if (generation !== this.chatGeneration) return;
+
 			const knownTitles = {
 				...cacheTitles,
 				...dbTitles,
@@ -552,10 +573,21 @@ class AiStore {
 				applySummary: null
 			});
 		} catch (err) {
+			if (
+				generation !== this.chatGeneration ||
+				(err instanceof DOMException && err.name === 'AbortError')
+			) {
+				return;
+			}
 			this.error = err instanceof Error ? err.message : String(err);
 		} finally {
-			this.isLoading = false;
-			this.loadingStatus = null;
+			if (generation === this.chatGeneration) {
+				this.isLoading = false;
+				this.loadingStatus = null;
+				if (this.activeAbortController === controller) {
+					this.activeAbortController = null;
+				}
+			}
 		}
 	}
 
@@ -1025,6 +1057,18 @@ class AiStore {
 				});
 			}
 		} catch (err) {
+			if (undoCallbacks.length > 0) {
+				for (let i = undoCallbacks.length - 1; i >= 0; i--) {
+					try {
+						await undoCallbacks[i]();
+					} catch {
+						// Ignore rollback error so original failure is surfaced
+					}
+				}
+				await Promise.all([plannerStore.refreshSpaces(), plannerStore.refreshAllTaskViews()]).catch(
+					() => {}
+				);
+			}
 			this.error = err instanceof Error ? err.message : String(err);
 		} finally {
 			msg.applying = false;
