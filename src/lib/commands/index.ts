@@ -19,6 +19,8 @@ import type { RecurrenceRule, Space, SyncOp, Task, TaskList } from '$lib/domain/
 
 export interface CommandContext {
 	getRepo: () => Promise<DbRepository>;
+	onMutation?: () => void;
+	onClose?: () => void;
 }
 
 export interface AppCommands {
@@ -88,6 +90,12 @@ export interface AppCommands {
 }
 
 export function createCommandBus(ctx: CommandContext): AppCommands {
+	const mutate = async <T>(fn: () => Promise<T>): Promise<T> => {
+		const result = await fn();
+		ctx.onMutation?.();
+		return result;
+	};
+
 	return {
 		init: async () => {
 			await ctx.getRepo();
@@ -95,18 +103,19 @@ export function createCommandBus(ctx: CommandContext): AppCommands {
 
 		listSpaces: async () => (await ctx.getRepo()).listSpaces(),
 		listArchivedSpaces: async () => (await ctx.getRepo()).listArchivedSpaces(),
-		createSpace: async (input) => (await ctx.getRepo()).createSpace(input),
-		updateSpace: async (id, patch) => (await ctx.getRepo()).updateSpace(id, patch),
-		deleteSpace: async (id) => (await ctx.getRepo()).deleteSpace(id),
-		restoreSpace: async (id) => (await ctx.getRepo()).restoreSpace(id),
+		createSpace: async (input) => mutate(async () => (await ctx.getRepo()).createSpace(input)),
+		updateSpace: async (id, patch) => mutate(async () => (await ctx.getRepo()).updateSpace(id, patch)),
+		deleteSpace: async (id) => mutate(async () => (await ctx.getRepo()).deleteSpace(id)),
+		restoreSpace: async (id) => mutate(async () => (await ctx.getRepo()).restoreSpace(id)),
 
 		listLists: async (spaceId = null) => (await ctx.getRepo()).listTaskLists(spaceId),
 		listAllLists: async () => (await ctx.getRepo()).listAllTaskLists(),
 		listArchivedLists: async () => (await ctx.getRepo()).listArchivedTaskLists(),
-		createList: async (input) => (await ctx.getRepo()).createTaskList(input),
-		updateList: async (id, patch) => (await ctx.getRepo()).updateTaskList(id, patch),
-		deleteList: async (id) => (await ctx.getRepo()).deleteTaskList(id),
-		restoreList: async (id) => (await ctx.getRepo()).restoreTaskList(id),
+		createList: async (input) => mutate(async () => (await ctx.getRepo()).createTaskList(input)),
+		updateList: async (id, patch) =>
+			mutate(async () => (await ctx.getRepo()).updateTaskList(id, patch)),
+		deleteList: async (id) => mutate(async () => (await ctx.getRepo()).deleteTaskList(id)),
+		restoreList: async (id) => mutate(async () => (await ctx.getRepo()).restoreTaskList(id)),
 
 		getTaskById: async (id) => (await ctx.getRepo()).getTaskById(id),
 		listWeekTasks: async (startDate, endDate) =>
@@ -115,43 +124,49 @@ export function createCommandBus(ctx: CommandContext): AppCommands {
 		listScheduledDatesInRange: async (startDate, endDate) =>
 			(await ctx.getRepo()).listScheduledDatesInRange(startDate, endDate),
 
-		createTask: async (input) => (await ctx.getRepo()).createTask(input),
-		updateTask: async (id, patch) => (await ctx.getRepo()).updateTask(id, patch),
+		createTask: async (input) => mutate(async () => (await ctx.getRepo()).createTask(input)),
+		updateTask: async (id, patch) => mutate(async () => (await ctx.getRepo()).updateTask(id, patch)),
 		toggleTask: async (taskId, completed) =>
-			(await ctx.getRepo()).toggleTaskCompleted(taskId, completed),
-		moveTask: async (taskId, target) => (await ctx.getRepo()).moveTask(taskId, target),
-		deleteTask: async (taskId) => (await ctx.getRepo()).deleteTask(taskId),
-		restoreTask: async (taskId) => (await ctx.getRepo()).restoreTask(taskId),
+			mutate(async () => (await ctx.getRepo()).toggleTaskCompleted(taskId, completed)),
+		moveTask: async (taskId, target) =>
+			mutate(async () => (await ctx.getRepo()).moveTask(taskId, target)),
+		deleteTask: async (taskId) => mutate(async () => (await ctx.getRepo()).deleteTask(taskId)),
+		restoreTask: async (taskId) => mutate(async () => (await ctx.getRepo()).restoreTask(taskId)),
 		countOverdueTasks: async (todayDate) => (await ctx.getRepo()).countOverdueTasks(todayDate),
 		rolloverOverdueTasks: async (todayDate) =>
-			(await ctx.getRepo()).rolloverOverdueTasks(todayDate),
+			mutate(async () => (await ctx.getRepo()).rolloverOverdueTasks(todayDate)),
 		exportBackup: async () => (await ctx.getRepo()).exportBackupData(),
-		importBackup: async (payload) => (await ctx.getRepo()).importBackupData(payload),
+		importBackup: async (payload) =>
+			mutate(async () => (await ctx.getRepo()).importBackupData(payload)),
 		exportSqliteBackup: async (destPath, preferencesJson) =>
 			(await ctx.getRepo()).exportSqliteBackup(destPath, preferencesJson),
 		closeDatabase: async () => {
-			if (repoPromise) {
-				const repo = await repoPromise;
-				await repo.closeDatabase();
-				repoPromise = null;
-			}
+			const repo = await ctx.getRepo();
+			await repo.closeDatabase();
+			ctx.onClose?.();
 		},
 
 		listRecurrenceRules: async () => (await ctx.getRepo()).listActiveRecurrenceRules(),
-		createRecurrenceRule: async (input) => (await ctx.getRepo()).createRecurrenceRule(input),
+		createRecurrenceRule: async (input) =>
+			mutate(async () => (await ctx.getRepo()).createRecurrenceRule(input)),
 		updateRecurrenceRule: async (id, patch) =>
-			(await ctx.getRepo()).updateRecurrenceRule(id, patch),
-		deleteRecurrenceRule: async (id) => (await ctx.getRepo()).deleteRecurrenceRule(id),
+			mutate(async () => (await ctx.getRepo()).updateRecurrenceRule(id, patch)),
+		deleteRecurrenceRule: async (id) =>
+			mutate(async () => (await ctx.getRepo()).deleteRecurrenceRule(id)),
 		deleteTasksForRuleFromDate: async (ruleId, fromDate) =>
-			(await ctx.getRepo()).deleteTasksForRuleFromDate(ruleId, fromDate),
+			mutate(async () => (await ctx.getRepo()).deleteTasksForRuleFromDate(ruleId, fromDate)),
 		updateTasksForRule: async (ruleId, patch) =>
-			(await ctx.getRepo()).updateTasksForRule(ruleId, patch),
+			mutate(async () => (await ctx.getRepo()).updateTasksForRule(ruleId, patch)),
 		restoreRecurrenceRule: async (ruleId, previousEndDate, taskIdsToRestore) =>
-			(await ctx.getRepo()).restoreRecurrenceRule(ruleId, previousEndDate, taskIdsToRestore),
+			mutate(async () =>
+				(await ctx.getRepo()).restoreRecurrenceRule(ruleId, previousEndDate, taskIdsToRestore)
+			),
 		materializeRecurrenceOccurrence: async (ruleId, occurrenceDate, overrides) =>
-			(await ctx.getRepo()).materializeRecurrenceOccurrence(ruleId, occurrenceDate, overrides),
+			mutate(async () =>
+				(await ctx.getRepo()).materializeRecurrenceOccurrence(ruleId, occurrenceDate, overrides)
+			),
 		search: async (query, limit) => (await ctx.getRepo()).search(query, limit),
-		clearAllData: async () => (await ctx.getRepo()).clearAllData(),
+		clearAllData: async () => mutate(async () => (await ctx.getRepo()).clearAllData()),
 
 		getDeviceId: async () => (await ctx.getRepo()).getDeviceId(),
 		getMeta: async (key) => (await ctx.getRepo()).getMeta(key),
@@ -167,6 +182,14 @@ export function createCommandBus(ctx: CommandContext): AppCommands {
 }
 
 let repoPromise: Promise<DbRepository> | null = null;
+const mutationListeners = new Set<() => void>();
+
+export function registerMutationListener(listener: () => void): () => void {
+	mutationListeners.add(listener);
+	return () => {
+		mutationListeners.delete(listener);
+	};
+}
 
 function getDefaultRepo(): Promise<DbRepository> {
 	if (!repoPromise) {
@@ -179,5 +202,13 @@ function getDefaultRepo(): Promise<DbRepository> {
 }
 
 export const commands: AppCommands = createCommandBus({
-	getRepo: getDefaultRepo
+	getRepo: getDefaultRepo,
+	onMutation: () => {
+		for (const listener of mutationListeners) {
+			listener();
+		}
+	},
+	onClose: () => {
+		repoPromise = null;
+	}
 });

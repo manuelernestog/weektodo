@@ -185,13 +185,18 @@ export class LocalRepository implements DbRepository {
 				task.updatedAt = now;
 				this.recordOp('task', task.id, 'delete', { id: task.id, deletedAt: now }, now);
 			} else {
+				let unlinked = false;
 				if (task.linkedSpaceId === id) {
 					task.linkedSpaceId = null;
-					task.updatedAt = now;
+					unlinked = true;
 				}
 				if (task.linkedListId !== null && listIds.has(task.linkedListId)) {
 					task.linkedListId = null;
+					unlinked = true;
+				}
+				if (unlinked) {
 					task.updatedAt = now;
+					this.recordOp('task', task.id, 'upsert', { ...task }, now);
 				}
 			}
 		}
@@ -338,9 +343,11 @@ export class LocalRepository implements DbRepository {
 			if (task.listId === id || (task.parentId && rootIds.has(task.parentId))) {
 				task.deletedAt = now;
 				task.updatedAt = now;
+				this.recordOp('task', task.id, 'delete', { id: task.id, deletedAt: now }, now);
 			} else if (task.linkedListId === id) {
 				task.linkedListId = null;
 				task.updatedAt = now;
+				this.recordOp('task', task.id, 'upsert', { ...task }, now);
 			}
 		}
 		const target = this.state.lists.find((l) => l.id === id && l.deletedAt === null);
@@ -367,12 +374,14 @@ export class LocalRepository implements DbRepository {
 					task.deletedAt = null;
 					task.updatedAt = now;
 					restoredRootIds.add(task.id);
+					this.recordOp('task', task.id, 'upsert', { ...task }, now);
 				}
 			}
 			for (const task of this.state.tasks) {
 				if (task.parentId && restoredRootIds.has(task.parentId) && task.deletedAt === prevDeletedAt) {
 					task.deletedAt = null;
 					task.updatedAt = now;
+					this.recordOp('task', task.id, 'upsert', { ...task }, now);
 				}
 			}
 		}
@@ -661,7 +670,11 @@ export class LocalRepository implements DbRepository {
 		const now = nowUtcMs();
 		for (const task of this.state.tasks) {
 			if (task.deletedAt !== null) continue;
-			if (task.id === taskId || task.parentId === taskId) {
+			if (task.parentId === taskId) {
+				task.deletedAt = now;
+				task.updatedAt = now;
+				this.recordOp('task', task.id, 'delete', { id: task.id, deletedAt: now }, now);
+			} else if (task.id === taskId) {
 				task.deletedAt = now;
 				task.updatedAt = now;
 			}
@@ -684,6 +697,7 @@ export class LocalRepository implements DbRepository {
 				if (sub.parentId === taskId && sub.deletedAt === prevDeletedAt) {
 					sub.deletedAt = null;
 					sub.updatedAt = now;
+					this.recordOp('task', sub.id, 'upsert', { ...sub }, now);
 				}
 			}
 		}
@@ -832,6 +846,7 @@ export class LocalRepository implements DbRepository {
 				t.recurrenceId = null;
 				t.occurrenceDate = null;
 				t.updatedAt = now;
+				this.recordOp('task', t.id, 'upsert', { ...t }, now);
 			}
 		}
 		const target = this.state.recurrenceRules.find((r) => r.id === id && r.deletedAt === null);
@@ -866,6 +881,7 @@ export class LocalRepository implements DbRepository {
 				if (sub.deletedAt === null && sub.parentId && idSet.has(sub.parentId)) {
 					sub.deletedAt = now;
 					sub.updatedAt = now;
+					this.recordOp('task', sub.id, 'delete', { id: sub.id, deletedAt: now }, now);
 				}
 			}
 			this.persist();
@@ -1300,10 +1316,19 @@ export class LocalRepository implements DbRepository {
 			return payload.parentId ? 4 : 3;
 		};
 
-		const parsedOps = ops.map((op) => ({
-			op,
-			payload: JSON.parse(op.payloadJson) as Record<string, unknown>
-		}));
+		const parsedOps: { op: SyncOp; payload: Record<string, unknown> }[] = [];
+		for (const op of ops) {
+			try {
+				const parsed = JSON.parse(op.payloadJson) as unknown;
+				if (parsed && typeof parsed === 'object' && !Array.isArray(parsed)) {
+					parsedOps.push({ op, payload: parsed as Record<string, unknown> });
+				} else {
+					console.warn('Operación de sincronización ignorada (payload inválido):', op.opId);
+				}
+			} catch {
+				console.warn('Operación de sincronización ignorada (JSON corrupto):', op.opId);
+			}
+		}
 		parsedOps.sort((a, b) => {
 			const rankDiff = entityRank(a.op, a.payload) - entityRank(b.op, b.payload);
 			if (rankDiff !== 0) return rankDiff;

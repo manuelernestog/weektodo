@@ -384,6 +384,15 @@ export class SqliteRepository implements DbRepository {
 						)
 					: [];
 
+			const unlinkedRows = await db.select<TaskRow[]>(
+				`SELECT * FROM tasks
+				 WHERE deleted_at IS NULL AND (
+				   linked_space_id = $1
+				   OR linked_list_id IN (SELECT id FROM lists WHERE space_id = $1 AND deleted_at IS NULL)
+				 )`,
+				[id]
+			);
+
 			if (listIds.length > 0) {
 				await db.execute(
 					`UPDATE tasks SET deleted_at = $1, updated_at = $1
@@ -417,6 +426,20 @@ export class SqliteRepository implements DbRepository {
 				[now, id]
 			);
 
+			const deletedTaskIdSet = new Set(taskRows.map((r) => r.id));
+			const listIdSet = new Set(listIds);
+			for (const unlinkedRow of unlinkedRows) {
+				if (deletedTaskIdSet.has(unlinkedRow.id)) continue;
+				const mapped = mapTask(unlinkedRow);
+				const updatedTask: Task = {
+					...mapped,
+					linkedSpaceId: mapped.linkedSpaceId === id ? null : mapped.linkedSpaceId,
+					linkedListId:
+						mapped.linkedListId && listIdSet.has(mapped.linkedListId) ? null : mapped.linkedListId,
+					updatedAt: now
+				};
+				await this.appendOplog('task', updatedTask.id, 'upsert', updatedTask, now);
+			}
 			for (const taskRow of taskRows) {
 				await this.appendOplog('task', taskRow.id, 'delete', { id: taskRow.id, deletedAt: now }, now);
 			}
@@ -609,6 +632,21 @@ export class SqliteRepository implements DbRepository {
 		await this.withWriteLock(async () => {
 			const db = this.requireDb();
 			const now = nowUtcMs();
+			const [deletedTaskRows, unlinkedTaskRows] = await Promise.all([
+				db.select<{ id: string }[]>(
+					`SELECT id FROM tasks
+					 WHERE deleted_at IS NULL AND (
+					   list_id = $1
+					   OR parent_id IN (SELECT id FROM tasks WHERE list_id = $1 AND deleted_at IS NULL)
+					 )`,
+					[id]
+				),
+				db.select<TaskRow[]>(
+					'SELECT * FROM tasks WHERE linked_list_id = $1 AND deleted_at IS NULL',
+					[id]
+				)
+			]);
+
 			await db.execute(
 				`UPDATE tasks SET deleted_at = $1, updated_at = $1
 				 WHERE deleted_at IS NULL AND parent_id IN (SELECT id FROM tasks WHERE list_id = $2 AND deleted_at IS NULL)`,
@@ -626,6 +664,16 @@ export class SqliteRepository implements DbRepository {
 				'UPDATE lists SET deleted_at = $1, updated_at = $1 WHERE id = $2 AND deleted_at IS NULL',
 				[now, id]
 			);
+
+			const deletedSet = new Set(deletedTaskRows.map((r) => r.id));
+			for (const row of deletedTaskRows) {
+				await this.appendOplog('task', row.id, 'delete', { id: row.id, deletedAt: now }, now);
+			}
+			for (const row of unlinkedTaskRows) {
+				if (deletedSet.has(row.id)) continue;
+				const updatedTask: Task = { ...mapTask(row), linkedListId: null, updatedAt: now };
+				await this.appendOplog('task', updatedTask.id, 'upsert', updatedTask, now);
+			}
 			await this.appendOplog('list', id, 'delete', { id, deletedAt: now }, now);
 		});
 	}
@@ -653,6 +701,17 @@ export class SqliteRepository implements DbRepository {
 					 WHERE deleted_at = $2 AND parent_id IN (SELECT id FROM tasks WHERE list_id = $3)`,
 					[now, prevDeletedAt, id]
 				);
+				const restoredTasks = await db.select<TaskRow[]>(
+					`SELECT * FROM tasks
+					 WHERE deleted_at IS NULL AND updated_at = $1 AND (
+					   list_id = $2
+					   OR parent_id IN (SELECT id FROM tasks WHERE list_id = $2 AND deleted_at IS NULL)
+					 )`,
+					[now, id]
+				);
+				for (const taskRow of restoredTasks) {
+					await this.appendOplog('task', taskRow.id, 'upsert', mapTask(taskRow), now);
+				}
 			}
 			const updatedRows = await db.select<ListRow[]>('SELECT * FROM lists WHERE id = $1', [id]);
 			if (updatedRows.length > 0) {
@@ -1047,6 +1106,10 @@ export class SqliteRepository implements DbRepository {
 		await this.withWriteLock(async () => {
 			const db = this.requireDb();
 			const now = nowUtcMs();
+			const subtaskRows = await db.select<{ id: string }[]>(
+				'SELECT id FROM tasks WHERE parent_id = $1 AND deleted_at IS NULL',
+				[taskId]
+			);
 			await db.execute(
 				'UPDATE tasks SET deleted_at = $1, updated_at = $1 WHERE parent_id = $2 AND deleted_at IS NULL',
 				[now, taskId]
@@ -1055,6 +1118,9 @@ export class SqliteRepository implements DbRepository {
 				'UPDATE tasks SET deleted_at = $1, updated_at = $1 WHERE id = $2 AND deleted_at IS NULL',
 				[now, taskId]
 			);
+			for (const sub of subtaskRows) {
+				await this.appendOplog('task', sub.id, 'delete', { id: sub.id, deletedAt: now }, now);
+			}
 			await this.appendOplog('task', taskId, 'delete', { id: taskId, deletedAt: now }, now);
 		});
 	}
@@ -1076,6 +1142,13 @@ export class SqliteRepository implements DbRepository {
 					'UPDATE tasks SET deleted_at = NULL, updated_at = $1 WHERE parent_id = $2 AND deleted_at = $3',
 					[now, taskId, prevDeletedAt]
 				);
+				const restoredSubtasks = await db.select<TaskRow[]>(
+					'SELECT * FROM tasks WHERE parent_id = $1 AND deleted_at IS NULL AND updated_at = $2',
+					[taskId, now]
+				);
+				for (const sub of restoredSubtasks) {
+					await this.appendOplog('task', sub.id, 'upsert', mapTask(sub), now);
+				}
 			}
 			const updatedRows = await db.select<TaskRow[]>('SELECT * FROM tasks WHERE id = $1', [taskId]);
 			if (updatedRows.length > 0) {
@@ -1302,6 +1375,10 @@ export class SqliteRepository implements DbRepository {
 		await this.withWriteLock(async () => {
 			const db = this.requireDb();
 			const now = nowUtcMs();
+			const detachedRows = await db.select<TaskRow[]>(
+				'SELECT * FROM tasks WHERE recurrence_id = $1 AND deleted_at IS NULL',
+				[id]
+			);
 			await db.execute(
 				'UPDATE tasks SET recurrence_id = NULL, occurrence_date = NULL, updated_at = $1 WHERE recurrence_id = $2 AND deleted_at IS NULL',
 				[now, id]
@@ -1310,6 +1387,15 @@ export class SqliteRepository implements DbRepository {
 				'UPDATE recurrence_rules SET deleted_at = $1, updated_at = $1 WHERE id = $2 AND deleted_at IS NULL',
 				[now, id]
 			);
+			for (const row of detachedRows) {
+				const updatedTask: Task = {
+					...mapTask(row),
+					recurrenceId: null,
+					occurrenceDate: null,
+					updatedAt: now
+				};
+				await this.appendOplog('task', updatedTask.id, 'upsert', updatedTask, now);
+			}
 			await this.appendOplog('recurrence_rule', id, 'delete', { id, deletedAt: now }, now);
 		});
 	}
@@ -1329,6 +1415,10 @@ export class SqliteRepository implements DbRepository {
 			const now = nowUtcMs();
 			const ids = rows.map((r) => r.id);
 			for (const id of ids) {
+				const subRows = await db.select<{ id: string }[]>(
+					'SELECT id FROM tasks WHERE parent_id = $1 AND deleted_at IS NULL',
+					[id]
+				);
 				await db.execute(
 					'UPDATE tasks SET deleted_at = $1, updated_at = $1 WHERE parent_id = $2 AND deleted_at IS NULL',
 					[now, id]
@@ -1337,6 +1427,9 @@ export class SqliteRepository implements DbRepository {
 					'UPDATE tasks SET deleted_at = $1, updated_at = $1 WHERE id = $2 AND deleted_at IS NULL',
 					[now, id]
 				);
+				for (const sub of subRows) {
+					await this.appendOplog('task', sub.id, 'delete', { id: sub.id, deletedAt: now }, now);
+				}
 				await this.appendOplog('task', id, 'delete', { id, deletedAt: now }, now);
 			}
 			return ids;
@@ -2172,6 +2265,29 @@ export class SqliteRepository implements DbRepository {
 		};
 		validateTaskInvariants(sanitized, parentTask);
 
+		if (
+			sanitized.recurrenceId !== null &&
+			sanitized.occurrenceDate !== null &&
+			sanitized.deletedAt === null
+		) {
+			const conflicts = await db.select<{ id: string; updated_at: number }[]>(
+				`SELECT id, updated_at FROM tasks
+				 WHERE recurrence_id = $1 AND occurrence_date = $2 AND deleted_at IS NULL AND id != $3
+				 LIMIT 1`,
+				[sanitized.recurrenceId, sanitized.occurrenceDate, sanitized.id]
+			);
+			if (conflicts.length > 0) {
+				const conflict = conflicts[0];
+				if (conflict.updated_at > sanitized.updatedAt) {
+					return false;
+				}
+				await db.execute(
+					'UPDATE tasks SET deleted_at = $1, updated_at = $1 WHERE id = $2',
+					[sanitized.updatedAt, conflict.id]
+				);
+			}
+		}
+
 		await db.execute(
 			`INSERT INTO tasks (
 				id, parent_id, title, notes, completed, completed_at,
@@ -2246,10 +2362,19 @@ export class SqliteRepository implements DbRepository {
 				return payload.parentId ? 4 : 3;
 			};
 
-			const parsedOps = ops.map((op) => ({
-				op,
-				payload: JSON.parse(op.payloadJson) as Record<string, unknown>
-			}));
+			const parsedOps: { op: SyncOp; payload: Record<string, unknown> }[] = [];
+			for (const op of ops) {
+				try {
+					const parsed = JSON.parse(op.payloadJson) as unknown;
+					if (parsed && typeof parsed === 'object' && !Array.isArray(parsed)) {
+						parsedOps.push({ op, payload: parsed as Record<string, unknown> });
+					} else {
+						console.warn('Operación de sincronización ignorada (payload inválido):', op.opId);
+					}
+				} catch {
+					console.warn('Operación de sincronización ignorada (JSON corrupto):', op.opId);
+				}
+			}
 			parsedOps.sort((a, b) => {
 				const rankDiff = entityRank(a.op, a.payload) - entityRank(b.op, b.payload);
 				if (rankDiff !== 0) return rankDiff;

@@ -239,4 +239,107 @@ describe('SqliteRepository', () => {
 			})
 		).rejects.toThrow();
 	});
+
+	it('resolves (recurrence_id, occurrence_date) UNIQUE collision via LWW in applySyncSnapshot', async () => {
+		const remoteTask = makeTask({
+			id: 'remote-occ-id',
+			recurrenceId: 'rule-1',
+			occurrenceDate: '2026-12-08',
+			scheduledDate: '2026-12-08',
+			updatedAt: 5000
+		});
+
+		// Case 1: remote is newer (5000 > 3000) -> soft-deletes local-occ-id before inserting remote-occ-id
+		const { db: dbRemoteWins, executed: execRemoteWins } = createMockDb({
+			onSelect: (sql) => {
+				if (sql.includes('FROM recurrence_rules WHERE id = $1')) return [{ id: 'rule-1' }];
+				if (sql.includes('WHERE recurrence_id = $1 AND occurrence_date = $2')) {
+					return [{ id: 'local-occ-id', updated_at: 3000 }];
+				}
+				return [];
+			}
+		});
+		const repoRemoteWins = new SqliteRepository(dbRemoteWins, 'device-test');
+		const applied1 = await repoRemoteWins.applySyncSnapshot({
+			version: 1,
+			deviceId: 'remote-dev',
+			exportedAt: 5000,
+			spaces: [],
+			lists: [],
+			recurrenceRules: [],
+			tasks: [remoteTask]
+		});
+		expect(applied1).toBe(1);
+		expect(
+			execRemoteWins.some(
+				(q) =>
+					q.sql.includes('UPDATE tasks SET deleted_at = $1, updated_at = $1 WHERE id = $2') &&
+					q.params[1] === 'local-occ-id'
+			)
+		).toBe(true);
+		expect(execRemoteWins.some((q) => q.sql.includes('INSERT INTO tasks'))).toBe(true);
+
+		// Case 2: local is newer (9000 > 5000) -> skips remote task
+		const { db: dbLocalWins, executed: execLocalWins } = createMockDb({
+			onSelect: (sql) => {
+				if (sql.includes('FROM recurrence_rules WHERE id = $1')) return [{ id: 'rule-1' }];
+				if (sql.includes('WHERE recurrence_id = $1 AND occurrence_date = $2')) {
+					return [{ id: 'local-occ-id', updated_at: 9000 }];
+				}
+				return [];
+			}
+		});
+		const repoLocalWins = new SqliteRepository(dbLocalWins, 'device-test');
+		const applied2 = await repoLocalWins.applySyncSnapshot({
+			version: 1,
+			deviceId: 'remote-dev',
+			exportedAt: 5000,
+			spaces: [],
+			lists: [],
+			recurrenceRules: [],
+			tasks: [remoteTask]
+		});
+		expect(applied2).toBe(0);
+		expect(execLocalWins.some((q) => q.sql.includes('INSERT INTO tasks'))).toBe(false);
+	});
+
+	it('skips corrupt JSON ops in applyRemoteSyncOps without aborting the batch', async () => {
+		const { db, executed } = createMockDb();
+		const repo = new SqliteRepository(db, 'device-test');
+
+		const applied = await repo.applyRemoteSyncOps([
+			{
+				opId: 'corrupt-op',
+				entity: 'space',
+				entityId: 'space-corrupt',
+				action: 'upsert',
+				payloadJson: '{invalid-json',
+				hlcTimestamp: '1000:0:dev2',
+				deviceId: 'dev2',
+				syncedAt: null
+			},
+			{
+				opId: 'valid-op',
+				entity: 'space',
+				entityId: 'space-valid',
+				action: 'upsert',
+				payloadJson: JSON.stringify({
+					id: 'space-valid',
+					title: 'Work',
+					color: null,
+					icon: null,
+					sortOrder: 1000,
+					isArchived: false,
+					updatedAt: 2000,
+					deletedAt: null
+				}),
+				hlcTimestamp: '2000:0:dev2',
+				deviceId: 'dev2',
+				syncedAt: null
+			}
+		]);
+
+		expect(applied).toBe(1);
+		expect(executed.some((q) => q.sql.includes('INSERT INTO spaces'))).toBe(true);
+	});
 });

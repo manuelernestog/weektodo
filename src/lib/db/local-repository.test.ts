@@ -1,5 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { LocalRepository } from './local-repository';
+import { createCommandBus } from '$lib/commands';
 import type { BackupPayload } from '$lib/domain/backup';
 
 function createMemoryStorage(): Storage {
@@ -137,5 +138,136 @@ describe('LocalRepository', () => {
 		expect(importedEvent?.kind).toBe('event');
 		expect(importedTask?.kind).toBe('task');
 		expect(await target.getMeta('ai_memory_md')).toBe('- Work 9am-5pm');
+	});
+
+	it('records sync_oplog entries for cascaded subtasks on deleteTask and restoreTask', async () => {
+		const repo = new LocalRepository();
+		await repo.init();
+		const parent = await repo.createTask({ title: 'Parent', scheduledDate: '2026-12-08' });
+		const sub = await repo.createTask({ title: 'Child', parentId: parent.id });
+		const beforeOps = await repo.listPendingSyncOps();
+		await repo.markSyncOpsSynced(
+			beforeOps.map((o) => o.opId),
+			Date.now()
+		);
+
+		await repo.deleteTask(parent.id);
+		const deleteOps = await repo.listPendingSyncOps();
+		expect(deleteOps.map((o) => [o.entityId, o.action])).toEqual(
+			expect.arrayContaining([
+				[sub.id, 'delete'],
+				[parent.id, 'delete']
+			])
+		);
+		await repo.markSyncOpsSynced(
+			deleteOps.map((o) => o.opId),
+			Date.now()
+		);
+
+		await repo.restoreTask(parent.id);
+		const restoreOps = await repo.listPendingSyncOps();
+		expect(restoreOps.map((o) => [o.entityId, o.action])).toEqual(
+			expect.arrayContaining([
+				[sub.id, 'upsert'],
+				[parent.id, 'upsert']
+			])
+		);
+	});
+
+	it('records sync_oplog entries for deleted tasks/subtasks and unlinked scheduled tasks on deleteTaskList', async () => {
+		const repo = new LocalRepository();
+		await repo.init();
+		const list = await repo.createTaskList({ title: 'Inbox' });
+		const listTask = await repo.createTask({ title: 'List item', listId: list.id });
+		const listSub = await repo.createTask({ title: 'List sub', parentId: listTask.id });
+		const scheduledLinked = await repo.createTask({
+			title: 'Focus block',
+			scheduledDate: '2026-12-08',
+			linkedListId: list.id
+		});
+		const initialOps = await repo.listPendingSyncOps();
+		await repo.markSyncOpsSynced(
+			initialOps.map((o) => o.opId),
+			Date.now()
+		);
+
+		await repo.deleteTaskList(list.id);
+		const ops = await repo.listPendingSyncOps();
+		expect(ops).toContainEqual(
+			expect.objectContaining({ entity: 'task', entityId: listTask.id, action: 'delete' })
+		);
+		expect(ops).toContainEqual(
+			expect.objectContaining({ entity: 'task', entityId: listSub.id, action: 'delete' })
+		);
+		expect(ops).toContainEqual(
+			expect.objectContaining({ entity: 'task', entityId: scheduledLinked.id, action: 'upsert' })
+		);
+		expect(ops).toContainEqual(
+			expect.objectContaining({ entity: 'list', entityId: list.id, action: 'delete' })
+		);
+	});
+
+	it('skips corrupt JSON ops in applyRemoteSyncOps and applies valid ops', async () => {
+		const repo = new LocalRepository();
+		await repo.init();
+
+		const applied = await repo.applyRemoteSyncOps([
+			{
+				opId: 'bad-op',
+				entity: 'space',
+				entityId: 'space-bad',
+				action: 'upsert',
+				payloadJson: '{not valid json',
+				hlcTimestamp: '1000:0:dev2',
+				deviceId: 'dev2',
+				syncedAt: null
+			},
+			{
+				opId: 'good-op',
+				entity: 'space',
+				entityId: 'space-good',
+				action: 'upsert',
+				payloadJson: JSON.stringify({
+					id: 'space-good',
+					title: 'Personal',
+					color: null,
+					icon: null,
+					sortOrder: 1000,
+					isArchived: false,
+					updatedAt: 2000,
+					deletedAt: null
+				}),
+				hlcTimestamp: '2000:0:dev2',
+				deviceId: 'dev2',
+				syncedAt: null
+			}
+		]);
+
+		expect(applied).toBe(1);
+		const spaces = await repo.listSpaces();
+		expect(spaces.map((s) => s.id)).toEqual(['space-good']);
+	});
+
+	it('createCommandBus notifies onMutation only for local mutating commands', async () => {
+		const repo = new LocalRepository();
+		await repo.init();
+		let mutations = 0;
+		const bus = createCommandBus({
+			getRepo: async () => repo,
+			onMutation: () => {
+				mutations++;
+			}
+		});
+
+		await bus.listSpaces();
+		await bus.applyRemoteSyncOps([]);
+		expect(mutations).toBe(0);
+
+		const created = await bus.createTask({ title: 'Test', scheduledDate: '2026-12-08' });
+		expect(mutations).toBe(1);
+
+		await bus.deleteTask(created.id);
+		await bus.restoreTask(created.id);
+		expect(mutations).toBe(3);
 	});
 });

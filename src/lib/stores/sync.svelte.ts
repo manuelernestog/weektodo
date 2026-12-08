@@ -1,4 +1,4 @@
-import { commands } from '$lib/commands';
+import { commands, registerMutationListener } from '$lib/commands';
 import { runSyncCycle } from '$lib/sync/engine';
 import {
 	authorizeGoogleDrive,
@@ -116,6 +116,8 @@ class SyncStore {
 
 	private debounceTimer: ReturnType<typeof setTimeout> | null = null;
 	private onRemoteApplied: (() => Promise<void>) | null = null;
+	private mutationListenerRegistered = false;
+	private pendingResync = false;
 
 	get isGoogleConnected(): boolean {
 		return Boolean(this.gdriveRefreshToken || this.gdriveAccessToken);
@@ -177,6 +179,10 @@ class SyncStore {
 
 	async init(onRemoteApplied: () => Promise<void>): Promise<void> {
 		this.onRemoteApplied = onRemoteApplied;
+		if (!this.mutationListenerRegistered) {
+			this.mutationListenerRegistered = true;
+			registerMutationListener(() => this.notifyLocalMutation());
+		}
 		const rawLast = await commands.getMeta(META_LAST_SYNCED_AT);
 		if (rawLast) {
 			const ts = Number(rawLast);
@@ -191,13 +197,18 @@ class SyncStore {
 	async refreshPendingOps(): Promise<void> {
 		try {
 			this.pendingOps = await commands.countPendingSyncOps();
-		} catch {
+		} catch (err) {
+			console.warn('Error al consultar operaciones pendientes de sincronización:', err);
 		}
 	}
 
 	notifyLocalMutation() {
 		void this.refreshPendingOps();
 		if (!this.enabled) return;
+		if (this.isSyncing) {
+			this.pendingResync = true;
+			return;
+		}
 		if (this.debounceTimer) clearTimeout(this.debounceTimer);
 		this.debounceTimer = setTimeout(() => {
 			this.debounceTimer = null;
@@ -319,6 +330,10 @@ class SyncStore {
 			return false;
 		} finally {
 			this.isSyncing = false;
+			if (this.pendingResync && this.enabled) {
+				this.pendingResync = false;
+				this.notifyLocalMutation();
+			}
 		}
 	}
 }
