@@ -78,17 +78,6 @@
 		}, 1600);
 	}
 
-	function prefillMemoryPrompt() {
-		promptInput = t('aiSuggestSetupMemoryStarter');
-		queueMicrotask(() => {
-			if (inputEl) {
-				inputEl.focus();
-				const len = inputEl.value.length;
-				inputEl.setSelectionRange(len, len);
-			}
-		});
-	}
-
 	let recognition: SpeechRecognitionInstance | null = null;
 	let voiceBaseText = '';
 
@@ -565,26 +554,17 @@
 					{:else}
 						<div class="space-y-4 py-6">
 							{#if needsMemoryIntro}
-								<div class="space-y-2 rounded-xl border border-primary/25 bg-primary/5 p-3.5">
-									<div class="flex items-start gap-2.5">
-										<Brain class="mt-0.5 size-4 shrink-0 text-primary" />
-										<div class="min-w-0 space-y-1">
-											<p class="text-xs font-semibold text-foreground">{t('aiMemoryIntroTitle')}</p>
-											<p class="text-xs leading-relaxed text-muted-foreground">
-												{t('aiMemoryIntroDesc')}
-											</p>
-										</div>
+								<div class="space-y-1.5 rounded-xl border bg-card p-4">
+									<div class="flex items-center gap-2">
+										<Brain class="size-3.5 shrink-0 text-muted-foreground" />
+										<p class="text-xs font-semibold text-foreground">{t('aiMemoryIntroTitle')}</p>
 									</div>
-									<div class="flex justify-end">
-										<button
-											type="button"
-											onclick={prefillMemoryPrompt}
-											class="inline-flex items-center gap-1.5 rounded-md border border-primary/30 bg-background px-2.5 py-1 text-[11px] font-medium text-primary transition-colors hover:bg-accent cursor-pointer"
-										>
-											<Sparkles class="size-3" />
-											{t('aiSuggestSetupMemory')}
-										</button>
-									</div>
+									<p class="text-xs leading-relaxed text-muted-foreground">
+										{t('aiMemoryIntroDesc')}
+									</p>
+									<p class="border-l-2 border-border pl-2.5 text-[11px] leading-relaxed text-muted-foreground/85">
+										{t('aiMemoryIntroExample')}
+									</p>
 								</div>
 							{:else}
 								<div class="space-y-1 text-center">
