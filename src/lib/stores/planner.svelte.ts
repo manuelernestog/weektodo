@@ -69,6 +69,7 @@ class PlannerStore {
 	error = $state<string | null>(null);
 	weekTransitionDirection = $state<-1 | 0 | 1>(0);
 	private pendingSelectedIdSwap: { from: string; to: string } | null = null;
+	private weekRefreshSeq = 0;
 
 	weekDays = $derived(
 		getWeekDays(this.anchorDate, uiStore.weekStartsOn, i18n.locale, uiStore.visibleDays)
@@ -131,11 +132,13 @@ class PlannerStore {
 	}
 
 	async refreshWeek(): Promise<void> {
+		const seq = ++this.weekRefreshSeq;
 		const { startDate, endDate } = getWeekQueryBounds(this.anchorDate, uiStore.weekStartsOn);
 		const [realTasks, rules] = await Promise.all([
 			commands.listWeekTasks(startDate, endDate),
 			commands.listRecurrenceRules()
 		]);
+		if (seq !== this.weekRefreshSeq) return;
 		this.recurrenceRules = rules;
 
 		// Track materialized occurrences (including skipped) so virtual projection omits them
@@ -222,6 +225,7 @@ class PlannerStore {
 			}
 		}
 
+		if (seq !== this.weekRefreshSeq) return;
 		this.weekTasks = [...visibleReal, ...virtualTasks];
 		await this.refreshLinkedTasks();
 	}
@@ -487,6 +491,15 @@ class PlannerStore {
 
 	async deleteList(id: string): Promise<void> {
 		await this.runAction(async () => {
+			if (uiStore.selectedTaskId) {
+				const selected = this.getTaskByIdFromCache(uiStore.selectedTaskId);
+				if (selected) {
+					const parent = selected.parentId ? this.getTaskByIdFromCache(selected.parentId) : null;
+					if (selected.listId === id || parent?.listId === id) {
+						uiStore.closeTaskDetail();
+					}
+				}
+			}
 			await commands.deleteList(id);
 			await Promise.all([this.refreshSpaces(), this.refreshAllTaskViews()]);
 			toastStore.show(t('listDeleted'), {
@@ -507,7 +520,7 @@ class PlannerStore {
 			]);
 			this.archivedSpaces = spaces;
 			this.archivedLists = lists;
-		});
+		}, false);
 	}
 
 	async archiveSpace(id: string): Promise<void> {
@@ -867,8 +880,22 @@ class PlannerStore {
 				}
 			}
 
-			if (uiStore.selectedTaskId && realIds.includes(uiStore.selectedTaskId)) {
-				uiStore.closeTaskDetail();
+			if (uiStore.selectedTaskId) {
+				const selectedId = uiStore.selectedTaskId;
+				const isSelectedRoot = rootTasks.some((task) => task.id === selectedId);
+				const selected = this.getTaskByIdFromCache(selectedId);
+				const isSelectedChild =
+					selected?.parentId !== null &&
+					selected?.parentId !== undefined &&
+					realIds.includes(selected.parentId);
+				const virtualSub = parseVirtualSubtaskId(selectedId);
+				const isSelectedVirtualChild =
+					virtualSub !== null &&
+					virtualSub.occurrenceDate === dateKey &&
+					rootTasks.some((task) => task.recurrenceId === virtualSub.ruleId);
+				if (isSelectedRoot || isSelectedChild || isSelectedVirtualChild) {
+					uiStore.closeTaskDetail();
+				}
 			}
 
 			await Promise.all([
@@ -1562,6 +1589,9 @@ class PlannerStore {
 		await this.runAction(async () => {
 			const materializedParent = await this.ensureMaterialized(parentId);
 			const realParentId = materializedParent ? materializedParent.id : parentId;
+			if (materializedParent && realParentId !== parentId) {
+				await this.refreshWeek();
+			}
 
 			const virtualDragged = parseVirtualSubtaskId(draggedSubId);
 			const virtualTarget = parseVirtualSubtaskId(targetSubId);

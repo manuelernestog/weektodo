@@ -12,7 +12,7 @@
   import AddKindToggle from "$lib/components/tasks/AddKindToggle.svelte";
   import PaperLinesFiller from "$lib/components/tasks/PaperLinesFiller.svelte";
   import TaskItem from "$lib/components/tasks/TaskItem.svelte";
-  import { addDays, todayDateKey } from "$lib/domain/dates";
+  import { addDays } from "$lib/domain/dates";
   import { t } from "$lib/i18n";
   import { plannerStore } from "$lib/stores/planner.svelte";
   import { uiStore } from "$lib/stores/ui.svelte";
@@ -38,7 +38,7 @@
   const isPrintMode = getContext<boolean>("printPreview") ?? false;
   const dayCount = $derived(Math.max(1, plannerStore.weekDays.length));
   const isPaper = $derived(uiStore.uiStyle === "paper");
-  const todayKey = $derived(todayDateKey());
+  const todayKey = $derived(uiStore.todayKey);
 
   async function handleTaskDrop(event: DragEvent, scheduledDate: string) {
     event.preventDefault();

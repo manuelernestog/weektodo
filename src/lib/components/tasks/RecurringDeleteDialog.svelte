@@ -14,6 +14,8 @@
 
 	function handleWindowKeydown(event: KeyboardEvent) {
 		if (event.key === 'Escape' && uiStore.pendingRecurringDeleteTaskId !== null) {
+			event.preventDefault();
+			event.stopImmediatePropagation();
 			uiStore.clearRecurringDelete();
 		}
 	}
@@ -32,7 +34,7 @@
 		></button>
 
 		<div
-			role="dialog"
+			role="alertdialog"
 			aria-modal="true"
 			aria-label={t('deleteRecurringTitle')}
 			class="relative z-10 w-full rounded-t-2xl border-t bg-background p-5 shadow-2xl sm:max-w-sm sm:rounded-xl sm:border"

@@ -15,8 +15,7 @@
 		formatMonthYear,
 		getMonthCalendarGrid,
 		getWeekdayHeaders,
-		parseDateKey,
-		todayDateKey
+		parseDateKey
 	} from '$lib/domain/dates';
 	import type { Task } from '$lib/domain/types';
 	import { i18n, t } from '$lib/i18n';
@@ -35,7 +34,7 @@
 	let selectedSpaceValue = $state<string>(DEFAULT_SPACE_VALUE);
 	let viewYear = $state(new Date().getFullYear());
 	let viewMonth = $state(new Date().getMonth());
-	let lastInitializedTaskId = $state<string | null>(null);
+	let lastInitializedTaskId: string | null = null;
 
 	$effect(() => {
 		if (task.id !== lastInitializedTaskId) {
@@ -53,7 +52,7 @@
 		}
 	});
 
-	const todayKey = $derived(todayDateKey());
+	const todayKey = $derived(uiStore.todayKey);
 	const tomorrowKey = $derived(addDays(todayKey, 1));
 
 	const weekdayHeaders = $derived(getWeekdayHeaders(uiStore.weekStartsOn, i18n.locale));

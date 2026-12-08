@@ -46,7 +46,20 @@
 
 	function formatTimestamp(ts: number | null): string {
 		if (!ts) return t('autoBackupNever');
-		return new Date(ts).toLocaleString();
+		return new Date(ts).toLocaleString(i18n.locale === 'es' ? 'es' : 'en');
+	}
+
+	function handleWindowKeydown(event: KeyboardEvent) {
+		if (event.key !== 'Escape') return;
+		if (pendingRestorePath && !restoring) {
+			event.preventDefault();
+			event.stopImmediatePropagation();
+			pendingRestorePath = null;
+		} else if (confirmResetConfigOpen && !resettingConfig) {
+			event.preventDefault();
+			event.stopImmediatePropagation();
+			confirmResetConfigOpen = false;
+		}
 	}
 
 	function formatBytes(bytes: number): string {
@@ -95,7 +108,10 @@
 			}
 			const imported = await plannerStore.importBackup(result.text);
 			await aiStore.init(true);
-			onStatus(`${t('importSuccess')}: ${imported.lists} listas · ${imported.tasks} tareas`, false);
+			onStatus(
+				`${t('importSuccess')}: ${imported.lists} ${t('importSummaryLists')} · ${imported.tasks} ${t('importSummaryTasks')}`,
+				false
+			);
 		} catch (err) {
 			onStatus(err instanceof Error ? err.message : t('importInvalid'), true);
 		}
@@ -110,7 +126,10 @@
 			const text = await file.text();
 			const result = await plannerStore.importBackup(text);
 			await aiStore.init(true);
-			onStatus(`${t('importSuccess')}: ${result.lists} listas · ${result.tasks} tareas`, false);
+			onStatus(
+				`${t('importSuccess')}: ${result.lists} ${t('importSummaryLists')} · ${result.tasks} ${t('importSummaryTasks')}`,
+				false
+			);
 		} catch (err) {
 			onStatus(err instanceof Error ? err.message : t('importInvalid'), true);
 		} finally {
@@ -470,6 +489,8 @@
 		</Button>
 	</div>
 </div>
+
+<svelte:window onkeydown={handleWindowKeydown} />
 
 {#if confirmResetConfigOpen}
 	<div class="fixed inset-0 z-50 flex items-center justify-center p-4">

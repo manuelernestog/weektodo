@@ -95,7 +95,6 @@
 
 	let draftTitle = $state('');
 	let draftNotes = $state('');
-	let draftDate = $state('');
 	let draftStartTime = $state('');
 	let editingTitle = $state(false);
 	let editingNotes = $state(false);
@@ -118,9 +117,9 @@
 		return () => mq.removeEventListener('change', onChange);
 	});
 	let editScope = $state<'single' | 'future' | 'all'>('single');
-	let lastTaskId = $state<string | null>(null);
-	let lastOpenedRuleId = $state<string | null>(null);
-	let lastOffscreenAttemptId = $state<string | null>(null);
+	let lastTaskId: string | null = null;
+	let lastOpenedRuleId: string | null = null;
+	let lastOffscreenAttemptId: string | null = null;
 
 	$effect(() => {
 		const selectedId = uiStore.selectedTaskId;
@@ -139,25 +138,32 @@
 			activePanel = null;
 			movePopoverOpen = false;
 			moreMenuOpen = false;
+			editingTitle = false;
+			editingNotes = false;
 			editScope = 'single';
 			lastTaskId = null;
 			lastOpenedRuleId = null;
 			return;
 		}
-		movePopoverOpen = false;
-		moreMenuOpen = false;
-		editingTitle = false;
-		editingNotes = false;
 		const sameTask = task.id === lastTaskId;
 		lastTaskId = task.id;
+		if (!sameTask) {
+			movePopoverOpen = false;
+			moreMenuOpen = false;
+			editingTitle = false;
+			editingNotes = false;
+		}
 		if (task.recurrenceId !== lastOpenedRuleId) {
 			editScope =
 				sameTask && lastOpenedRuleId === null && task.recurrenceId !== null ? 'all' : 'single';
 			lastOpenedRuleId = task.recurrenceId;
 		}
-		draftTitle = task.title;
-		draftNotes = task.notes ?? '';
-		draftDate = task.scheduledDate ?? '';
+		if (!sameTask || !editingTitle) {
+			draftTitle = task.title;
+		}
+		if (!sameTask || !editingNotes) {
+			draftNotes = task.notes ?? '';
+		}
 		draftStartTime = task.startMinute !== null ? formatMinutes24Input(task.startMinute) : '';
 		if (uiStore.taskDetailFocusSubtasks) {
 			queueMicrotask(() => {
@@ -169,6 +175,13 @@
 
 	function handleWindowKeydown(event: KeyboardEvent) {
 		if (event.key === 'Escape' && uiStore.selectedTaskId !== null) {
+			if (
+				event.defaultPrevented ||
+				uiStore.pendingRecurringDeleteTaskId !== null ||
+				(typeof document !== 'undefined' && document.querySelector('[role="alertdialog"]') !== null)
+			) {
+				return;
+			}
 			if (movePopoverOpen) {
 				movePopoverOpen = false;
 			} else if (moreMenuOpen) {

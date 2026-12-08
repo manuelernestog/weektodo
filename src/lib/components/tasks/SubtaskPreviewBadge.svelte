@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { onDestroy } from 'svelte';
 	import { flip } from 'svelte/animate';
 	import { Popover } from 'bits-ui';
 	import ListChecks from 'lucide-svelte/icons/list-checks';
@@ -40,6 +41,8 @@
 			closeTimer = null;
 		}
 	}
+
+	onDestroy(clearTimers);
 
 	function scheduleOpen() {
 		if (uiStore.draggingTaskId) return;

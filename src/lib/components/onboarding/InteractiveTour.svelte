@@ -3,7 +3,7 @@
 	import ArrowRight from 'lucide-svelte/icons/arrow-right';
 	import Check from 'lucide-svelte/icons/check';
 	import X from 'lucide-svelte/icons/x';
-	import { tick } from 'svelte';
+	import { onDestroy, tick } from 'svelte';
 	import { Button } from '$lib/components/ui/button';
 	import {
 		cleanupTourSampleData,
@@ -141,6 +141,16 @@
 	let cardStyle = $state<string>('');
 	let tourInitialized = false;
 	let sampleHandle: TourSampleHandle | null = null;
+	let positionTimer: ReturnType<typeof setTimeout> | null = null;
+
+	function clearPositionTimer() {
+		if (positionTimer) {
+			clearTimeout(positionTimer);
+			positionTimer = null;
+		}
+	}
+
+	onDestroy(clearPositionTimer);
 	let focusTaskId = $state<string | null>(null);
 	let savedViewState: {
 		layoutMode: LayoutMode;
@@ -299,6 +309,7 @@
 		const step = currentStep;
 
 		if (!open) {
+			clearPositionTimer();
 			spotlightRect = null;
 			savedViewState = null;
 			tourInitialized = false;
@@ -325,7 +336,11 @@
 		void tick().then(() => {
 			requestAnimationFrame(() => {
 				updatePosition();
-				setTimeout(() => updatePosition(), 80);
+				clearPositionTimer();
+				positionTimer = setTimeout(() => {
+					positionTimer = null;
+					updatePosition();
+				}, 80);
 			});
 		});
 	});

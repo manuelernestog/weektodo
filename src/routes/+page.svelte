@@ -201,7 +201,9 @@
 			uiStore.selectedTaskId !== null ||
 			uiStore.settingsOpen ||
 			uiStore.searchOpen ||
-			uiStore.aiOpen
+			uiStore.aiOpen ||
+			(typeof document !== 'undefined' &&
+				document.querySelector('[role="dialog"], [role="alertdialog"]') !== null)
 		) {
 			return;
 		}
@@ -275,6 +277,8 @@
 	}}
 	onpointermove={handlePointerMove}
 	onpointerup={stopSplitResize}
+	onpointercancel={stopSplitResize}
+	onblur={stopSplitResize}
 />
 
 <div class={cn('flex h-dvh flex-col overflow-hidden bg-background print:hidden', isResizing && 'select-none')}>
@@ -309,7 +313,7 @@
 			<div
 				role="separator"
 				aria-orientation="horizontal"
-				aria-label="Redimensionar paneles"
+				aria-label={t('resizePanels')}
 				onpointerdown={startSplitResize}
 				ondblclick={resetSplitRatio}
 				class={cn(

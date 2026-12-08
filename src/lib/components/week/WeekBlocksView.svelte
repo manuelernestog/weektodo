@@ -35,6 +35,7 @@
 	let resizeHourHeight = $state(HOUR_HEIGHT_PX);
 	let hoveringHandleBlockId = $state<string | null>(null);
 	let justResized = $state(false);
+	let justResizedTimer: ReturnType<typeof setTimeout> | null = null;
 
 	let nowMinutes = $state(new Date().getHours() * 60 + new Date().getMinutes());
 
@@ -43,7 +44,14 @@
 			const now = new Date();
 			nowMinutes = now.getHours() * 60 + now.getMinutes();
 		}, 60_000);
-		return () => clearInterval(timer);
+		return () => {
+			clearInterval(timer);
+			cancelPendingTouchDrag();
+			if (justResizedTimer) {
+				clearTimeout(justResizedTimer);
+				justResizedTimer = null;
+			}
+		};
 	});
 
 	const isPrintMode = getContext<boolean>('printPreview') ?? false;
@@ -254,7 +262,9 @@
 
 		if (changed) {
 			justResized = true;
-			setTimeout(() => {
+			if (justResizedTimer) clearTimeout(justResizedTimer);
+			justResizedTimer = setTimeout(() => {
+				justResizedTimer = null;
 				justResized = false;
 			}, 150);
 			await plannerStore.updateTask(id, {
@@ -355,7 +365,9 @@
 
 		if (changed && dateKey) {
 			justResized = true;
-			setTimeout(() => {
+			if (justResizedTimer) clearTimeout(justResizedTimer);
+			justResizedTimer = setTimeout(() => {
+				justResizedTimer = null;
 				justResized = false;
 			}, 180);
 			await plannerStore.moveTaskToDay(id, dateKey, nextStart, touchDragDuration);

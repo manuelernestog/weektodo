@@ -1,6 +1,6 @@
 import { isTauriRuntime } from '$lib/db';
 import { isAccentColorId, type AccentColorId } from '$lib/domain/colors';
-import type { TimeFormat } from '$lib/domain/dates';
+import { todayDateKey, type TimeFormat } from '$lib/domain/dates';
 import type { LayoutMode, TaskKind, WeekViewMode } from '$lib/domain/types';
 import type { Locale } from '$lib/i18n';
 
@@ -267,6 +267,7 @@ class UiStore {
 	tourStep = $state<number>(0);
 	tourForceAddVisible = $state<boolean>(false);
 	tourOpenDropdown = $state<'planner' | 'board' | null>(null);
+	todayKey = $state<string>(todayDateKey());
 
 	get showPlanner(): boolean {
 		return this.layoutMode !== 'lists';
@@ -285,6 +286,14 @@ class UiStore {
 			if (this.zoomLevel !== 100) {
 				applyZoomLevel(this.zoomLevel);
 			}
+		}
+		if (typeof window !== 'undefined') {
+			setInterval(() => {
+				const next = todayDateKey();
+				if (next !== this.todayKey) {
+					this.todayKey = next;
+				}
+			}, 60_000);
 		}
 	}
 

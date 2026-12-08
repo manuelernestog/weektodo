@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { onDestroy } from "svelte";
   import Bell from "lucide-svelte/icons/bell";
   import Clock from "lucide-svelte/icons/clock";
   import FileText from "lucide-svelte/icons/file-text";
@@ -45,6 +46,7 @@
   let subtaskPreviewOpen = $state(false);
   let isTouchDragging = $state(false);
   let justTouchDragged = false;
+  let justTouchDraggedTimer: ReturnType<typeof setTimeout> | null = null;
   let touchDragTimer: ReturnType<typeof setTimeout> | null = null;
   let touchDragPending = false;
   let touchDragStartX = 0;
@@ -182,6 +184,11 @@
       clearTimeout(touchDragTimer);
       touchDragTimer = null;
     }
+    if (justTouchDraggedTimer) {
+      clearTimeout(justTouchDraggedTimer);
+      justTouchDraggedTimer = null;
+    }
+    justTouchDragged = false;
     touchDragPending = false;
     if (typeof window !== "undefined") {
       window.removeEventListener("touchmove", preventTouchScroll);
@@ -191,6 +198,11 @@
       touchGhostEl = null;
     }
   }
+
+  onDestroy(() => {
+    isTouchDragging = false;
+    clearTouchDragState();
+  });
 
   function createTouchGhost(sourceEl: HTMLElement, clientX: number, clientY: number) {
     const rect = sourceEl.getBoundingClientRect();
@@ -317,7 +329,9 @@
       uiStore.setDraggingTask(null);
       uiStore.setTouchDropTarget(null);
       justTouchDragged = true;
-      setTimeout(() => {
+      if (justTouchDraggedTimer) clearTimeout(justTouchDraggedTimer);
+      justTouchDraggedTimer = setTimeout(() => {
+        justTouchDraggedTimer = null;
         justTouchDragged = false;
       }, 180);
       if (!dropTarget) return;
@@ -393,6 +407,7 @@
   }
 
   function handleEditKeydown(event: KeyboardEvent) {
+    if (event.isComposing || event.keyCode === 229) return;
     if (event.key === "Enter") {
       event.preventDefault();
       void saveEdit();

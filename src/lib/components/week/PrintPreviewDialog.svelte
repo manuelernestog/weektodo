@@ -353,7 +353,7 @@
 								<div
 									role="separator"
 									aria-orientation="horizontal"
-									aria-label="Redimensionar paneles"
+									aria-label={t('resizePanels')}
 									onpointerdown={startSplitResize}
 									ondblclick={() => (splitRatio = 0.5)}
 									class="group flex h-3 shrink-0 cursor-row-resize items-center justify-center px-5 print:hidden"

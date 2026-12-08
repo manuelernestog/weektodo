@@ -50,9 +50,15 @@
 	});
 
 	function handleWindowKeydown(event: KeyboardEvent) {
+		if (event.defaultPrevented) return;
 		if (event.key === 'Escape' && uiStore.settingsOpen) {
 			if (confirmClearAllOpen) {
 				confirmClearAllOpen = false;
+			} else if (
+				typeof document !== 'undefined' &&
+				document.querySelector('[role="alertdialog"]') !== null
+			) {
+				return;
 			} else {
 				uiStore.closeSettings();
 			}

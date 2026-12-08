@@ -74,7 +74,7 @@
 	let customMinutesInput = $state('0');
 	let selectedLinkSpaceValue = $state<string>(DEFAULT_SPACE_VALUE);
 	let customColorInputEl = $state<HTMLInputElement | null>(null);
-	let lastPanelKey = $state('');
+	let lastPanelKey = '';
 
 	function syncCustomDurationInputs(durationMinutes: number | null) {
 		if (!durationMinutes || durationMinutes <= 0) {
