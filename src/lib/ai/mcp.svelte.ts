@@ -172,7 +172,7 @@ class McpStore {
 
 	async setPort(nextPort: number): Promise<void> {
 		if (!Number.isInteger(nextPort) || nextPort < 1024 || nextPort > 65535) {
-			this.error = 'El puerto debe estar entre 1024 y 65535.';
+			this.error = t('mcpErrorInvalidPort');
 			return;
 		}
 		this.port = nextPort;
@@ -682,7 +682,10 @@ class McpStore {
 				const id = await this.resolveTargetListId(rawLinkedListId, rawLinkedListTitle);
 				if (!id) {
 					throw new Error(
-						`No se encontró la lista vinculada "${rawLinkedListTitle ?? rawLinkedListId}".`
+						t('aiErrorLinkedListNotFound').replace(
+							'{name}',
+							rawLinkedListTitle ?? rawLinkedListId ?? ''
+						)
 					);
 				}
 				patch.linkedListId = id;
@@ -691,7 +694,10 @@ class McpStore {
 				const id = await this.resolveTargetSpaceId(rawLinkedSpaceId, rawLinkedSpaceTitle);
 				if (!id) {
 					throw new Error(
-						`No se encontró el espacio vinculado "${rawLinkedSpaceTitle ?? rawLinkedSpaceId}".`
+						t('aiErrorLinkedSpaceNotFound').replace(
+							'{name}',
+							rawLinkedSpaceTitle ?? rawLinkedSpaceId ?? ''
+						)
 					);
 				}
 				patch.linkedSpaceId = id;
@@ -891,7 +897,7 @@ class McpStore {
 			};
 		}
 
-		throw new Error(`Herramienta MCP desconocida: ${name}`);
+		throw new Error(t('mcpErrorUnknownTool').replace('{name}', name));
 	}
 }
 

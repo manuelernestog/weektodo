@@ -640,8 +640,7 @@ export async function buildFullPlannerContext(behavior?: AiBehaviorConfig): Prom
 			activeDays: effectiveBehavior.activeDays,
 			defaultDurationMinutes: effectiveBehavior.defaultDurationMinutes,
 			bufferMinutes: effectiveBehavior.bufferMinutes,
-			maxDailyHours: effectiveBehavior.maxDailyHours,
-			allowRescheduleExisting: effectiveBehavior.allowRescheduleExisting
+			maxDailyHours: effectiveBehavior.maxDailyHours
 		},
 		calendar: {
 			today,
@@ -686,10 +685,18 @@ export async function buildFullPlannerContext(behavior?: AiBehaviorConfig): Prom
 		};
 	}
 
+	const knownDaysByDate = new Map<string, AiDaySummary>();
+	for (const d of upcomingSchedule.days) knownDaysByDate.set(d.date, d);
+	if (activeViewWeek) {
+		for (const d of activeViewWeek.days) {
+			if (!knownDaysByDate.has(d.date)) knownDaysByDate.set(d.date, d);
+		}
+	}
+
 	return {
 		contextJson: JSON.stringify(payload),
 		titles,
-		upcomingDays: upcomingSchedule.days
+		upcomingDays: Array.from(knownDaysByDate.values())
 	};
 }
 
@@ -699,6 +706,7 @@ export async function executeAiContextQuery(
 ): Promise<{
 	resultJson: string;
 	titles: Record<string, string>;
+	days?: AiDaySummary[];
 }> {
 	if (query.type === 'schedule_availability') {
 		const today = todayDateKey();
@@ -732,8 +740,7 @@ export async function executeAiContextQuery(
 					activeDays: effectiveBehavior.activeDays,
 					defaultDurationMinutes: effectiveBehavior.defaultDurationMinutes,
 					bufferMinutes: effectiveBehavior.bufferMinutes,
-					maxDailyHours: effectiveBehavior.maxDailyHours,
-					allowRescheduleExisting: effectiveBehavior.allowRescheduleExisting
+					maxDailyHours: effectiveBehavior.maxDailyHours
 				},
 				totals: analyzed.totals,
 				days: analyzed.days.map((d) => ({
@@ -744,7 +751,8 @@ export async function executeAiContextQuery(
 					tasks: d.tasks
 				}))
 			}),
-			titles: res.titles
+			titles: res.titles,
+			days: res.days
 		};
 	}
 	if (query.type === 'schedule_range') {
@@ -762,7 +770,8 @@ export async function executeAiContextQuery(
 					daysWithTasks: nonEmptyDays,
 					note: 'Any date inside startDate..endDate not listed in daysWithTasks has 0 scheduled tasks.'
 				}),
-				titles: res.titles
+				titles: res.titles,
+				days: res.days
 			};
 		}
 		return {
@@ -773,7 +782,8 @@ export async function executeAiContextQuery(
 				totalTasks,
 				days: res.days
 			}),
-			titles: res.titles
+			titles: res.titles,
+			days: res.days
 		};
 	}
 

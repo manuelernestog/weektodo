@@ -268,6 +268,25 @@ fn read_http_request(stream: &mut TcpStream) -> Option<(String, String, Vec<u8>)
 }
 
 #[cfg(desktop)]
+const MCP_SERVER_INSTRUCTIONS: &str = "\
+WeekToDo is a personal weekly planner and task board. Follow these agenda management rules whenever managing the user's calendar or tasks:
+1. Inspect first: Before scheduling, moving, or reorganizing tasks, call get_schedule_availability (for target dates) and get_ai_memory (for durable user facts, preferences, and scheduling rules).
+2. Respect tiers (minimum disruption):
+   - Events (kind=\"event\"): immovable unless the user explicitly asks to move, edit, or delete events. Never move an event to resolve a conflict, and never assign clock times to all-day events (startMinute: null) when organizing untimed tasks.
+   - Existing timed tasks (kind=\"task\" with startMinute != null): keep untouched by default. Never silently move, squeeze, or shorten already-scheduled blocks on a target day to force new items in unless the user explicitly asks to reorganize or tighten them.
+3. Ask and suggest BEFORE calling mutating tools whenever:
+   - A requested exact time overlaps an existing event or timed task: explain what is already there and suggest 1-2 open alternatives from freeSlots instead of forcing an overlap or moving existing blocks.
+   - A request contradicts a rule in get_ai_memory, falls on an inactive planning day, or is earlier than currentTime today: note the constraint and ask whether to make a one-off exception or pick another slot.
+   - Requested tasks do not fit into freeSlots without overlapping or rearranging existing timed blocks: explain what fits vs. what does not and offer concrete options before mutating.
+   - Target names are ambiguous, a recurring item edit/delete does not clarify scope (\"single\" vs \"future\" vs \"all\"), or before deleting a non-empty list.
+   - Once the user confirms an exception, overlap, scope, or reorganization, execute it without asking again.
+4. Scheduling discipline:
+   - Place timed blocks strictly inside freeSlots and leave at least planningConfig.bufferMinutes between multiple blocks placed inside the same slot.
+   - Cross-check freeSlots against User Memory rules and preferences (the calendar is the source of truth for scheduled items; Memory provides user constraints and preferences).
+   - Watch planningConfig.maxDailyHours including new blocks you schedule.
+   - Never save one-off tasks or fixed recurring calendar events in update_ai_memory (fixed recurring items belong in the calendar via create_task with rrule).";
+
+#[cfg(desktop)]
 fn mcp_tools_schema() -> Value {
     json!([
         {
@@ -331,7 +350,7 @@ fn mcp_tools_schema() -> Value {
         },
         {
             "name": "create_task",
-            "description": "Create a new task or calendar event in a specific day (with optional time block, linked list/space, or recurrence) OR a task in a custom list (by listId or listTitle).",
+            "description": "Create a new task or calendar event in a specific day (with optional time block, linked list/space, or recurrence) OR a task in a custom list (by listId or listTitle). Check get_schedule_availability and get_ai_memory before scheduling timed blocks, and ask the user with alternatives before creating an overlapping block or breaking a user rule.",
             "inputSchema": {
                 "type": "object",
                 "properties": {
@@ -359,7 +378,7 @@ fn mcp_tools_schema() -> Value {
         },
         {
             "name": "update_task",
-            "description": "Update an existing task's title, notes, time block, reminder, linked list/space, color, or recurrence rule.",
+            "description": "Update an existing task's title, notes, time block, reminder, linked list/space, color, or recurrence rule. Confirm scope ('single' | 'future' | 'all') with the user if unclear on a recurring item, and avoid moving existing timed blocks or events without explicit user permission.",
             "inputSchema": {
                 "type": "object",
                 "properties": {
@@ -396,7 +415,7 @@ fn mcp_tools_schema() -> Value {
         },
         {
             "name": "move_task",
-            "description": "Move a root task or event to another day (scheduledDate + optional startMinute/durationMinutes), OR move a task to a list (listId/listTitle).",
+            "description": "Move a root task or event to another day (scheduledDate + optional startMinute/durationMinutes), OR move a task to a list (listId/listTitle). Leave kind='event' and existing timed blocks on the target day untouched unless explicitly asked; check get_schedule_availability first and ask the user if tasks do not fit.",
             "inputSchema": {
                 "type": "object",
                 "properties": {
@@ -412,7 +431,7 @@ fn mcp_tools_schema() -> Value {
         },
         {
             "name": "delete_task",
-            "description": "Soft-delete a task or subtask by its id (with optional recurrence scope).",
+            "description": "Soft-delete a task or subtask by its id (with optional recurrence scope). Confirm scope ('single' | 'future' | 'all') with the user if unclear on a recurring item.",
             "inputSchema": {
                 "type": "object",
                 "properties": {
@@ -507,7 +526,7 @@ fn mcp_tools_schema() -> Value {
         },
         {
             "name": "get_ai_memory",
-            "description": "Read the user's editable AI planning memory (Markdown) and planning behavior configuration.",
+            "description": "Read the user's editable AI planning memory (Markdown facts, preferences, and rules) and planning behavior configuration. Consult alongside get_schedule_availability before making scheduling decisions.",
             "inputSchema": {
                 "type": "object",
                 "properties": {}
@@ -621,7 +640,8 @@ fn handle_connection(
                 "serverInfo": {
                     "name": "weektodo",
                     "version": "3.0.0"
-                }
+                },
+                "instructions": MCP_SERVER_INSTRUCTIONS
             }
         }),
         "ping" => json!({

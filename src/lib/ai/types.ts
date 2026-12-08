@@ -16,7 +16,6 @@ export interface AiBehaviorConfig {
 	defaultDurationMinutes: number;
 	bufferMinutes: number;
 	maxDailyHours: number;
-	allowRescheduleExisting: boolean;
 	memoryEnabled: boolean;
 }
 

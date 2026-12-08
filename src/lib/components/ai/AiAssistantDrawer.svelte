@@ -107,7 +107,9 @@
 	function resolveSpeechLang(): string {
 		const nav = typeof navigator !== 'undefined' ? navigator.language : '';
 		if (nav && nav.toLowerCase().startsWith(i18n.locale)) return nav;
-		return i18n.locale === 'es' ? 'es-ES' : 'en-US';
+		if (i18n.locale === 'es') return 'es-ES';
+		if (i18n.locale === 'en') return 'en-US';
+		return i18n.locale;
 	}
 
 	function stopVoiceInput(abort = false) {
@@ -216,8 +218,8 @@
 			const title =
 				plannerStore.getTaskByIdFromCache(action.taskId)?.title ??
 				msg.resolvedTitles?.[action.taskId] ??
-				(i18n.locale === 'es' ? 'Tarea' : 'Task');
-			return `${i18n.locale === 'es' ? 'Mover' : 'Move'}: "${title}"`;
+				t('aiEntityTask');
+			return `${t('aiActionMove')}: "${title}"`;
 		}
 		return describeAiAction(action, {
 			getTaskTitle: (id: string) =>
@@ -240,6 +242,7 @@
 		const todayUntimedCount = plannerStore.weekTasks.filter(
 			(task) =>
 				task.parentId === null &&
+				task.kind !== 'event' &&
 				!task.completed &&
 				!task.isSkipped &&
 				task.scheduledDate === today &&

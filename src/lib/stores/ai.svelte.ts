@@ -27,6 +27,7 @@ import type {
 	AiChatMessage,
 	AiConfig,
 	AiContextQuery,
+	AiDaySummary,
 	AiMemoryChangeRecord,
 	AiProviderId
 } from '$lib/ai/types';
@@ -364,6 +365,7 @@ class AiStore {
 			if (task.parentId !== null) continue;
 			map.set(task.id, {
 				id: task.id,
+				kind: task.kind,
 				title: task.title,
 				completed: task.completed,
 				scheduledDate: task.scheduledDate,
@@ -397,6 +399,11 @@ class AiStore {
 			const { contextJson, titles: dbTitles, upcomingDays } = await buildFullPlannerContext(
 				this.behavior
 			);
+			const knownDaysByDate = new Map<string, AiDaySummary>();
+			for (const day of upcomingDays) {
+				knownDaysByDate.set(day.date, day);
+			}
+			const queriedTitles: Record<string, string> = {};
 			this.loadingStatus = t('aiThinking');
 
 			const res = await requestAiAssistant(
@@ -408,15 +415,27 @@ class AiStore {
 				{
 					behavior: this.behavior,
 					memoryMarkdown: this.memoryMarkdown,
-					onQuery: (q) => executeAiContextQuery(q, this.behavior),
+					onQuery: async (q) => {
+						const qr = await executeAiContextQuery(q, this.behavior);
+						if (qr.days) {
+							for (const day of qr.days) {
+								knownDaysByDate.set(day.date, day);
+							}
+						}
+						if (qr.titles) {
+							Object.assign(queriedTitles, qr.titles);
+						}
+						return qr;
+					},
 					onProgress: (q) => {
 						this.loadingStatus = this.statusForQuery(q);
 					},
 					onValidateProposal: (actions) => {
+						const allKnownDays = Array.from(knownDaysByDate.values());
 						const check = simulateProposedActions({
 							actions,
 							existingTasksById: this.buildTaskSnapshotMap(),
-							existingDays: upcomingDays,
+							existingDays: allKnownDays,
 							behavior: this.behavior,
 							todayKey: todayDateKey(),
 							nowMinute: getCurrentMinuteOfDay(),
@@ -434,11 +453,23 @@ class AiStore {
 							if (!warnings || warnings.length === 0) return;
 							const desc = describeAiAction(act, {
 								getTaskTitle: (id) =>
-									plannerStore.getTaskByIdFromCache(id)?.title ?? cacheTitles[id] ?? dbTitles[id] ?? null,
+									plannerStore.getTaskByIdFromCache(id)?.title ??
+									cacheTitles[id] ??
+									dbTitles[id] ??
+									queriedTitles[id] ??
+									null,
 								getListTitle: (id) =>
-									plannerStore.getListTitleById(id) ?? cacheTitles[id] ?? dbTitles[id] ?? null,
+									plannerStore.getListTitleById(id) ??
+									cacheTitles[id] ??
+									dbTitles[id] ??
+									queriedTitles[id] ??
+									null,
 								getSpaceTitle: (id) =>
-									plannerStore.getSpaceTitleById(id) ?? cacheTitles[id] ?? dbTitles[id] ?? null,
+									plannerStore.getSpaceTitleById(id) ??
+									cacheTitles[id] ??
+									dbTitles[id] ??
+									queriedTitles[id] ??
+									null,
 								locale: i18n.locale,
 								timeFormat: uiStore.timeFormat
 							});
@@ -447,7 +478,7 @@ class AiStore {
 
 						const slotHints: string[] = [];
 						for (const dateKey of affectedDates) {
-							const dayObj = upcomingDays.find((d) => d.date === dateKey);
+							const dayObj = knownDaysByDate.get(dateKey);
 							if (!dayObj) continue;
 							const analysis = analyzeDaySchedule(dayObj, this.behavior, {
 								todayKey: todayDateKey(),
@@ -463,14 +494,19 @@ class AiStore {
 							slotHints.push(`- ${dateKey} freeSlots: ${slotsText || 'none'}`);
 						}
 
+						const collidesWithEvent = check.overlaps.some((o) => o.collidingKind === 'event');
 						this.loadingStatus = t('aiThinking');
 						return [
 							'Validator detected schedule overlaps in your proposed actions:',
 							...conflictLines,
 							...(slotHints.length > 0 ? ['Available freeSlots on target days:', ...slotHints] : []),
 							'How to resolve:',
-							'- If the user did NOT specify an exact hour (or asked to avoid overlaps), move/fit the conflicting actions strictly inside an available freeSlot (startMinute >= slot.startMinute and startMinute + durationMinutes <= slot.endMinute) so there are ZERO overlaps.',
-							'- If the user EXPLICITLY requested that exact hour (e.g. "at 09:00" or "at the same time"), DO NOT change their requested hour: either also move the flexible conflicting task to an open freeSlot, or keep the requested hour and clearly mention the overlap in "reply".',
+							'- If the user did NOT ask for an exact conflicting hour (or asked to organize without conflicts), place every conflicting block strictly inside an open freeSlot leaving at least planningConfig.bufferMinutes between new blocks so there are ZERO overlaps, WITHOUT moving existing timed blocks unless the user explicitly asked to reorganize them.',
+							...(collidesWithEvent
+								? ['- One or more overlaps collide with a fixed event (kind="event"): NEVER move the event.']
+								: []),
+							'- If the user asked for an exact hour that is already occupied, OR the requested tasks do not fit without overlapping/rearranging existing timed blocks, AND the user has NOT already confirmed forcing the overlap in a previous turn: return "actions": [], explain what conflicts or does not fit, and suggest 1-2 concrete alternatives from freeSlots (or ask how they want to proceed).',
+							'- Only keep overlapping actions if the user ALREADY explicitly confirmed overlapping in the conversation, and clearly note the overlap in "reply".',
 							'Return ONLY valid JSON {"reply":"...","actions":[...]}.'
 						].join('\n');
 					}
@@ -480,6 +516,7 @@ class AiStore {
 			const knownTitles = {
 				...cacheTitles,
 				...dbTitles,
+				...queriedTitles,
 				...res.resolvedTitles
 			};
 
@@ -488,7 +525,7 @@ class AiStore {
 					? simulateProposedActions({
 							actions: res.actions,
 							existingTasksById: this.buildTaskSnapshotMap(),
-							existingDays: upcomingDays,
+							existingDays: Array.from(knownDaysByDate.values()),
 							behavior: this.behavior,
 							todayKey: todayDateKey(),
 							nowMinute: getCurrentMinuteOfDay(),
@@ -724,7 +761,10 @@ class AiStore {
 						: null;
 					if (hasListTarget && !resolvedListId) {
 						throw new Error(
-							`No se encontró la lista destino "${action.listTitle ?? action.listId}".`
+							t('aiErrorTargetListNotFound').replace(
+								'{name}',
+								action.listTitle ?? action.listId ?? ''
+							)
 						);
 					}
 					const linkedPatch = !resolvedListId ? resolveLinkedBlockIds(action) : {};

@@ -491,17 +491,6 @@
 
 				<div class="flex items-start justify-between gap-3 p-3.5">
 					<div class="space-y-0.5">
-						<div class="text-xs font-medium">{t('aiAllowReschedule')}</div>
-						<p class="text-[11px] text-muted-foreground">{t('aiAllowRescheduleDesc')}</p>
-					</div>
-					<Switch
-						checked={aiStore.behavior.allowRescheduleExisting}
-						onCheckedChange={(val) => void aiStore.updateBehavior({ allowRescheduleExisting: Boolean(val) })}
-					/>
-				</div>
-
-				<div class="flex items-start justify-between gap-3 p-3.5">
-					<div class="space-y-0.5">
 						<div class="text-xs font-medium">{t('aiMemoryEnabled')}</div>
 						<p class="text-[11px] text-muted-foreground">{t('aiMemoryEnabledDesc')}</p>
 					</div>

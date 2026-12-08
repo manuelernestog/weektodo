@@ -4,7 +4,8 @@ import {
 	parseDateKey,
 	type TimeFormat
 } from '$lib/domain/dates';
-import type { Locale } from '$lib/i18n';
+import type { TaskKind } from '$lib/domain/types';
+import { t, type Locale } from '$lib/i18n';
 import type {
 	AiActionDiff,
 	AiBehaviorConfig,
@@ -47,12 +48,21 @@ export interface DayScheduleAnalysis {
 
 export interface TaskScheduleSnapshot {
 	id: string;
+	kind?: TaskKind;
 	title: string;
 	completed: boolean;
 	scheduledDate: string | null;
 	startMinute: number | null;
 	durationMinutes: number | null;
 	listId: string | null;
+}
+
+export interface ProposalOverlapDetail {
+	actionIndex: number;
+	date: string;
+	collidingId: string;
+	collidingTitle: string;
+	collidingKind: TaskKind;
 }
 
 export function defaultAiBehavior(fallback?: {
@@ -76,7 +86,6 @@ export function defaultAiBehavior(fallback?: {
 		defaultDurationMinutes: 60,
 		bufferMinutes: 10,
 		maxDailyHours: 6,
-		allowRescheduleExisting: false,
 		memoryEnabled: true
 	};
 }
@@ -131,36 +140,20 @@ export function normalizeAiBehavior(
 		defaultDurationMinutes,
 		bufferMinutes,
 		maxDailyHours,
-		allowRescheduleExisting:
-			typeof obj.allowRescheduleExisting === 'boolean'
-				? obj.allowRescheduleExisting
-				: base.allowRescheduleExisting,
 		memoryEnabled:
 			typeof obj.memoryEnabled === 'boolean' ? obj.memoryEnabled : base.memoryEnabled
 	};
 }
 
 export function getMemoryTemplate(locale: Locale): string {
-	if (locale === 'es') {
-		return [
-			'## Hechos y contexto',
-			'- ',
-			'',
-			'## Preferencias',
-			'- ',
-			'',
-			'## Reglas y horarios',
-			'- '
-		].join('\n');
-	}
 	return [
-		'## Facts & context',
+		defaultHeadingForSection('facts', locale),
 		'- ',
 		'',
-		'## Preferences',
+		defaultHeadingForSection('preferences', locale),
 		'- ',
 		'',
-		'## Rules & hours',
+		defaultHeadingForSection('rules', locale),
 		'- '
 	].join('\n');
 }
@@ -175,6 +168,7 @@ function ceilTo5Min(minute: number): number {
 
 interface TimedInterval {
 	id: string;
+	kind?: TaskKind;
 	title: string;
 	start: number;
 	end: number;
@@ -391,9 +385,7 @@ function formatDaySlotLabel(
 	const timePart =
 		startMinute !== null
 			? formatTimeRange(startMinute, durationMinutes ?? 60, timeFormat)
-			: locale === 'es'
-				? 'sin hora'
-				: 'no time';
+			: t('aiSlotNoTime', locale);
 	if (!dateKey) return timePart;
 	if (!includeDate) return timePart;
 	return `${formatFriendlyDateLabel(dateKey, locale)} · ${timePart}`;
@@ -411,6 +403,7 @@ export function simulateProposedActions(params: {
 }): {
 	actionDiffs: Record<number, AiActionDiff>;
 	actionWarnings: Record<number, string[]>;
+	overlaps: ProposalOverlapDetail[];
 	summary: AiProposalSummary;
 } {
 	const {
@@ -424,7 +417,7 @@ export function simulateProposedActions(params: {
 		timeFormat
 	} = params;
 
-	const es = locale === 'es';
+	const listFallback = t('aiEntityList', locale);
 	const simTasks = new Map<string, TaskScheduleSnapshot>();
 	for (const [id, snap] of existingTasksById) {
 		simTasks.set(id, { ...snap });
@@ -434,6 +427,7 @@ export function simulateProposedActions(params: {
 			if (!simTasks.has(item.id)) {
 				simTasks.set(item.id, {
 					id: item.id,
+					kind: item.kind,
 					title: item.title,
 					completed: item.completed,
 					scheduledDate: day.date,
@@ -466,6 +460,7 @@ export function simulateProposedActions(params: {
 			const simId = `__sim_create_${idx}`;
 			simTasks.set(simId, {
 				id: simId,
+				kind: action.kind === 'event' ? 'event' : 'task',
 				title: action.title,
 				completed: false,
 				scheduledDate: targetDate,
@@ -517,11 +512,9 @@ export function simulateProposedActions(params: {
 							timeFormat,
 							!sameDay
 						)
-					: es
-						? 'Lista'
-						: 'List';
+					: listFallback;
 				const after = hasListTarget
-					? (action.listTitle ?? (es ? 'Lista' : 'List'))
+					? (action.listTitle ?? listFallback)
 					: formatDaySlotLabel(nextDate, nextStart, nextDur, locale, timeFormat, !sameDay);
 
 				actionDiffs[idx] = {
@@ -621,7 +614,7 @@ export function simulateProposedActions(params: {
 		actionDiffs[idx] = { kind: 'other' };
 	});
 
-	// Group final pending timed intervals by date to check overlaps & daily overload
+	// Group final pending timed intervals by date to check overlaps, buffer, & daily overload
 	const timedByDate = new Map<string, TimedInterval[]>();
 	for (const task of simTasks.values()) {
 		if (task.completed || !task.scheduledDate || task.startMinute === null) continue;
@@ -629,12 +622,13 @@ export function simulateProposedActions(params: {
 		const dur = task.durationMinutes && task.durationMinutes > 0 ? task.durationMinutes : 60;
 		const end = Math.min(1440, start + dur);
 		const arr = timedByDate.get(task.scheduledDate);
-		const iv = { id: task.id, title: task.title, start, end };
+		const iv: TimedInterval = { id: task.id, kind: task.kind ?? 'task', title: task.title, start, end };
 		if (arr) arr.push(iv);
 		else timedByDate.set(task.scheduledDate, [iv]);
 	}
 
 	let conflictCount = 0;
+	const overlaps: ProposalOverlapDetail[] = [];
 	for (const item of touchedByIndex) {
 		const warnings: string[] = [];
 		const dayIntervals = timedByDate.get(item.date) ?? [];
@@ -643,22 +637,46 @@ export function simulateProposedActions(params: {
 		);
 		if (colliding.length > 0) {
 			conflictCount++;
-			const names = colliding.map((c) => `"${c.title}"`).join(', ');
-			warnings.push(
-				es ? `Se solapa con ${names}` : `Overlaps with ${names}`
-			);
+			for (const c of colliding) {
+				overlaps.push({
+					actionIndex: item.index,
+					date: item.date,
+					collidingId: c.id,
+					collidingTitle: c.title,
+					collidingKind: c.kind ?? 'task'
+				});
+			}
+			const eventLabel = t('aiKindEventLabel', locale);
+			const names = colliding
+				.map((c) => (c.kind === 'event' ? `"${c.title}" (${eventLabel})` : `"${c.title}"`))
+				.join(', ');
+			warnings.push(t('aiWarnOverlap', locale).replace('{names}', names));
+		} else if (behavior.bufferMinutes > 0) {
+			const tooClose = dayIntervals.filter((other) => {
+				if (other.id === item.id) return false;
+				const gapAfterOther = item.start - other.end;
+				const gapBeforeOther = other.start - item.end;
+				return (
+					(gapAfterOther >= 0 && gapAfterOther < behavior.bufferMinutes) ||
+					(gapBeforeOther >= 0 && gapBeforeOther < behavior.bufferMinutes)
+				);
+			});
+			if (tooClose.length > 0) {
+				const names = tooClose.map((c) => `"${c.title}"`).join(', ');
+				warnings.push(
+					t('aiWarnBuffer', locale)
+						.replace('{minutes}', String(behavior.bufferMinutes))
+						.replace('{names}', names)
+				);
+			}
 		}
 		if (item.date === todayKey && item.start < nowMinute) {
-			warnings.push(
-				es ? 'Hora anterior a la actual' : 'Time is earlier than now'
-			);
+			warnings.push(t('aiWarnPastTime', locale));
 		}
 		const dayBusy = dayIntervals.reduce((sum, iv) => sum + (iv.end - iv.start), 0);
 		if (dayBusy > behavior.maxDailyHours * 60) {
 			warnings.push(
-				es
-					? `Día supera el límite de ${behavior.maxDailyHours}h`
-					: `Day exceeds ${behavior.maxDailyHours}h daily guideline`
+				t('aiWarnDailyLimit', locale).replace('{hours}', String(behavior.maxDailyHours))
 			);
 		}
 		if (warnings.length > 0) {
@@ -669,6 +687,7 @@ export function simulateProposedActions(params: {
 	return {
 		actionDiffs,
 		actionWarnings,
+		overlaps,
 		summary: {
 			createdCount,
 			movedCount,
@@ -680,15 +699,27 @@ export function simulateProposedActions(params: {
 	};
 }
 
-function classifyHeadingSection(headingText: string): AiMemorySection | null {
+function classifyHeadingSection(headingText: string, locale: Locale): AiMemorySection | null {
 	const norm = headingText.trim().toLowerCase();
-	if (norm.includes('hecho') || norm.includes('context') || norm.includes('fact')) {
+	const localizedFacts = t('aiMemorySectionFacts', locale).trim().toLowerCase();
+	const localizedPrefs = t('aiMemorySectionPreferences', locale).trim().toLowerCase();
+	const localizedRules = t('aiMemorySectionRules', locale).trim().toLowerCase();
+
+	if (
+		norm === localizedFacts ||
+		norm.includes(localizedFacts) ||
+		norm.includes('hecho') ||
+		norm.includes('context') ||
+		norm.includes('fact')
+	) {
 		return 'facts';
 	}
-	if (norm.includes('preferen')) {
+	if (norm === localizedPrefs || norm.includes(localizedPrefs) || norm.includes('preferen')) {
 		return 'preferences';
 	}
 	if (
+		norm === localizedRules ||
+		norm.includes(localizedRules) ||
 		norm.includes('regla') ||
 		norm.includes('rule') ||
 		norm.includes('horario') ||
@@ -702,14 +733,9 @@ function classifyHeadingSection(headingText: string): AiMemorySection | null {
 }
 
 function defaultHeadingForSection(section: AiMemorySection, locale: Locale): string {
-	if (locale === 'es') {
-		if (section === 'facts') return '## Hechos y contexto';
-		if (section === 'preferences') return '## Preferencias';
-		return '## Reglas y horarios';
-	}
-	if (section === 'facts') return '## Facts & context';
-	if (section === 'preferences') return '## Preferences';
-	return '## Rules & hours';
+	if (section === 'facts') return `## ${t('aiMemorySectionFacts', locale)}`;
+	if (section === 'preferences') return `## ${t('aiMemorySectionPreferences', locale)}`;
+	return `## ${t('aiMemorySectionRules', locale)}`;
 }
 
 function normalizeBulletText(line: string): string {
@@ -736,7 +762,7 @@ export function applyMemoryUpdatesToMarkdown(
 		for (let i = 0; i < lines.length; i++) {
 			const m = /^#{1,3}\s+(.+)$/.exec(lines[i]);
 			if (!m) continue;
-			if (classifyHeadingSection(m[1]) === section) {
+			if (classifyHeadingSection(m[1], locale) === section) {
 				headerIdx = i;
 				break;
 			}

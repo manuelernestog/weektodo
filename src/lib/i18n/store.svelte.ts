@@ -35,13 +35,14 @@ class I18nStore {
 		}
 	}
 
-	t(key: TranslationKey): string {
-		return DICTIONARIES[this.locale]?.[key] ?? en[key];
+	t(key: TranslationKey, locale?: Locale): string {
+		const target = locale ?? this.locale;
+		return DICTIONARIES[target]?.[key] ?? en[key];
 	}
 }
 
 export const i18n = new I18nStore();
 
-export function t(key: TranslationKey): string {
-	return i18n.t(key);
+export function t(key: TranslationKey, locale?: Locale): string {
+	return i18n.t(key, locale);
 }
