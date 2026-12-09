@@ -30,6 +30,10 @@
 	let closeTimer: ReturnType<typeof setTimeout> | null = null;
 
 	const completedCount = $derived(subtasks.filter((s) => s.completed).length);
+	const visibleSubtasks = $derived(uiStore.hideCompleted ? subtasks.filter((s) => !s.completed) : subtasks);
+	const countLabel = $derived(
+		uiStore.hideCompleted ? `${visibleSubtasks.length}` : `${completedCount}/${subtasks.length}`
+	);
 
 	function clearTimers() {
 		if (openTimer) {
@@ -45,7 +49,7 @@
 	onDestroy(clearTimers);
 
 	function scheduleOpen() {
-		if (uiStore.draggingTaskId) return;
+		if (uiStore.draggingTaskId || visibleSubtasks.length === 0) return;
 		if (closeTimer) {
 			clearTimeout(closeTimer);
 			closeTimer = null;
@@ -103,7 +107,7 @@
 		)}
 	>
 		<ListChecks class={iconClass} />
-		<span>{completedCount}/{subtasks.length}</span>
+		<span>{countLabel}</span>
 	</Popover.Trigger>
 	<Popover.Portal>
 		<Popover.Content
@@ -121,10 +125,10 @@
 				class="mb-1.5 flex items-center justify-between px-1 text-[11px] font-medium text-muted-foreground"
 			>
 				<span>{t('subtasks')}</span>
-				<span class="font-mono tabular-nums">{completedCount}/{subtasks.length}</span>
+				<span class="font-mono tabular-nums">{countLabel}</span>
 			</div>
 			<div class="max-h-48 space-y-1 overflow-y-auto hover-scrollbar pr-0.5">
-				{#each subtasks as sub (sub.id)}
+				{#each visibleSubtasks as sub (sub.id)}
 					<div
 						animate:flip={{ duration: 200 }}
 						class="flex items-start gap-2 rounded-md px-1.5 py-1 text-xs transition-colors hover:bg-accent/60"

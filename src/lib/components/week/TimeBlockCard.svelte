@@ -63,12 +63,14 @@
     if (block.linkedListId) {
       const name = plannerStore.getListTitleById(block.linkedListId);
       const prog = plannerStore.getListProgress(block.linkedListId);
-      return { ...prog, tooltip: name ? `${name} · ${prog.completed}/${prog.total}` : t("openLinked") };
+      const count = uiStore.hideCompleted ? `${prog.total - prog.completed}` : `${prog.completed}/${prog.total}`;
+      return { ...prog, count, tooltip: name ? `${name} · ${count}` : t("openLinked") };
     }
     if (block.linkedSpaceId) {
       const name = plannerStore.getSpaceTitleById(block.linkedSpaceId);
       const prog = plannerStore.getSpaceProgress(block.linkedSpaceId);
-      return { ...prog, tooltip: name ? `${name} · ${prog.completed}/${prog.total}` : t("openLinked") };
+      const count = uiStore.hideCompleted ? `${prog.total - prog.completed}` : `${prog.completed}/${prog.total}`;
+      return { ...prog, count, tooltip: name ? `${name} · ${count}` : t("openLinked") };
     }
     return null;
   });
@@ -213,7 +215,7 @@
       {:else}
         <Kanban class="size-2.5" />
       {/if}
-      <span class="font-mono tabular-nums">{linkedProg.completed}/{linkedProg.total}</span>
+      <span class="font-mono tabular-nums">{linkedProg.count}</span>
     </button>
   {/if}
 {/snippet}

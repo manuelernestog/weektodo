@@ -77,13 +77,13 @@
     if (task.linkedListId) {
       const name = plannerStore.getListTitleById(task.linkedListId);
       const prog = plannerStore.getListProgress(task.linkedListId);
-      const count = `${prog.completed}/${prog.total}`;
+      const count = uiStore.hideCompleted ? `${prog.total - prog.completed}` : `${prog.completed}/${prog.total}`;
       return name ? { count, tooltip: `${name} · ${count}`, type: "list" as const } : null;
     }
     if (task.linkedSpaceId) {
       const name = plannerStore.getSpaceTitleById(task.linkedSpaceId);
       const prog = plannerStore.getSpaceProgress(task.linkedSpaceId);
-      const count = `${prog.completed}/${prog.total}`;
+      const count = uiStore.hideCompleted ? `${prog.total - prog.completed}` : `${prog.completed}/${prog.total}`;
       return name ? { count, tooltip: `${name} · ${count}`, type: "space" as const } : null;
     }
     return null;
