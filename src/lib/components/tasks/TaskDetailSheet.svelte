@@ -1,5 +1,7 @@
 <script lang="ts">
 	import { tick } from 'svelte';
+	import { cubicIn, cubicOut } from 'svelte/easing';
+	import { fade, fly } from 'svelte/transition';
 	import { Popover } from 'bits-ui';
 	import ArrowLeft from 'lucide-svelte/icons/arrow-left';
 	import Bell from 'lucide-svelte/icons/bell';
@@ -286,6 +288,8 @@
 			type="button"
 			aria-label={t('closeTaskEditor')}
 			onclick={() => uiStore.closeTaskDetail()}
+			in:fade={{ duration: isMobile ? 200 : 110 }}
+			out:fade={{ duration: isMobile ? 170 : 90 }}
 			class="fixed inset-0 bg-black/35 backdrop-blur-[1px]"
 		></button>
 
@@ -294,6 +298,8 @@
 			aria-modal="true"
 			aria-label={t('taskLabel')}
 			data-tour="task-detail-sheet"
+			in:fly={{ y: isMobile ? 320 : 0, duration: isMobile ? 240 : 110, opacity: isMobile ? 1 : 0, easing: cubicOut }}
+			out:fly={{ y: isMobile ? 320 : 0, duration: isMobile ? 190 : 90, opacity: isMobile ? 1 : 0, easing: cubicIn }}
 			class={cn(
 				'relative z-10 flex w-full flex-col overflow-hidden rounded-t-2xl border-t bg-background shadow-2xl sm:rounded-xl sm:border sm:transition-[max-width,min-height,max-height] sm:duration-150',
 				uiStore.taskDetailExpanded
@@ -666,12 +672,16 @@
 				type="button"
 				aria-label={t('close')}
 				onclick={() => (movePopoverOpen = false)}
+				in:fade={{ duration: 180 }}
+				out:fade={{ duration: 150 }}
 				class="fixed inset-0 bg-black/35"
 			></button>
 			<div
 				role="dialog"
 				aria-modal="true"
 				aria-label={t('moveTask')}
+				in:fly={{ y: 280, duration: 220, opacity: 1, easing: cubicOut }}
+				out:fly={{ y: 280, duration: 170, opacity: 1, easing: cubicIn }}
 				class="relative z-10 max-h-[82dvh] w-full overflow-y-auto rounded-t-2xl border-t bg-background px-4 pt-3 pb-6 shadow-2xl"
 			>
 				<div class="mb-3 flex items-center justify-between">
@@ -696,12 +706,16 @@
 				type="button"
 				aria-label={t('close')}
 				onclick={() => (activePanel = null)}
+				in:fade={{ duration: 180 }}
+				out:fade={{ duration: 150 }}
 				class="fixed inset-0 bg-black/35"
 			></button>
 			<div
 				role="dialog"
 				aria-modal="true"
 				aria-label={panelTitle(activePanel)}
+				in:fly={{ y: 280, duration: 220, opacity: 1, easing: cubicOut }}
+				out:fly={{ y: 280, duration: 170, opacity: 1, easing: cubicIn }}
 				class="relative z-10 max-h-[82dvh] w-full overflow-y-auto rounded-t-2xl border-t bg-background px-4 pt-3 pb-6 shadow-2xl"
 			>
 				<div class="mb-3 flex items-center justify-between">
