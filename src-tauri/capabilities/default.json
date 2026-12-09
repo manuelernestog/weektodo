@@ -17,11 +17,6 @@
     "sql:allow-select",
     "sql:allow-close",
     "notification:default",
-    "opener:default",
-    "autostart:default",
-    "dialog:allow-open",
-    "dialog:allow-save",
-    "process:allow-restart",
-    "updater:default"
+    "opener:default"
   ]
 }

@@ -4,6 +4,7 @@ mod sync_fs;
 mod sync_http;
 
 use std::sync::atomic::{AtomicBool, Ordering};
+#[cfg(desktop)]
 use tauri::Manager;
 use tauri_plugin_sql::{Migration, MigrationKind};
 

@@ -1,5 +1,8 @@
 use serde::Serialize;
-use serde_json::{json, Value};
+use serde_json::Value;
+#[cfg(desktop)]
+use serde_json::json;
+#[cfg(desktop)]
 use std::collections::HashMap;
 use std::sync::{Arc, Mutex};
 #[cfg(desktop)]
