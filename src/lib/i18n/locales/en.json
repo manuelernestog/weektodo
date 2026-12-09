@@ -448,6 +448,8 @@
 	"launchAtStartupDesc": "Starts minimized in the menu bar to keep your alarms active.",
 	"startupSummaryNotif": "Daily summary on startup",
 	"startupSummaryNotifDesc": "Sends a notification with how many tasks you have planned for today.",
+	"errorReporting": "Send error reports",
+	"errorReportingDesc": "Automatically send crash and error diagnostics to help improve WeekToDo.",
 	"todaySummarySingle": "You have 1 task planned for today.",
 	"todaySummaryPlural": "You have {count} tasks planned for today.",
 	"editScopeSingle": "This day only",

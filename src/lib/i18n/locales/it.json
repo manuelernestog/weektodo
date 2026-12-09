@@ -584,5 +584,7 @@
 	"tourStep7Title": "Ricerca rapida e IA",
 	"tourStep7Desc": "Trova subito qualsiasi attività con la Ricerca rapida (⌘K), oppure apri l'assistente IA opzionale per organizzare la settimana.",
 	"tourStep8Title": "Menu e Impostazioni",
-	"tourStep8Desc": "Stampa il calendario, esplora gli elementi archiviati e configura sincronizzazione, backup, temi e altro."
+	"tourStep8Desc": "Stampa il calendario, esplora gli elementi archiviati e configura sincronizzazione, backup, temi e altro.",
+	"errorReporting": "Invia segnalazioni di errori",
+	"errorReportingDesc": "Invia automaticamente la diagnostica di arresti anomali ed errori per migliorare WeekToDo."
 }

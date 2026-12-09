@@ -28,6 +28,7 @@
     "vitest": "^3.2.7"
   },
   "dependencies": {
+    "@sentry/sveltekit": "^11.0.0",
     "@tauri-apps/api": "~2.12.0",
     "@tauri-apps/plugin-autostart": "^2.7.0",
     "@tauri-apps/plugin-dialog": "^2.8.4",

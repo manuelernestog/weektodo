@@ -584,5 +584,7 @@
 	"tourStep7Title": "Schnellsuche & KI",
 	"tourStep7Desc": "Finden Sie jede Aufgabe sofort mit der Schnellsuche (⌘K) oder öffnen Sie den optionalen KI-Assistenten.",
 	"tourStep8Title": "Menü & Einstellungen",
-	"tourStep8Desc": "Drucken Sie Ihren Kalender, durchsuchen Sie das Archiv und konfigurieren Sie Sync, Backups, Designs und mehr."
+	"tourStep8Desc": "Drucken Sie Ihren Kalender, durchsuchen Sie das Archiv und konfigurieren Sie Sync, Backups, Designs und mehr.",
+	"errorReporting": "Fehlerberichte senden",
+	"errorReportingDesc": "Sendet automatisch Absturz- und Fehlerdiagnosen, um WeekToDo zu verbessern."
 }

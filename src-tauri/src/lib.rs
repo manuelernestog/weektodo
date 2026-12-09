@@ -3,8 +3,16 @@ mod mcp_server;
 mod sync_fs;
 mod sync_http;
 
+use std::sync::atomic::{AtomicBool, Ordering};
 use tauri::Manager;
 use tauri_plugin_sql::{Migration, MigrationKind};
+
+static ERROR_REPORTING_ENABLED: AtomicBool = AtomicBool::new(true);
+
+#[tauri::command]
+fn set_error_reporting_enabled(enabled: bool) {
+    ERROR_REPORTING_ENABLED.store(enabled, Ordering::Relaxed);
+}
 
 #[cfg(all(desktop, not(target_os = "macos")))]
 fn tray_icon_for_theme(theme: Option<tauri::Theme>) -> tauri::Result<tauri::image::Image<'static>> {
@@ -46,6 +54,33 @@ fn prepare_print_page(landscape: bool) {
 
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
+    let sentry_dsn = std::env::var("SENTRY_DSN")
+        .ok()
+        .or_else(|| option_env!("SENTRY_DSN").map(String::from));
+    let _sentry_guard = sentry_dsn
+        .as_deref()
+        .filter(|dsn| !dsn.is_empty())
+        .map(|dsn| {
+            sentry::init(
+                sentry::ClientOptions::new()
+                    .dsn(dsn)
+                    .maybe_release(sentry::release_name!())
+                    .environment(if cfg!(debug_assertions) {
+                        "development"
+                    } else {
+                        "production"
+                    })
+                    .traces_sample_rate(if cfg!(debug_assertions) { 1.0 } else { 0.1 })
+                    .before_send(|event| {
+                        if ERROR_REPORTING_ENABLED.load(Ordering::Relaxed) {
+                            Some(event)
+                        } else {
+                            None
+                        }
+                    }),
+            )
+        });
+
     let migrations = vec![
         Migration {
             version: 1,
@@ -188,7 +223,8 @@ pub fn run() {
             backup::backup_open_folder,
             backup::backup_read_text_file,
             backup::backup_restore_db,
-            prepare_print_page
+            prepare_print_page,
+            set_error_reporting_enabled
         ])
         .build(tauri::generate_context!())
         .expect("error while building tauri application");

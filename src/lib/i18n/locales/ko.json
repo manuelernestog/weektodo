@@ -584,5 +584,7 @@
 	"tourStep7Title": "빠른 검색 및 AI",
 	"tourStep7Desc": "빠른 검색(⌘K)으로 어떤 할 일이든 즉시 찾거나, 선택형 AI 어시스턴트를 열어 주간 계획을 세우세요.",
 	"tourStep8Title": "메뉴 및 설정",
-	"tourStep8Desc": "달력 인쇄, 보관된 항목 탐색, 기기 간 동기화, 백업, 테마 등을 설정하세요."
+	"tourStep8Desc": "달력 인쇄, 보관된 항목 탐색, 기기 간 동기화, 백업, 테마 등을 설정하세요.",
+	"errorReporting": "오류 보고서 보내기",
+	"errorReportingDesc": "WeekToDo 개선을 위해 충돌 및 오류 진단 정보를 자동으로 전송합니다."
 }

@@ -1,36 +1,12 @@
 <script lang="ts">
 	import Bell from 'lucide-svelte/icons/bell';
-	import { onMount } from 'svelte';
 	import { Button } from '$lib/components/ui/button';
 	import { Switch } from '$lib/components/ui/switch';
-	import { isTauriRuntime } from '$lib/db';
-	import { isAutostartEnabled, setAutostartEnabled } from '$lib/domain/autostart';
 	import { sendTaskReminder } from '$lib/domain/notifications';
 	import { t } from '$lib/i18n';
 	import { uiStore } from '$lib/stores/ui.svelte';
 
-	const showAutostartOption = isTauriRuntime();
-
-	let autostartEnabled = $state(false);
-	let autostartBusy = $state(false);
 	let notifMessage = $state<string | null>(null);
-
-	onMount(() => {
-		if (showAutostartOption) {
-			void isAutostartEnabled().then((val) => {
-				autostartEnabled = val;
-			});
-		}
-	});
-
-	async function handleAutostartToggle(enabled: boolean) {
-		autostartBusy = true;
-		try {
-			autostartEnabled = await setAutostartEnabled(enabled);
-		} finally {
-			autostartBusy = false;
-		}
-	}
 
 	async function handleTestNotification() {
 		notifMessage = null;
@@ -98,20 +74,6 @@
 				onCheckedChange={(val) => uiStore.setStartupSummaryNotification(Boolean(val))}
 			/>
 		</div>
-
-		{#if showAutostartOption}
-			<div class="flex items-start justify-between gap-3 p-3.5">
-				<div class="space-y-0.5">
-					<div class="text-xs font-medium">{t('launchAtStartup')}</div>
-					<p class="text-[11px] text-muted-foreground">{t('launchAtStartupDesc')}</p>
-				</div>
-				<Switch
-					checked={autostartEnabled}
-					disabled={autostartBusy}
-					onCheckedChange={(val) => void handleAutostartToggle(Boolean(val))}
-				/>
-			</div>
-		{/if}
 	</div>
 
 	<div class="rounded-lg border bg-card p-3.5">
