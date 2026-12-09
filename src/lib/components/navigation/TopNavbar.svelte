@@ -190,8 +190,8 @@
 				>
 					<ChevronDown
 						class={cn(
-							'size-3 opacity-75 transition-transform duration-150 group-hover/chev:opacity-100',
-							plannerMenuOpen && 'rotate-180 opacity-100'
+							'size-3 opacity-75 transition-opacity group-hover/chev:opacity-100',
+							plannerMenuOpen && 'opacity-100'
 						)}
 					/>
 				</button>
@@ -262,8 +262,8 @@
 				>
 					<ChevronDown
 						class={cn(
-							'size-3 opacity-75 transition-transform duration-150 group-hover/chev:opacity-100',
-							boardMenuOpen && 'rotate-180 opacity-100'
+							'size-3 opacity-75 transition-opacity group-hover/chev:opacity-100',
+							boardMenuOpen && 'opacity-100'
 						)}
 					/>
 				</button>
