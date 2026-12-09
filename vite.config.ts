@@ -26,6 +26,9 @@ export default defineConfig(({ mode }) => {
 		define: {
 			'import.meta.env.VITE_APP_VERSION': JSON.stringify(pkg.version ?? '3.0.0-alpha.0')
 		},
+		optimizeDeps: {
+			exclude: ['@sentry/sveltekit']
+		},
 		clearScreen: false,
 		server: {
 			port: 1420,
