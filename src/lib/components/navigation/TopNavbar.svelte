@@ -148,12 +148,13 @@
 					'inline-flex h-7 items-center rounded-full transition-colors',
 					uiStore.layoutMode === 'week'
 						? 'bg-card text-foreground shadow-xs'
-						: 'text-muted-foreground hover:text-foreground'
+						: 'text-muted-foreground has-[[data-nav-main]:hover]:bg-foreground/[0.03] has-[[data-nav-main]:hover]:text-foreground'
 				)}
 			>
 				<button
 					type="button"
 					role="tab"
+					data-nav-main
 					aria-selected={uiStore.layoutMode === 'week'}
 					onclick={() => {
 						boardMenuOpen = false;
@@ -182,9 +183,17 @@
 						boardMenuOpen = false;
 						plannerMenuOpen = !plannerMenuOpen;
 					}}
-					class="inline-flex h-7 items-center justify-center rounded-r-full pl-0.5 pr-2 text-muted-foreground hover:text-foreground cursor-pointer"
+					class={cn(
+						'group/chev mr-0.5 inline-flex size-6 items-center justify-center rounded-full text-muted-foreground transition-colors hover:bg-foreground/[0.06] hover:text-foreground cursor-pointer',
+						plannerMenuOpen && 'bg-foreground/[0.06] text-foreground'
+					)}
 				>
-					<ChevronDown class="size-3 opacity-75" />
+					<ChevronDown
+						class={cn(
+							'size-3 opacity-75 transition-transform duration-150 group-hover/chev:opacity-100',
+							plannerMenuOpen && 'rotate-180 opacity-100'
+						)}
+					/>
 				</button>
 			</div>
 
@@ -200,7 +209,7 @@
 					'inline-flex h-7 items-center gap-1.5 rounded-full px-3 text-xs font-medium transition-colors cursor-pointer',
 					uiStore.layoutMode === 'split'
 						? 'bg-card text-foreground shadow-xs'
-						: 'text-muted-foreground hover:text-foreground'
+						: 'text-muted-foreground hover:bg-foreground/[0.03] hover:text-foreground'
 				)}
 			>
 				<Rows2 class="size-3.5" />
@@ -213,12 +222,13 @@
 					'inline-flex h-7 items-center rounded-full transition-colors',
 					uiStore.layoutMode === 'lists'
 						? 'bg-card text-foreground shadow-xs'
-						: 'text-muted-foreground hover:text-foreground'
+						: 'text-muted-foreground has-[[data-nav-main]:hover]:bg-foreground/[0.03] has-[[data-nav-main]:hover]:text-foreground'
 				)}
 			>
 				<button
 					type="button"
 					role="tab"
+					data-nav-main
 					aria-selected={uiStore.layoutMode === 'lists'}
 					onclick={() => {
 						plannerMenuOpen = false;
@@ -245,9 +255,17 @@
 						plannerMenuOpen = false;
 						boardMenuOpen = !boardMenuOpen;
 					}}
-					class="inline-flex h-7 items-center justify-center rounded-r-full pl-0.5 pr-2 text-muted-foreground hover:text-foreground cursor-pointer"
+					class={cn(
+						'group/chev mr-0.5 inline-flex size-6 items-center justify-center rounded-full text-muted-foreground transition-colors hover:bg-foreground/[0.06] hover:text-foreground cursor-pointer',
+						boardMenuOpen && 'bg-foreground/[0.06] text-foreground'
+					)}
 				>
-					<ChevronDown class="size-3 opacity-75" />
+					<ChevronDown
+						class={cn(
+							'size-3 opacity-75 transition-transform duration-150 group-hover/chev:opacity-100',
+							boardMenuOpen && 'rotate-180 opacity-100'
+						)}
+					/>
 				</button>
 			</div>
 		</div>
