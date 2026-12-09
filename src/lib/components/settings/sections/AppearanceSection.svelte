@@ -6,14 +6,13 @@
   import { Switch } from "$lib/components/ui/switch";
   import { ACCENT_COLORS } from "$lib/domain/colors";
   import { formatHourLabel } from "$lib/domain/dates";
+  import { WEEKDAY_TINY } from "$lib/domain/recurrence";
   import { i18n, t } from "$lib/i18n";
   import { uiStore } from "$lib/stores/ui.svelte";
   import { cn } from "$lib/utils";
 
   const orderedWeekdays = $derived(uiStore.weekStartsOn === 0 ? [0, 1, 2, 3, 4, 5, 6] : [1, 2, 3, 4, 5, 6, 0]);
-  const dayChips = $derived(
-    i18n.locale === "es" ? ["D", "L", "M", "X", "J", "V", "S"] : ["S", "M", "T", "W", "T", "F", "S"],
-  );
+  const dayChips = $derived(WEEKDAY_TINY[i18n.locale]);
 </script>
 
 <div class="space-y-3">

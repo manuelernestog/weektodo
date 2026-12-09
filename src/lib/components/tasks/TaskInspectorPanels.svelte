@@ -18,7 +18,7 @@
 		computeReminderEpochMs,
 		ensureNotificationPermission
 	} from '$lib/domain/notifications';
-	import { buildRRule, parseRRule } from '$lib/domain/recurrence';
+	import { buildRRule, parseRRule, WEEKDAY_TINY } from '$lib/domain/recurrence';
 	import type { RecurrenceRule, Task } from '$lib/domain/types';
 	import { i18n, t } from '$lib/i18n';
 	import { plannerStore } from '$lib/stores/planner.svelte';
@@ -586,7 +586,7 @@
 										: 'border-border bg-background text-muted-foreground hover:text-foreground'
 								)}
 							>
-								{i18n.locale === 'es' ? chip.es : chip.en}
+								{WEEKDAY_TINY[i18n.locale][chip.day]}
 							</button>
 						{/each}
 					</div>

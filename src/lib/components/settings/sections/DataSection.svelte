@@ -47,7 +47,7 @@
 
 	function formatTimestamp(ts: number | null): string {
 		if (!ts) return t('autoBackupNever');
-		return new Date(ts).toLocaleString(i18n.locale === 'es' ? 'es' : 'en');
+		return new Date(ts).toLocaleString(i18n.locale);
 	}
 
 	function formatBytes(bytes: number): string {

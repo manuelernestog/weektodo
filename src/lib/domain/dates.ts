@@ -13,12 +13,50 @@ export interface WeekDayInfo {
 
 const WEEKDAY_SHORT: Record<Locale, string[]> = {
 	es: ['Dom', 'Lun', 'Mar', 'Mié', 'Jue', 'Vie', 'Sáb'],
-	en: ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat']
+	en: ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'],
+	de: ['So', 'Mo', 'Di', 'Mi', 'Do', 'Fr', 'Sa'],
+	fr: ['Dim', 'Lun', 'Mar', 'Mer', 'Jeu', 'Ven', 'Sam'],
+	it: ['Dom', 'Lun', 'Mar', 'Mer', 'Gio', 'Ven', 'Sab'],
+	pt: ['Dom', 'Seg', 'Ter', 'Qua', 'Qui', 'Sex', 'Sáb'],
+	ja: ['日', '月', '火', '水', '木', '金', '土'],
+	ko: ['일', '월', '화', '수', '목', '금', '토'],
+	ru: ['Вс', 'Пн', 'Вт', 'Ср', 'Чт', 'Пт', 'Сб'],
+	hi: ['रवि', 'सोम', 'मंगल', 'बुध', 'गुरु', 'शुक्र', 'शनि'],
+	tr: ['Paz', 'Pzt', 'Sal', 'Çar', 'Per', 'Cum', 'Cmt'],
+	uk: ['Нд', 'Пн', 'Вт', 'Ср', 'Чт', 'Пт', 'Сб'],
+	zh: ['周日', '周一', '周二', '周三', '周四', '周五', '周六']
 };
 
 const MONTH_SHORT: Record<Locale, string[]> = {
 	es: ['ene', 'feb', 'mar', 'abr', 'may', 'jun', 'jul', 'ago', 'sep', 'oct', 'nov', 'dic'],
-	en: ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec']
+	en: ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'],
+	de: ['Jan', 'Feb', 'Mär', 'Apr', 'Mai', 'Jun', 'Jul', 'Aug', 'Sep', 'Okt', 'Nov', 'Dez'],
+	fr: ['janv.', 'févr.', 'mars', 'avr.', 'mai', 'juin', 'juil.', 'août', 'sept.', 'oct.', 'nov.', 'déc.'],
+	it: ['gen', 'feb', 'mar', 'apr', 'mag', 'giu', 'lug', 'ago', 'set', 'ott', 'nov', 'dic'],
+	pt: ['jan', 'fev', 'mar', 'abr', 'mai', 'jun', 'jul', 'ago', 'set', 'out', 'nov', 'dez'],
+	ja: ['1月', '2月', '3月', '4月', '5月', '6月', '7月', '8月', '9月', '10月', '11月', '12月'],
+	ko: ['1월', '2월', '3월', '4월', '5월', '6월', '7월', '8월', '9월', '10월', '11월', '12월'],
+	ru: ['янв', 'фев', 'мар', 'апр', 'май', 'июн', 'июл', 'авг', 'сен', 'окт', 'ноя', 'дек'],
+	hi: ['जन', 'फ़र', 'मार्च', 'अप्रै', 'मई', 'जून', 'जुल', 'अग', 'सित', 'अक्टू', 'नव', 'दिस'],
+	tr: ['Oca', 'Şub', 'Mar', 'Nis', 'May', 'Haz', 'Tem', 'Ağu', 'Eyl', 'Eki', 'Kas', 'Ara'],
+	uk: ['січ', 'лют', 'бер', 'кві', 'тра', 'чер', 'лип', 'сер', 'вер', 'жов', 'лис', 'гру'],
+	zh: ['1月', '2月', '3月', '4月', '5月', '6月', '7月', '8月', '9月', '10月', '11月', '12月']
+};
+
+const TODAY_WORD: Record<Locale, string> = {
+	es: 'Hoy',
+	en: 'Today',
+	de: 'Heute',
+	fr: "Aujourd'hui",
+	it: 'Oggi',
+	pt: 'Hoje',
+	ja: '今日',
+	ko: '오늘',
+	ru: 'Сегодня',
+	hi: 'आज',
+	tr: 'Bugün',
+	uk: 'Сьогодні',
+	zh: '今天'
 };
 
 export function toDateKey(date: Date): string {
@@ -48,18 +86,21 @@ export function formatFriendlyDateLabel(dateKey: string, locale: Locale = 'es'):
 	const todayKey = todayDateKey();
 	const today = parseDateKey(todayKey);
 	const day = d.getDate();
-	const month = MONTH_SHORT[locale][d.getMonth()];
+	const months = MONTH_SHORT[locale] ?? MONTH_SHORT.en;
+	const month = months[d.getMonth()];
 	const sameYear = d.getFullYear() === today.getFullYear();
 
 	if (dateKey === todayKey) {
-		return locale === 'es' ? `Hoy, ${day} ${month}` : `Today, ${month} ${day}`;
+		return locale === 'en'
+			? `Today, ${month} ${day}`
+			: `${TODAY_WORD[locale] ?? TODAY_WORD.en}, ${day} ${month}`;
 	}
 
-	const weekday = WEEKDAY_SHORT[locale][d.getDay()];
-	const yearSuffix = sameYear ? '' : locale === 'es' ? ` ${d.getFullYear()}` : `, ${d.getFullYear()}`;
-	return locale === 'es'
-		? `${weekday} ${day} ${month}${yearSuffix}`
-		: `${weekday}, ${month} ${day}${yearSuffix}`;
+	const weekday = (WEEKDAY_SHORT[locale] ?? WEEKDAY_SHORT.en)[d.getDay()];
+	const yearSuffix = sameYear ? '' : locale === 'en' ? `, ${d.getFullYear()}` : ` ${d.getFullYear()}`;
+	return locale === 'en'
+		? `${weekday}, ${month} ${day}${yearSuffix}`
+		: `${weekday} ${day} ${month}${yearSuffix}`;
 }
 
 export function addDays(dateKey: string, deltaDays: number): string {
@@ -79,12 +120,14 @@ export function getWeekStartKey(anchorDateKey: string, weekStartsOn: 0 | 1 = 1):
 function buildWeekDayInfo(dateKey: string, todayKey: string, locale: Locale): WeekDayInfo {
 	const d = parseDateKey(dateKey);
 	const dow = d.getDay();
+	const weekdays = WEEKDAY_SHORT[locale] ?? WEEKDAY_SHORT.en;
+	const months = MONTH_SHORT[locale] ?? MONTH_SHORT.en;
 	return {
 		dateKey,
 		dayOfWeek: dow,
-		weekdayLabel: WEEKDAY_SHORT[locale][dow],
+		weekdayLabel: weekdays[dow],
 		dayNumber: d.getDate(),
-		monthShort: MONTH_SHORT[locale][d.getMonth()],
+		monthShort: months[d.getMonth()],
 		isToday: dateKey === todayKey
 	};
 }
@@ -139,7 +182,7 @@ export function formatWeekRange(days: WeekDayInfo[], locale: Locale = 'es'): str
 	if (days.length === 0) return '';
 	const first = parseDateKey(days[0].dateKey);
 	const last = parseDateKey(days[days.length - 1].dateKey);
-	const months = MONTH_SHORT[locale];
+	const months = MONTH_SHORT[locale] ?? MONTH_SHORT.en;
 	const sameMonth = first.getMonth() === last.getMonth() && first.getFullYear() === last.getFullYear();
 	const sameYear = first.getFullYear() === last.getFullYear();
 
@@ -180,7 +223,122 @@ const MONTH_FULL: Record<Locale, string[]> = {
 		'October',
 		'November',
 		'December'
-	]
+	],
+	de: [
+		'Januar',
+		'Februar',
+		'März',
+		'April',
+		'Mai',
+		'Juni',
+		'Juli',
+		'August',
+		'September',
+		'Oktober',
+		'November',
+		'Dezember'
+	],
+	fr: [
+		'Janvier',
+		'Février',
+		'Mars',
+		'Avril',
+		'Mai',
+		'Juin',
+		'Juillet',
+		'Août',
+		'Septembre',
+		'Octobre',
+		'Novembre',
+		'Décembre'
+	],
+	it: [
+		'Gennaio',
+		'Febbraio',
+		'Marzo',
+		'Aprile',
+		'Maggio',
+		'Giugno',
+		'Luglio',
+		'Agosto',
+		'Settembre',
+		'Ottobre',
+		'Novembre',
+		'Dicembre'
+	],
+	pt: [
+		'Janeiro',
+		'Fevereiro',
+		'Março',
+		'Abril',
+		'Maio',
+		'Junho',
+		'Julho',
+		'Agosto',
+		'Setembro',
+		'Outubro',
+		'Novembro',
+		'Dezembro'
+	],
+	ja: ['1月', '2月', '3月', '4月', '5月', '6月', '7月', '8月', '9月', '10月', '11月', '12月'],
+	ko: ['1월', '2월', '3월', '4월', '5월', '6월', '7월', '8월', '9월', '10월', '11월', '12월'],
+	ru: [
+		'Январь',
+		'Февраль',
+		'Март',
+		'Апрель',
+		'Май',
+		'Июнь',
+		'Июль',
+		'Август',
+		'Сентябрь',
+		'Октябрь',
+		'Ноябрь',
+		'Декабрь'
+	],
+	hi: [
+		'जनवरी',
+		'फ़रवरी',
+		'मार्च',
+		'अप्रैल',
+		'मई',
+		'जून',
+		'जुलाई',
+		'अगस्त',
+		'सितंबर',
+		'अक्टूबर',
+		'नवंबर',
+		'दिसंबर'
+	],
+	tr: [
+		'Ocak',
+		'Şubat',
+		'Mart',
+		'Nisan',
+		'Mayıs',
+		'Haziran',
+		'Temmuz',
+		'Ağustos',
+		'Eylül',
+		'Ekim',
+		'Kasım',
+		'Aralık'
+	],
+	uk: [
+		'Січень',
+		'Лютий',
+		'Березень',
+		'Квітень',
+		'Травень',
+		'Червень',
+		'Липень',
+		'Серпень',
+		'Вересень',
+		'Жовтень',
+		'Листопад',
+		'Грудень'
+	],
+	zh: ['1月', '2月', '3月', '4月', '5月', '6月', '7月', '8月', '9月', '10月', '11月', '12月']
 };
 
 export interface CalendarCell {
@@ -191,13 +349,14 @@ export interface CalendarCell {
 }
 
 export function getWeekdayHeaders(weekStartsOn: 0 | 1 = 1, locale: Locale = 'es'): string[] {
-	const labels = WEEKDAY_SHORT[locale];
+	const labels = WEEKDAY_SHORT[locale] ?? WEEKDAY_SHORT.en;
 	if (weekStartsOn === 0) return [...labels];
 	return [...labels.slice(1), labels[0]];
 }
 
 export function formatMonthYear(year: number, monthIndex: number, locale: Locale = 'es'): string {
-	return `${MONTH_FULL[locale][monthIndex]} ${year}`;
+	const months = MONTH_FULL[locale] ?? MONTH_FULL.en;
+	return `${months[monthIndex]} ${year}`;
 }
 
 export function getMonthCalendarGrid(

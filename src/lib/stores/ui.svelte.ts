@@ -2,7 +2,7 @@ import { isTauriRuntime } from '$lib/db';
 import { isAccentColorId, type AccentColorId } from '$lib/domain/colors';
 import { todayDateKey, type TimeFormat } from '$lib/domain/dates';
 import type { LayoutMode, TaskKind, WeekViewMode } from '$lib/domain/types';
-import type { Locale } from '$lib/i18n';
+import { isSupportedLocale, type Locale } from '$lib/i18n';
 
 export type MobileTab = 'week' | 'lists';
 export type BoardColumnsMode = 'match_days' | 'custom';
@@ -769,7 +769,7 @@ class UiStore {
 		) {
 			throw new Error('Archivo de configuración inválido.');
 		}
-		if (parsed.locale === 'es' || parsed.locale === 'en') {
+		if (isSupportedLocale(parsed.locale)) {
 			setLocale(parsed.locale);
 		}
 		if (typeof parsed.darkMode === 'boolean') this.setDarkMode(parsed.darkMode);

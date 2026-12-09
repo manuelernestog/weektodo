@@ -1,8 +1,18 @@
 <script lang="ts">
 	import { Button } from '$lib/components/ui/button';
-	import { i18n, t } from '$lib/i18n';
+	import {
+		Select,
+		SelectContent,
+		SelectItem,
+		SelectTrigger
+	} from '$lib/components/ui/select';
+	import { i18n, isSupportedLocale, LANGUAGE_OPTIONS, t } from '$lib/i18n';
 	import { plannerStore } from '$lib/stores/planner.svelte';
 	import { uiStore } from '$lib/stores/ui.svelte';
+
+	const activeLanguageLabel = $derived(
+		LANGUAGE_OPTIONS.find((lang) => lang.id === i18n.locale)?.label ?? 'English'
+	);
 </script>
 
 <div class="space-y-3">
@@ -12,24 +22,24 @@
 	<div class="divide-y rounded-lg border bg-card">
 		<div class="flex items-center justify-between gap-3 p-3.5">
 			<span class="text-xs font-medium">{t('language')}</span>
-			<div class="inline-flex rounded-md border bg-muted/40 p-0.5">
-				<Button
-					variant={i18n.locale === 'es' ? 'secondary' : 'ghost'}
-					size="sm"
-					class="h-7 px-2.5 text-xs"
-					onclick={() => i18n.setLocale('es')}
-				>
-					Español
-				</Button>
-				<Button
-					variant={i18n.locale === 'en' ? 'secondary' : 'ghost'}
-					size="sm"
-					class="h-7 px-2.5 text-xs"
-					onclick={() => i18n.setLocale('en')}
-				>
-					English
-				</Button>
-			</div>
+			<Select
+				type="single"
+				value={i18n.locale}
+				onValueChange={(val) => {
+					if (isSupportedLocale(val)) {
+						i18n.setLocale(val);
+					}
+				}}
+			>
+				<SelectTrigger class="h-8 w-44 text-xs">
+					<span>{activeLanguageLabel}</span>
+				</SelectTrigger>
+				<SelectContent class="z-[70]">
+					{#each LANGUAGE_OPTIONS as lang (lang.id)}
+						<SelectItem value={lang.id}>{lang.label}</SelectItem>
+					{/each}
+				</SelectContent>
+			</Select>
 		</div>
 
 		<div class="flex items-center justify-between gap-3 p-3.5">

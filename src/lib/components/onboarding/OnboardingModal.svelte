@@ -16,24 +16,18 @@
 		SelectTrigger
 	} from '$lib/components/ui/select';
 	import { ACCENT_COLORS } from '$lib/domain/colors';
-	import { i18n, t, type Locale } from '$lib/i18n';
+	import { WEEKDAY_TINY } from '$lib/domain/recurrence';
+	import { i18n, isSupportedLocale, LANGUAGE_OPTIONS, t } from '$lib/i18n';
 	import { plannerStore } from '$lib/stores/planner.svelte';
 	import { uiStore } from '$lib/stores/ui.svelte';
 	import { cn } from '$lib/utils';
-
-	const LANGUAGE_OPTIONS: { id: Locale; label: string }[] = [
-		{ id: 'es', label: 'Español' },
-		{ id: 'en', label: 'English' }
-	];
 
 	let step = $state<0 | 1 | 2>(0);
 
 	const orderedWeekdays = $derived(
 		uiStore.weekStartsOn === 0 ? [0, 1, 2, 3, 4, 5, 6] : [1, 2, 3, 4, 5, 6, 0]
 	);
-	const dayChips = $derived(
-		i18n.locale === 'es' ? ['D', 'L', 'M', 'X', 'J', 'V', 'S'] : ['S', 'M', 'T', 'W', 'T', 'F', 'S']
-	);
+	const dayChips = $derived(WEEKDAY_TINY[i18n.locale]);
 	const activeLanguageLabel = $derived(
 		LANGUAGE_OPTIONS.find((lang) => lang.id === i18n.locale)?.label ?? 'English'
 	);
@@ -125,7 +119,7 @@
 								type="single"
 								value={i18n.locale}
 								onValueChange={(val) => {
-									if (val === 'es' || val === 'en') {
+									if (isSupportedLocale(val)) {
 										i18n.setLocale(val);
 									}
 								}}
