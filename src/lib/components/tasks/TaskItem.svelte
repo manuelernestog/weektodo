@@ -309,6 +309,23 @@
       return;
     }
 
+    const slotHit = elements.find(
+      (el) => el instanceof HTMLElement && el.dataset.dropSlotDate && el.dataset.dropSlotHour !== undefined,
+    ) as HTMLElement | undefined;
+    if (slotHit?.dataset.dropSlotDate && slotHit.dataset.dropSlotHour !== undefined) {
+      const hour = Number(slotHit.dataset.dropSlotHour);
+      if (Number.isFinite(hour)) {
+        const rect = slotHit.getBoundingClientRect();
+        const useHalfHour = !uiStore.compactBlocks && rect.height > 0 && event.clientY - rect.top >= rect.height / 2;
+        uiStore.setTouchDropTarget({
+          type: "slot",
+          dateKey: slotHit.dataset.dropSlotDate,
+          startMinute: hour * 60 + (useHalfHour ? 30 : 0),
+        });
+        return;
+      }
+    }
+
     const dayHit = elements.find((el) => el instanceof HTMLElement && el.dataset.dropDayKey) as
       | HTMLElement
       | undefined;
@@ -345,6 +362,8 @@
         await plannerStore.moveTaskToList(task.id, dropTarget.listId);
       } else if (dropTarget.type === "day") {
         await plannerStore.moveTaskToDay(task.id, dropTarget.dateKey, dropTarget.untimed ? null : undefined);
+      } else if (dropTarget.type === "slot") {
+        await plannerStore.moveTaskToDay(task.id, dropTarget.dateKey, dropTarget.startMinute);
       }
     }
   }

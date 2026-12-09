@@ -49,6 +49,7 @@
 		return () => {
 			clearInterval(timer);
 			cancelPendingTouchDrag();
+			removeTouchScrollLock();
 			if (justResizedTimer) {
 				clearTimeout(justResizedTimer);
 				justResizedTimer = null;
@@ -336,6 +337,18 @@
 	let touchDragHourHeight = HOUR_HEIGHT_PX;
 	let touchDragDateKey = '';
 
+	function preventTouchScroll(event: TouchEvent) {
+		if (touchDragBlockId) {
+			event.preventDefault();
+		}
+	}
+
+	function removeTouchScrollLock() {
+		if (typeof window !== 'undefined') {
+			window.removeEventListener('touchmove', preventTouchScroll);
+		}
+	}
+
 	function cancelPendingTouchDrag() {
 		if (touchDragTimer) {
 			clearTimeout(touchDragTimer);
@@ -364,6 +377,9 @@
 			touchDragPending = false;
 			touchDragBlockId = blockId;
 			touchDragPreviewStart = touchDragInitialStart;
+			if (typeof window !== 'undefined') {
+				window.addEventListener('touchmove', preventTouchScroll, { passive: false });
+			}
 			try {
 				targetEl?.setPointerCapture?.(pointerId);
 			} catch {
@@ -392,6 +408,27 @@
 		}
 		if (!touchDragBlockId) return;
 		if ('preventDefault' in event) event.preventDefault();
+
+		if (typeof document !== 'undefined') {
+			const untimedHit = document
+				.elementsFromPoint(event.clientX, event.clientY)
+				.find((el) => el instanceof HTMLElement && el.dataset.dropUntimedDay) as
+				| HTMLElement
+				| undefined;
+			if (untimedHit?.dataset.dropUntimedDay) {
+				uiStore.setTouchDropTarget({
+					type: 'day',
+					dateKey: untimedHit.dataset.dropUntimedDay,
+					untimed: true
+				});
+				touchDragPreviewStart = touchDragInitialStart;
+				return;
+			}
+			if (uiStore.touchDropTarget?.type === 'day' && uiStore.touchDropTarget.untimed) {
+				uiStore.setTouchDropTarget(null);
+			}
+		}
+
 		const deltaPx = event.clientY - touchDragStartY;
 		const rawDeltaMin = (deltaPx / touchDragHourHeight) * 60;
 		const snappedDelta = Math.round(rawDeltaMin / 15) * 15;
@@ -405,14 +442,28 @@
 
 	async function finishTouchDrag() {
 		cancelPendingTouchDrag();
+		removeTouchScrollLock();
 		if (!touchDragBlockId) return;
 		const id = touchDragBlockId;
 		const nextStart = touchDragPreviewStart ?? touchDragInitialStart;
 		const dateKey = touchDragDateKey;
 		const changed = nextStart !== touchDragInitialStart;
+		const dropTarget = uiStore.touchDropTarget;
 
 		touchDragBlockId = null;
 		touchDragPreviewStart = null;
+		uiStore.setTouchDropTarget(null);
+
+		if (dropTarget?.type === 'day' && dropTarget.untimed) {
+			justResized = true;
+			if (justResizedTimer) clearTimeout(justResizedTimer);
+			justResizedTimer = setTimeout(() => {
+				justResizedTimer = null;
+				justResized = false;
+			}, 180);
+			await plannerStore.moveTaskToDay(id, dropTarget.dateKey, null);
+			return;
+		}
 
 		if (changed && dateKey) {
 			justResized = true;
@@ -575,6 +626,7 @@
 			ontouchmove={mobileSwipe.onTouchMove}
 			ontouchend={mobileSwipe.onTouchEnd}
 			ontouchcancel={mobileSwipe.reset}
+			onscroll={() => cancelPendingTouchDrag()}
 			class={cn('hover-scrollbar flex-1 min-h-0 overflow-x-hidden overflow-y-auto touch-pan-y px-4 pb-14', isPaper ? 'pt-5' : 'pt-3')}
 		>
 			{#key mDay.dateKey}
@@ -614,19 +666,34 @@
 					{/if}
 				</div>
 
-				{#if mUntimed.length > 0}
-					<div data-print-task class="flex items-start gap-2 border-b border-(--paper-line) py-2">
+				{#if mUntimed.length > 0 || touchDragBlockId || uiStore.touchDropTarget}
+					{@const isUntimedDropActive =
+						uiStore.touchDropTarget?.type === 'day' &&
+						uiStore.touchDropTarget.untimed &&
+						uiStore.touchDropTarget.dateKey === mDay.dateKey}
+					<div
+						data-print-task
+						data-drop-untimed-day={mDay.dateKey}
+						class={cn(
+							'flex items-start gap-2 border-b border-(--paper-line) py-2 transition-colors',
+							isUntimedDropActive && 'rounded-md bg-primary/10 ring-1 ring-inset ring-primary/35'
+						)}
+					>
 						<span class="w-12 shrink-0 pt-1 text-right text-[11px] text-muted-foreground">
 							{isPaper ? t('allDayShort') : t('untimed')}
 						</span>
 						<div class="min-w-0 flex-1 space-y-1">
-							{#each mUntimed as task (task.id)}
-								<TaskItem
-									{task}
-									subtasks={plannerStore.getSubtasksFromCache(task.id)}
-									compact={true}
-								/>
-							{/each}
+							{#if mUntimed.length > 0}
+								{#each mUntimed as task (task.id)}
+									<TaskItem
+										{task}
+										subtasks={plannerStore.getSubtasksFromCache(task.id)}
+										compact={true}
+									/>
+								{/each}
+							{:else}
+								<div class="min-h-6 rounded border border-dashed border-border/60"></div>
+							{/if}
 						</div>
 					</div>
 				{/if}
@@ -649,14 +716,20 @@
 								creatingSlot?.dateKey === mDay.dateKey &&
 								Math.floor(creatingSlot.startMinute / 60) === hour}
 							{@const creatingIsBottomHalf = isCreatingHere && creatingSlot!.startMinute % 60 === 30}
+							{@const activeSlotTarget =
+								dragOverSlot ??
+								(uiStore.touchDropTarget?.type === 'slot' ? uiStore.touchDropTarget : null)}
 							{@const isDragOverHere =
-								dragOverSlot?.dateKey === mDay.dateKey &&
-								Math.floor(dragOverSlot.startMinute / 60) === hour}
-							{@const dragOverIsBottomHalf = isDragOverHere && dragOverSlot!.startMinute % 60 === 30}
+								activeSlotTarget?.dateKey === mDay.dateKey &&
+								Math.floor(activeSlotTarget.startMinute / 60) === hour}
+							{@const dragOverIsBottomHalf =
+								isDragOverHere && activeSlotTarget!.startMinute % 60 === 30}
 							<div
 								role="button"
 								tabindex="-1"
 								aria-label={`${mDay.dateKey} ${hour}:00`}
+								data-drop-slot-date={mDay.dateKey}
+								data-drop-slot-hour={hour}
 								style="height: {mobileHourHeight}px;"
 								onclick={(e) => openSlotInput(mDay.dateKey, resolveSlotStartMinute(e, hour))}
 								onkeydown={(e) => {
@@ -980,14 +1053,20 @@
 							creatingSlot?.dateKey === day.dateKey &&
 							Math.floor(creatingSlot.startMinute / 60) === hour}
 						{@const creatingIsBottomHalf = isCreatingHere && creatingSlot!.startMinute % 60 === 30}
+						{@const activeSlotTarget =
+							dragOverSlot ??
+							(uiStore.touchDropTarget?.type === 'slot' ? uiStore.touchDropTarget : null)}
 						{@const isDragOverHere =
-							dragOverSlot?.dateKey === day.dateKey &&
-							Math.floor(dragOverSlot.startMinute / 60) === hour}
-						{@const dragOverIsBottomHalf = isDragOverHere && dragOverSlot!.startMinute % 60 === 30}
+							activeSlotTarget?.dateKey === day.dateKey &&
+							Math.floor(activeSlotTarget.startMinute / 60) === hour}
+						{@const dragOverIsBottomHalf =
+							isDragOverHere && activeSlotTarget!.startMinute % 60 === 30}
 						<div
 							role="button"
 							tabindex="-1"
 							aria-label={`${day.dateKey} ${hour}:00`}
+							data-drop-slot-date={day.dateKey}
+							data-drop-slot-hour={hour}
 							style="height: {desktopHourHeight}px;"
 							onclick={(e) => openSlotInput(day.dateKey, resolveSlotStartMinute(e, hour))}
 							onkeydown={(e) => {

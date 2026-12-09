@@ -237,6 +237,10 @@ class UiStore {
 		type: 'day';
 		dateKey: string;
 		untimed?: boolean;
+	} | {
+		type: 'slot';
+		dateKey: string;
+		startMinute: number;
 	} | null>(null);
 	autoRollover = $state<boolean>(loadBoolean(KEYS.autoRollover, false));
 	moveCompletedToBottom = $state<boolean>(loadBoolean(KEYS.moveCompletedToBottom, true));
@@ -517,6 +521,7 @@ class UiStore {
 			| { type: 'task'; taskId: string; position: 'before' | 'inside' | 'after' }
 			| { type: 'list'; listId: string }
 			| { type: 'day'; dateKey: string; untimed?: boolean }
+			| { type: 'slot'; dateKey: string; startMinute: number }
 			| null
 	) {
 		this.touchDropTarget = target;
