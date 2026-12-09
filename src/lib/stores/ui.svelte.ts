@@ -657,7 +657,7 @@ class UiStore {
 		void import('@sentry/sveltekit').then((Sentry) => {
 			const client = Sentry.getClient();
 			if (client) {
-				client.getOptions().enabled = enabled;
+				client.getOptions().enabled = !import.meta.env.DEV && enabled;
 			}
 		});
 		void import('$lib/domain/error-reporting').then(({ syncBackendErrorReporting }) =>

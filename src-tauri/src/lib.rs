@@ -57,29 +57,29 @@ pub fn run() {
     let sentry_dsn = std::env::var("SENTRY_DSN")
         .ok()
         .or_else(|| option_env!("SENTRY_DSN").map(String::from));
-    let _sentry_guard = sentry_dsn
-        .as_deref()
-        .filter(|dsn| !dsn.is_empty())
-        .map(|dsn| {
-            sentry::init(
-                sentry::ClientOptions::new()
-                    .dsn(dsn)
-                    .maybe_release(sentry::release_name!())
-                    .environment(if cfg!(debug_assertions) {
-                        "development"
-                    } else {
-                        "production"
-                    })
-                    .traces_sample_rate(if cfg!(debug_assertions) { 1.0 } else { 0.1 })
-                    .before_send(|event| {
-                        if ERROR_REPORTING_ENABLED.load(Ordering::Relaxed) {
-                            Some(event)
-                        } else {
-                            None
-                        }
-                    }),
-            )
-        });
+    let _sentry_guard = if cfg!(debug_assertions) {
+        None
+    } else {
+        sentry_dsn
+            .as_deref()
+            .filter(|dsn| !dsn.is_empty())
+            .map(|dsn| {
+                sentry::init(
+                    sentry::ClientOptions::new()
+                        .dsn(dsn)
+                        .maybe_release(sentry::release_name!())
+                        .environment("production")
+                        .traces_sample_rate(0.1)
+                        .before_send(|event| {
+                            if ERROR_REPORTING_ENABLED.load(Ordering::Relaxed) {
+                                Some(event)
+                            } else {
+                                None
+                            }
+                        }),
+                )
+            })
+    };
 
     let migrations = vec![
         Migration {
