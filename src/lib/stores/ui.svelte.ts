@@ -208,6 +208,7 @@ class UiStore {
 	weekViewMode = $state<WeekViewMode>(loadWeekViewMode());
 	layoutMode = $state<LayoutMode>('split');
 	mobileTab = $state<MobileTab>('week');
+	mobileBlocksDateKey = $state<string | null>(null);
 	activeSpaceId = $state<string | null>(null);
 	darkMode = $state<boolean>(loadBoolean(KEYS.darkMode, false));
 	accentColor = $state<AccentColorId>(loadAccentColor());
@@ -379,6 +380,10 @@ class UiStore {
 
 	setMobileTab(tab: MobileTab) {
 		this.mobileTab = tab;
+	}
+
+	setMobileBlocksDateKey(dateKey: string | null) {
+		this.mobileBlocksDateKey = dateKey;
 	}
 
 	setActiveSpace(spaceId: string | null) {

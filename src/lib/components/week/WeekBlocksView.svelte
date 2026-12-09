@@ -22,8 +22,13 @@
 	let dragOverSlot = $state<{ dateKey: string; startMinute: number } | null>(null);
 	let creatingSlot = $state<{ dateKey: string; startMinute: number } | null>(null);
 	let newBlockTitle = $state('');
-	let mobileSelectedDateKey = $state<string | null>(null);
 	let showCompletedByDay = $state<Record<string, boolean>>({});
+	let dayTransitionDirection = $state<-1 | 0 | 1>(0);
+	let swipeTracking = false;
+	let swipeAxisLocked: 'x' | 'y' | null = null;
+	let swipeStartX = 0;
+	let swipeStartY = 0;
+	let swipeStartTime = 0;
 
 	let resizingBlockId = $state<string | null>(null);
 	let resizeEdge = $state<'top' | 'bottom' | null>(null);
@@ -68,12 +73,19 @@
 	const selectedMobileDay = $derived.by(() => {
 		const days = plannerStore.weekDays;
 		if (days.length === 0) return null;
-		if (mobileSelectedDateKey) {
-			const match = days.find((d) => d.dateKey === mobileSelectedDateKey);
+		if (uiStore.mobileBlocksDateKey) {
+			const match = days.find((d) => d.dateKey === uiStore.mobileBlocksDateKey);
 			if (match) return match;
 		}
 		return days.find((d) => d.isToday) ?? days[0];
 	});
+	const dayTransitionClass = $derived(
+		dayTransitionDirection > 0
+			? 'week-enter-next'
+			: dayTransitionDirection < 0
+				? 'week-enter-prev'
+				: ''
+	);
 	function isTaskVisible(task: Task, dateKey: string): boolean {
 		return (
 			!uiStore.hideCompleted ||
@@ -440,6 +452,116 @@
 		if (resizingBlockId === block.id || touchDragBlockId === block.id || justResized) return;
 		uiStore.openTaskDetail(block.id);
 	}
+
+	function resetMobileSwipe() {
+		swipeTracking = false;
+		swipeAxisLocked = null;
+	}
+
+	function selectMobileDay(dateKey: string) {
+		const days = plannerStore.weekDays;
+		const currentIdx = selectedMobileDay
+			? days.findIndex((d) => d.dateKey === selectedMobileDay.dateKey)
+			: -1;
+		const targetIdx = days.findIndex((d) => d.dateKey === dateKey);
+		if (currentIdx !== -1 && targetIdx !== -1 && targetIdx !== currentIdx) {
+			dayTransitionDirection = targetIdx > currentIdx ? 1 : -1;
+		} else {
+			dayTransitionDirection = 0;
+		}
+		uiStore.setMobileBlocksDateKey(dateKey);
+	}
+
+	async function stepMobileDay(delta: -1 | 1) {
+		const days = plannerStore.weekDays;
+		if (days.length === 0 || !selectedMobileDay) return;
+		const idx = days.findIndex((d) => d.dateKey === selectedMobileDay.dateKey);
+		const nextIdx = idx + delta;
+		if (nextIdx >= 0 && nextIdx < days.length) {
+			dayTransitionDirection = delta;
+			uiStore.setMobileBlocksDateKey(days[nextIdx].dateKey);
+			return;
+		}
+		dayTransitionDirection = 0;
+		if (nextIdx < 0) {
+			await plannerStore.prevWeek();
+			const prevDays = plannerStore.weekDays;
+			if (prevDays.length > 0) {
+				uiStore.setMobileBlocksDateKey(prevDays[prevDays.length - 1].dateKey);
+			}
+			return;
+		}
+		await plannerStore.nextWeek();
+		const nextDays = plannerStore.weekDays;
+		if (nextDays.length > 0) {
+			uiStore.setMobileBlocksDateKey(nextDays[0].dateKey);
+		}
+	}
+
+	function handleMobileTouchStart(event: TouchEvent) {
+		if (
+			event.touches.length !== 1 ||
+			resizingBlockId ||
+			touchDragBlockId ||
+			creatingSlot ||
+			uiStore.touchDropTarget
+		) {
+			resetMobileSwipe();
+			return;
+		}
+		const touch = event.touches[0];
+		swipeTracking = true;
+		swipeAxisLocked = null;
+		swipeStartX = touch.clientX;
+		swipeStartY = touch.clientY;
+		swipeStartTime = Date.now();
+	}
+
+	function handleMobileTouchMove(event: TouchEvent) {
+		if (!swipeTracking || event.touches.length !== 1) return;
+		if (resizingBlockId || touchDragBlockId || uiStore.touchDropTarget) {
+			resetMobileSwipe();
+			return;
+		}
+		const touch = event.touches[0];
+		const dx = touch.clientX - swipeStartX;
+		const dy = touch.clientY - swipeStartY;
+
+		if (swipeAxisLocked === null) {
+			if (Math.hypot(dx, dy) < 10) return;
+			if (Math.abs(dy) >= Math.abs(dx)) {
+				resetMobileSwipe();
+				return;
+			}
+			swipeAxisLocked = 'x';
+		}
+	}
+
+	function handleMobileTouchEnd(event: TouchEvent) {
+		if (!swipeTracking) return;
+		const touch = event.changedTouches[0];
+		const dx = touch ? touch.clientX - swipeStartX : 0;
+		const dy = touch ? touch.clientY - swipeStartY : 0;
+		const elapsed = Date.now() - swipeStartTime;
+		const wasLockedX = swipeAxisLocked === 'x';
+		resetMobileSwipe();
+
+		if (
+			!touch ||
+			resizingBlockId ||
+			touchDragBlockId ||
+			creatingSlot ||
+			uiStore.touchDropTarget
+		) {
+			return;
+		}
+
+		const meetsDistance = Math.abs(dx) > 48 || (Math.abs(dx) > 28 && elapsed < 260);
+		const isMostlyHorizontal = Math.abs(dx) > Math.abs(dy) * 1.25;
+		if ((wasLockedX || isMostlyHorizontal) && meetsDistance && isMostlyHorizontal) {
+			void stepMobileDay(dx < 0 ? 1 : -1);
+		}
+	}
 </script>
 
 <svelte:window
@@ -496,7 +618,7 @@
 				{@const isSelected = day.dateKey === mDay.dateKey}
 				<button
 					type="button"
-					onclick={() => (mobileSelectedDateKey = day.dateKey)}
+					onclick={() => selectMobileDay(day.dateKey)}
 					class={cn(
 						'flex flex-col items-center justify-center rounded-lg py-1 transition-colors cursor-pointer',
 						isSelected
@@ -512,8 +634,23 @@
 			{/each}
 		</div>
 
-		<div class={cn('hover-scrollbar flex-1 min-h-0 overflow-y-auto px-4 pb-14', isPaper ? 'pt-5' : 'pt-3')}>
-			<div class={cn('flex flex-col', !isPaper && 'rounded-xl border border-border/80 bg-card p-3 shadow-xs')}>
+		<div
+			role="region"
+			aria-label={`${mDay.weekdayLabel} ${mDay.dayNumber}`}
+			ontouchstart={handleMobileTouchStart}
+			ontouchmove={handleMobileTouchMove}
+			ontouchend={handleMobileTouchEnd}
+			ontouchcancel={resetMobileSwipe}
+			class={cn('hover-scrollbar flex-1 min-h-0 overflow-x-hidden overflow-y-auto touch-pan-y px-4 pb-14', isPaper ? 'pt-5' : 'pt-3')}
+		>
+			{#key mDay.dateKey}
+			<div
+				class={cn(
+					'flex flex-col',
+					dayTransitionClass,
+					!isPaper && 'rounded-xl border border-border/80 bg-card p-3 shadow-xs'
+				)}
+			>
 				<div
 					class={cn(
 						'flex items-center justify-between border-b pb-2',
@@ -689,6 +826,7 @@
 					</div>
 				</div>
 			</div>
+			{/key}
 		</div>
 	</div>
 	{/if}
