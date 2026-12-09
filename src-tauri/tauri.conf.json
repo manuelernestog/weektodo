@@ -47,7 +47,7 @@
     "updater": {
       "pubkey": "dW50cnVzdGVkIGNvbW1lbnQ6IG1pbmlzaWduIHB1YmxpYyBrZXk6IERFNkRGRjFFNDMwNDU0NjMKUldSalZBUkRIdjl0M3BhQlRBM1g1c2ZiSEUxYzdBa3JVSjlDWHovQWlZUGtlbTN6ZFJGZDY3aUcK",
       "endpoints": [
-        "https://github.com/manuelernestog/weektodo3-temp/releases/latest/download/latest.json"
+        "https://github.com/manuelernestog/weektodo/releases/latest/download/latest.json"
       ]
     }
   }
