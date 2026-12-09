@@ -4,6 +4,7 @@
 	import TaskItem from '$lib/components/tasks/TaskItem.svelte';
 	import { computeBlockLayouts, type BlockLayout } from '$lib/domain/block-layout';
 	import { formatHourLabel } from '$lib/domain/dates';
+	import { createHorizontalSwipeHandler } from '$lib/domain/touch-swipe';
 	import type { Task } from '$lib/domain/types';
 	import { t } from '$lib/i18n';
 	import { plannerStore } from '$lib/stores/planner.svelte';
@@ -24,11 +25,6 @@
 	let newBlockTitle = $state('');
 	let showCompletedByDay = $state<Record<string, boolean>>({});
 	let dayTransitionDirection = $state<-1 | 0 | 1>(0);
-	let swipeTracking = false;
-	let swipeAxisLocked: 'x' | 'y' | null = null;
-	let swipeStartX = 0;
-	let swipeStartY = 0;
-	let swipeStartTime = 0;
 
 	let resizingBlockId = $state<string | null>(null);
 	let resizeEdge = $state<'top' | 'bottom' | null>(null);
@@ -453,10 +449,13 @@
 		uiStore.openTaskDetail(block.id);
 	}
 
-	function resetMobileSwipe() {
-		swipeTracking = false;
-		swipeAxisLocked = null;
-	}
+	const mobileSwipe = createHorizontalSwipeHandler({
+		isBlocked: () =>
+			Boolean(resizingBlockId || touchDragBlockId || creatingSlot || uiStore.touchDropTarget),
+		onSwipe: (direction) => {
+			void stepMobileDay(direction);
+		}
+	});
 
 	function selectMobileDay(dateKey: string) {
 		const days = plannerStore.weekDays;
@@ -495,71 +494,6 @@
 		const nextDays = plannerStore.weekDays;
 		if (nextDays.length > 0) {
 			uiStore.setMobileBlocksDateKey(nextDays[0].dateKey);
-		}
-	}
-
-	function handleMobileTouchStart(event: TouchEvent) {
-		if (
-			event.touches.length !== 1 ||
-			resizingBlockId ||
-			touchDragBlockId ||
-			creatingSlot ||
-			uiStore.touchDropTarget
-		) {
-			resetMobileSwipe();
-			return;
-		}
-		const touch = event.touches[0];
-		swipeTracking = true;
-		swipeAxisLocked = null;
-		swipeStartX = touch.clientX;
-		swipeStartY = touch.clientY;
-		swipeStartTime = Date.now();
-	}
-
-	function handleMobileTouchMove(event: TouchEvent) {
-		if (!swipeTracking || event.touches.length !== 1) return;
-		if (resizingBlockId || touchDragBlockId || uiStore.touchDropTarget) {
-			resetMobileSwipe();
-			return;
-		}
-		const touch = event.touches[0];
-		const dx = touch.clientX - swipeStartX;
-		const dy = touch.clientY - swipeStartY;
-
-		if (swipeAxisLocked === null) {
-			if (Math.hypot(dx, dy) < 10) return;
-			if (Math.abs(dy) >= Math.abs(dx)) {
-				resetMobileSwipe();
-				return;
-			}
-			swipeAxisLocked = 'x';
-		}
-	}
-
-	function handleMobileTouchEnd(event: TouchEvent) {
-		if (!swipeTracking) return;
-		const touch = event.changedTouches[0];
-		const dx = touch ? touch.clientX - swipeStartX : 0;
-		const dy = touch ? touch.clientY - swipeStartY : 0;
-		const elapsed = Date.now() - swipeStartTime;
-		const wasLockedX = swipeAxisLocked === 'x';
-		resetMobileSwipe();
-
-		if (
-			!touch ||
-			resizingBlockId ||
-			touchDragBlockId ||
-			creatingSlot ||
-			uiStore.touchDropTarget
-		) {
-			return;
-		}
-
-		const meetsDistance = Math.abs(dx) > 48 || (Math.abs(dx) > 28 && elapsed < 260);
-		const isMostlyHorizontal = Math.abs(dx) > Math.abs(dy) * 1.25;
-		if ((wasLockedX || isMostlyHorizontal) && meetsDistance && isMostlyHorizontal) {
-			void stepMobileDay(dx < 0 ? 1 : -1);
 		}
 	}
 </script>
@@ -637,10 +571,10 @@
 		<div
 			role="region"
 			aria-label={`${mDay.weekdayLabel} ${mDay.dayNumber}`}
-			ontouchstart={handleMobileTouchStart}
-			ontouchmove={handleMobileTouchMove}
-			ontouchend={handleMobileTouchEnd}
-			ontouchcancel={resetMobileSwipe}
+			ontouchstart={mobileSwipe.onTouchStart}
+			ontouchmove={mobileSwipe.onTouchMove}
+			ontouchend={mobileSwipe.onTouchEnd}
+			ontouchcancel={mobileSwipe.reset}
 			class={cn('hover-scrollbar flex-1 min-h-0 overflow-x-hidden overflow-y-auto touch-pan-y px-4 pb-14', isPaper ? 'pt-5' : 'pt-3')}
 		>
 			{#key mDay.dateKey}

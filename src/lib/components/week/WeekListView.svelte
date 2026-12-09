@@ -13,6 +13,7 @@
   import PaperLinesFiller from "$lib/components/tasks/PaperLinesFiller.svelte";
   import TaskItem from "$lib/components/tasks/TaskItem.svelte";
   import { addDays } from "$lib/domain/dates";
+  import { createHorizontalSwipeHandler } from "$lib/domain/touch-swipe";
   import { t } from "$lib/i18n";
   import { plannerStore } from "$lib/stores/planner.svelte";
   import { uiStore } from "$lib/stores/ui.svelte";
@@ -39,6 +40,22 @@
   const dayCount = $derived(Math.max(1, plannerStore.weekDays.length));
   const isPaper = $derived(uiStore.uiStyle === "paper");
   const todayKey = $derived(uiStore.todayKey);
+
+  const mobileSwipe = createHorizontalSwipeHandler({
+    isBlocked: () =>
+      !uiStore.isMobile ||
+      isPrintMode ||
+      Boolean(uiStore.touchDropTarget) ||
+      Boolean(uiStore.draggingTaskId) ||
+      Boolean(openMenuDayKey),
+    onSwipe: (direction) => {
+      if (direction === 1) {
+        void plannerStore.nextWeek();
+      } else {
+        void plannerStore.prevWeek();
+      }
+    },
+  });
 
   async function handleTaskDrop(event: DragEvent, scheduledDate: string) {
     event.preventDefault();
@@ -74,9 +91,16 @@
 </script>
 
 <div
+  role="region"
+  aria-label={plannerStore.weekRangeLabel}
+  ontouchstart={mobileSwipe.onTouchStart}
+  ontouchmove={mobileSwipe.onTouchMove}
+  ontouchend={mobileSwipe.onTouchEnd}
+  ontouchcancel={mobileSwipe.reset}
   style="--print-cols: {dayCount};"
   class={cn(
     "grid flex-1 min-h-0 grid-cols-1 overflow-auto pb-14 hover-scrollbar print:overflow-hidden print:pb-0 print:gap-2 print:[grid-template-columns:repeat(var(--print-cols),minmax(0,1fr))] sm:pb-0 md:grid-rows-[minmax(0,1fr)]",
+    uiStore.isMobile && !isPrintMode && "touch-pan-y overflow-x-hidden",
     isPaper ? "gap-6 sm:gap-5" : "gap-3",
     DESKTOP_GRID_COLS[dayCount] ?? "md:grid-cols-7",
   )}
