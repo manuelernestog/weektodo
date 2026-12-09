@@ -21,7 +21,7 @@
 		)}
 		{...restProps}
 	>
-		<SelectPrimitive.Viewport class="max-h-72 overflow-y-auto p-1">
+		<SelectPrimitive.Viewport class="visible-scrollbar max-h-72 overflow-y-auto p-1">
 			{@render children?.()}
 		</SelectPrimitive.Viewport>
 	</SelectPrimitive.Content>
