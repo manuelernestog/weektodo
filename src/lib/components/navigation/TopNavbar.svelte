@@ -88,11 +88,11 @@
 <header
 	onmousedown={handleOverlayWindowDrag}
 	class={cn(
-		'flex h-12 shrink-0 items-center justify-between gap-2 border-b border-border/60 bg-background/95 print:hidden sm:grid sm:h-[52px] sm:grid-cols-[1fr_auto_1fr]',
+		'flex h-12 shrink-0 items-center justify-between gap-2 border-b border-border/60 bg-background/95 print:hidden sm:h-[52px] lg:grid lg:grid-cols-[minmax(max-content,1fr)_auto_minmax(max-content,1fr)]',
 		isMacDesktop ? 'pl-[86px] pr-3.5' : 'px-3 sm:px-4'
 	)}
 >
-	<div class="flex min-w-0 items-center gap-1 sm:gap-2">
+	<div class="flex shrink-0 items-center gap-1 sm:gap-1.5 lg:gap-2">
 		{#if !isMacDesktop}
 			<span class="mr-0.5 hidden text-sm font-semibold tracking-tight lg:inline">
 				{t('appName')}
@@ -136,7 +136,7 @@
 		</div>
 	</div>
 
-	<div bind:this={tablistContainer} data-no-drag data-tour="nav-modes" class="relative hidden justify-self-center sm:block">
+	<div bind:this={tablistContainer} data-no-drag data-tour="nav-modes" class="relative hidden shrink-0 justify-self-center sm:block">
 		<div
 			role="tablist"
 			aria-label={t('viewModeLabel')}
@@ -165,14 +165,15 @@
 							plannerMenuOpen = false;
 						}
 					}}
-					class="inline-flex h-7 items-center gap-1.5 rounded-l-full pl-2.5 pr-1 text-xs font-medium cursor-pointer"
+					title={t('layoutWeek')}
+					class="inline-flex h-7 items-center gap-1.5 rounded-l-full pl-2 pr-1 text-xs font-medium cursor-pointer lg:pl-2.5"
 				>
 					{#if uiStore.weekViewMode === 'blocks'}
 						<Columns3 class="size-3.5" />
 					{:else}
 						<CalendarDays class="size-3.5" />
 					{/if}
-					<span>{t('layoutWeek')}</span>
+					<span class="hidden md:inline">{t('layoutWeek')}</span>
 				</button>
 				<button
 					type="button"
@@ -205,15 +206,16 @@
 					closeMenus();
 					uiStore.setLayoutMode('split');
 				}}
+				title={t('layoutSplit')}
 				class={cn(
-					'inline-flex h-7 items-center gap-1.5 rounded-full px-3 text-xs font-medium transition-colors cursor-pointer',
+					'inline-flex h-7 items-center gap-1.5 rounded-full px-2.5 text-xs font-medium transition-colors cursor-pointer lg:px-3',
 					uiStore.layoutMode === 'split'
 						? 'bg-card text-foreground shadow-xs'
 						: 'text-muted-foreground hover:bg-foreground/[0.03] hover:text-foreground'
 				)}
 			>
 				<Rows2 class="size-3.5" />
-				<span>{t('layoutSplit')}</span>
+				<span class="hidden md:inline">{t('layoutSplit')}</span>
 			</button>
 
 			<div
@@ -239,11 +241,12 @@
 							boardMenuOpen = false;
 						}
 					}}
-					class="inline-flex h-7 items-center gap-1.5 rounded-l-full pl-2.5 pr-1 text-xs font-medium cursor-pointer"
+					title={plannerStore.spaces.length > 0 ? `${t('layoutLists')} · ${activeSpaceLabel}` : t('layoutLists')}
+					class="inline-flex h-7 items-center gap-1.5 rounded-l-full pl-2 pr-1 text-xs font-medium cursor-pointer lg:pl-2.5"
 				>
 					<Kanban class="size-3.5" />
-					<span class="max-w-[140px] truncate">
-						{plannerStore.spaces.length > 0 ? `${t('layoutLists')} · ${activeSpaceLabel}` : t('layoutLists')}
+					<span class="hidden max-w-[140px] truncate md:inline">
+						{t('layoutLists')}{#if plannerStore.spaces.length > 0}<span class="hidden lg:inline"> · {activeSpaceLabel}</span>{/if}
 					</span>
 				</button>
 				<button
@@ -293,7 +296,7 @@
 		{/if}
 	</div>
 
-	<div class="flex items-center gap-1 justify-self-end sm:gap-1.5">
+	<div class="flex shrink-0 items-center gap-1 justify-self-end sm:gap-1.5">
 		{#if plannerStore.overdueCount > 0}
 			<Button
 				variant="ghost"
