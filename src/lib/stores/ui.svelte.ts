@@ -183,6 +183,13 @@ function clampZoomLevel(level: number): number {
 	return Math.min(ZOOM_MAX, Math.max(ZOOM_MIN, rounded));
 }
 
+function syncAndroidSystemBars(isDark: boolean): void {
+	if (typeof window === 'undefined') return;
+	const bridge = (window as Window & { WeekToDoAndroid?: { setTheme?: (dark: boolean) => void } })
+		.WeekToDoAndroid;
+	bridge?.setTheme?.(isDark);
+}
+
 function loadZoomLevel(): number {
 	const raw = readStorage(KEYS.zoomLevel);
 	if (!raw) return 100;
@@ -295,6 +302,7 @@ class UiStore {
 			if (this.darkMode) {
 				document.documentElement.classList.add('dark');
 			}
+			syncAndroidSystemBars(this.darkMode);
 			applyAccentColorAttribute(this.accentColor);
 			if (this.zoomLevel !== 100) {
 				applyZoomLevel(this.zoomLevel);
@@ -601,6 +609,7 @@ class UiStore {
 		if (typeof document !== 'undefined') {
 			document.documentElement.classList.toggle('dark', enabled);
 		}
+		syncAndroidSystemBars(enabled);
 	}
 
 	toggleDarkMode() {
