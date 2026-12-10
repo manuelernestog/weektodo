@@ -133,7 +133,7 @@
 				<Settings class="size-3.5 text-muted-foreground" />
 				<span>{t('settings')}</span>
 			</span>
-			<span class="font-mono text-[10px] text-muted-foreground">{modPrefix},</span>
+			<span class="hidden font-mono text-[10px] text-muted-foreground sm:inline">{modPrefix},</span>
 		</DropdownMenu.Item>
 	</DropdownMenu.Content>
 </DropdownMenu.Portal>
