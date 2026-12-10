@@ -1,4 +1,6 @@
 <script lang="ts">
+	import { cubicIn, cubicOut } from 'svelte/easing';
+	import { fade, fly } from 'svelte/transition';
 	import Archive from 'lucide-svelte/icons/archive';
 	import ArchiveRestore from 'lucide-svelte/icons/archive-restore';
 	import Search from 'lucide-svelte/icons/search';
@@ -71,6 +73,8 @@
 			type="button"
 			aria-label={t('close')}
 			onclick={() => uiStore.closeArchive()}
+			in:fade={{ duration: uiStore.isMobile ? 200 : 110 }}
+			out:fade={{ duration: uiStore.isMobile ? 170 : 90 }}
 			class="fixed inset-0 bg-black/35 backdrop-blur-[1px]"
 		></button>
 
@@ -78,6 +82,8 @@
 			role="dialog"
 			aria-modal="true"
 			aria-label={t('archiveTitle')}
+			in:fly={{ y: uiStore.isMobile ? 320 : 0, duration: uiStore.isMobile ? 240 : 110, opacity: uiStore.isMobile ? 1 : 0, easing: cubicOut }}
+			out:fly={{ y: uiStore.isMobile ? 320 : 0, duration: uiStore.isMobile ? 190 : 90, opacity: uiStore.isMobile ? 1 : 0, easing: cubicIn }}
 			class="relative z-10 flex max-h-[84dvh] w-full flex-col overflow-hidden rounded-t-2xl border-t bg-background shadow-2xl sm:h-[440px] sm:max-w-lg sm:rounded-xl sm:border"
 		>
 			<header class="flex shrink-0 items-center justify-between border-b px-4 py-3 sm:px-5">
