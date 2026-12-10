@@ -287,7 +287,7 @@
             use:scrollFade
             class={cn(
               "hover-scrollbar flex-1 min-h-0 overflow-y-auto overflow-x-hidden print:overflow-hidden",
-              isPaper ? "flex flex-col" : "space-y-0.5 pb-2 pr-0.5",
+              isPaper ? "flex flex-col" : "space-y-1 pb-2 pr-0.5 sm:space-y-0.5",
             )}
           >
             {#each visibleTasks as task (task.id)}
@@ -299,15 +299,15 @@
             {#if isPaper}
               <form
                 onsubmit={(e) => void handleAddTask(e, day.dateKey)}
-                class="flex h-8 shrink-0 items-center border-b border-(--paper-line) px-1 print:hidden sm:h-7"
+                class="flex h-9 shrink-0 items-center border-b border-(--paper-line) px-1 print:hidden sm:h-7"
               >
                 <div
                   data-tour="week-add-row"
                   class={cn(
-                    "flex w-full items-center gap-1.5 text-muted-foreground transition-opacity",
+                    "flex h-full w-full items-center gap-1.5 text-muted-foreground transition-opacity",
                     (draftByDay[day.dateKey] ?? "").length > 0 || uiStore.tourForceAddVisible
                       ? "opacity-100"
-                      : "opacity-100 sm:opacity-0 sm:group-hover/col:opacity-100 sm:focus-within:opacity-100",
+                      : "opacity-0 focus-within:opacity-100 sm:group-hover/col:opacity-100",
                   )}
                 >
                   <span class="inline-flex shrink-0" data-tour="add-kind">
@@ -320,7 +320,7 @@
                     placeholder={t(uiStore.addKind === "event" ? "addEventPlaceholder" : "addTaskPlaceholder")}
                     onblur={() => void commitTaskDraft(day.dateKey)}
                     onkeydown={(e) => handleDraftKeydown(e, day.dateKey)}
-                    class="w-full bg-transparent text-xs text-foreground outline-none placeholder:text-muted-foreground/75"
+                    class="h-full w-full bg-transparent text-sm text-foreground outline-none placeholder:text-muted-foreground/75 sm:text-xs"
                   />
                 </div>
               </form>

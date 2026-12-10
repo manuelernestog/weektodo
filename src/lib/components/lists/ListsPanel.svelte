@@ -573,14 +573,14 @@
 									{#if isPaper}
 										<form
 											onsubmit={(e) => void handleAddTask(e, list.id)}
-											class="flex h-8 shrink-0 items-center border-b border-(--paper-line) px-1 print:hidden sm:h-7"
+											class="flex h-9 shrink-0 items-center border-b border-(--paper-line) px-1 print:hidden sm:h-7"
 										>
 											<div
 												class={cn(
-													'flex w-full items-center gap-1.5 text-muted-foreground transition-opacity',
+													'flex h-full w-full items-center gap-1.5 text-muted-foreground transition-opacity',
 													(draftByList[list.id] ?? '').length > 0
 														? 'opacity-100'
-														: 'opacity-100 sm:opacity-0 sm:group-hover/list:opacity-100 sm:focus-within:opacity-100'
+														: 'opacity-0 focus-within:opacity-100 sm:group-hover/list:opacity-100'
 												)}
 											>
 												<CirclePlus class="size-3.5 shrink-0 text-muted-foreground/70" strokeWidth={1.75} />
@@ -591,7 +591,7 @@
 													placeholder={t('addTaskPlaceholder')}
 													onblur={() => void commitTaskDraft(list.id)}
 													onkeydown={(e) => handleDraftKeydown(e, list.id)}
-													class="w-full bg-transparent text-xs text-foreground outline-none placeholder:text-muted-foreground/75"
+													class="h-full w-full bg-transparent text-sm text-foreground outline-none placeholder:text-muted-foreground/75 sm:text-xs"
 												/>
 											</div>
 										</form>

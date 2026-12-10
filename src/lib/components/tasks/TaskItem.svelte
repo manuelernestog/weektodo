@@ -505,7 +505,7 @@
     data-hovered={isHovered ? "true" : undefined}
     class={cn(
       "group/task relative",
-      isCompactView && (compact && !isPaper ? "h-6" : "h-7"),
+      isCompactView && (compact && !isPaper ? "h-7 sm:h-6" : "h-9 sm:h-7"),
       isPaper && !compact && "border-b border-(--paper-line)",
       effectiveDropPosition === "inside" && "rounded-md bg-primary/10 ring-1 ring-inset ring-primary/50",
     )}
@@ -560,7 +560,9 @@
         "relative flex items-start gap-2 rounded-md border border-transparent px-1.5 transition-[background-color,border-color,box-shadow]",
         isCompactView
           ? cn(
-              compact && !isPaper ? "min-h-6 py-0.5 text-xs" : "min-h-7 py-1 text-[12.5px]",
+              compact && !isPaper
+                ? "min-h-7 py-1 text-[13px] sm:min-h-6 sm:py-0.5 sm:text-xs"
+                : "min-h-9 py-2 text-sm sm:min-h-7 sm:py-1 sm:text-[12.5px]",
               isFloatingCompact &&
                 cn(
                   "group-data-[hovered=true]/task:absolute group-data-[hovered=true]/task:inset-x-0 group-data-[hovered=true]/task:top-0 group-data-[hovered=true]/task:z-30 group-data-[hovered=true]/task:border-border group-data-[hovered=true]/task:bg-card group-data-[hovered=true]/task:shadow-sm group-has-[:focus-visible]/task:absolute group-has-[:focus-visible]/task:inset-x-0 group-has-[:focus-visible]/task:top-0 group-has-[:focus-visible]/task:z-30 group-has-[:focus-visible]/task:border-border group-has-[:focus-visible]/task:bg-card group-has-[:focus-visible]/task:shadow-sm",
@@ -570,13 +572,13 @@
                     : cn("group-data-[hovered=true]/task:pb-1.5 group-has-[:focus-visible]/task:pb-1.5", subtaskPreviewOpen && "pb-1.5"),
                 ),
             )
-          : "py-1 text-[13px] group-data-[hovered=true]/task:border-border group-data-[hovered=true]/task:bg-card group-data-[hovered=true]/task:shadow-xs",
+          : "py-2 text-sm sm:py-1 sm:text-[13px] group-data-[hovered=true]/task:border-border group-data-[hovered=true]/task:bg-card group-data-[hovered=true]/task:shadow-xs",
         task.completed && "text-muted-foreground",
         isTouchDragging && "touch-none opacity-45 ring-1 ring-primary",
       )}
     >
       {#if task.kind === "event"}
-        <EventMarker color={task.color} class="mt-[3px] size-[12px]" />
+        <EventMarker color={task.color} class="mt-[3px] size-[13px] sm:size-[12px]" />
       {:else}
         <TaskCheckbox
           color={task.color}
@@ -584,7 +586,7 @@
           onCheckedChange={(val) => {
             void plannerStore.toggleTask(task.id, Boolean(val));
           }}
-          class={cn("mt-[3px] size-[12px] shrink-0", compact && "size-[12px]", isFloatingCompact && "mt-[3px]")}
+          class={cn("mt-[3px] size-[13px] shrink-0 sm:size-[12px]", compact && "size-[12px]", isFloatingCompact && "mt-[3px]")}
         />
       {/if}
 
