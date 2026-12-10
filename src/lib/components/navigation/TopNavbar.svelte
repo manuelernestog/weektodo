@@ -1,24 +1,15 @@
 <script lang="ts">
 	import { DropdownMenu } from 'bits-ui';
-	import Archive from 'lucide-svelte/icons/archive';
 	import CalendarDays from 'lucide-svelte/icons/calendar-days';
 	import ChevronDown from 'lucide-svelte/icons/chevron-down';
 	import ChevronLeft from 'lucide-svelte/icons/chevron-left';
 	import ChevronRight from 'lucide-svelte/icons/chevron-right';
 	import Columns3 from 'lucide-svelte/icons/columns-3';
-	import Compass from 'lucide-svelte/icons/compass';
 	import Ellipsis from 'lucide-svelte/icons/ellipsis';
-	import Eye from 'lucide-svelte/icons/eye';
-	import EyeOff from 'lucide-svelte/icons/eye-off';
 	import Kanban from 'lucide-svelte/icons/kanban';
-	import Keyboard from 'lucide-svelte/icons/keyboard';
-	import Minus from 'lucide-svelte/icons/minus';
-	import Plus from 'lucide-svelte/icons/plus';
-	import Printer from 'lucide-svelte/icons/printer';
 	import RotateCcw from 'lucide-svelte/icons/rotate-ccw';
 	import Rows2 from 'lucide-svelte/icons/rows-2';
 	import Search from 'lucide-svelte/icons/search';
-	import Settings from 'lucide-svelte/icons/settings';
 	import Sparkles from 'lucide-svelte/icons/sparkles';
 	import { Button } from '$lib/components/ui/button';
 	import WeekDatePicker from '$lib/components/week/WeekDatePicker.svelte';
@@ -26,8 +17,9 @@
 	import { handleOverlayWindowDrag } from '$lib/domain/window-drag';
 	import { t } from '$lib/i18n';
 	import { plannerStore } from '$lib/stores/planner.svelte';
-	import { uiStore, ZOOM_MAX, ZOOM_MIN } from '$lib/stores/ui.svelte';
+	import { uiStore } from '$lib/stores/ui.svelte';
 	import { cn } from '$lib/utils';
+	import MoreOptionsMenuContent from './MoreOptionsMenuContent.svelte';
 	import PlannerMenuContent from './PlannerMenuContent.svelte';
 	import SpaceMenuContent from './SpaceMenuContent.svelte';
 
@@ -84,6 +76,43 @@
 
 <svelte:window onpointerdown={handleWindowPointerDown} onkeydown={handleWindowKeydown} />
 
+{#snippet weekNavControls(className?: string)}
+	<div
+		data-no-drag
+		class={cn(
+			'h-8 items-center gap-0.5 rounded-full border border-border/80 bg-card px-1',
+			className
+		)}
+	>
+		<Button
+			variant="ghost"
+			size="icon"
+			class="size-6 rounded-full text-muted-foreground hover:bg-muted/70 hover:text-foreground"
+			aria-label={t('prevWeek')}
+			onclick={() => void plannerStore.prevWeek()}
+		>
+			<ChevronLeft class="size-3.5" />
+		</Button>
+		<Button
+			variant="ghost"
+			size="sm"
+			class="h-6 rounded-full px-2 text-xs font-medium text-foreground/90 hover:bg-muted/70 hover:text-foreground sm:px-2.5"
+			onclick={() => void plannerStore.goToToday()}
+		>
+			{t('today')}
+		</Button>
+		<Button
+			variant="ghost"
+			size="icon"
+			class="size-6 rounded-full text-muted-foreground hover:bg-muted/70 hover:text-foreground"
+			aria-label={t('nextWeek')}
+			onclick={() => void plannerStore.nextWeek()}
+		>
+			<ChevronRight class="size-3.5" />
+		</Button>
+	</div>
+{/snippet}
+
 <!-- svelte-ignore a11y_no_static_element_interactions -->
 <header
 	onmousedown={handleOverlayWindowDrag}
@@ -99,39 +128,9 @@
 			</span>
 		{/if}
 
-		<div
-			data-no-drag
-			class="order-2 inline-flex h-7 items-center gap-0.5 sm:order-1 sm:h-8 sm:rounded-full sm:border sm:border-border/80 sm:bg-card sm:px-1"
-		>
-			<Button
-				variant="ghost"
-				size="icon"
-				class="size-6 rounded-full text-muted-foreground hover:bg-muted/70 hover:text-foreground"
-				aria-label={t('prevWeek')}
-				onclick={() => void plannerStore.prevWeek()}
-			>
-				<ChevronLeft class="size-3.5" />
-			</Button>
-			<Button
-				variant="ghost"
-				size="sm"
-				class="h-6 rounded-full px-1.5 text-xs font-medium text-foreground/90 hover:bg-muted/70 hover:text-foreground sm:px-2.5"
-				onclick={() => void plannerStore.goToToday()}
-			>
-				{t('today')}
-			</Button>
-			<Button
-				variant="ghost"
-				size="icon"
-				class="size-6 rounded-full text-muted-foreground hover:bg-muted/70 hover:text-foreground"
-				aria-label={t('nextWeek')}
-				onclick={() => void plannerStore.nextWeek()}
-			>
-				<ChevronRight class="size-3.5" />
-			</Button>
-		</div>
+		{@render weekNavControls('hidden sm:inline-flex')}
 
-		<div data-no-drag class="order-1 sm:order-2">
+		<div data-no-drag>
 			<WeekDatePicker />
 		</div>
 	</div>
@@ -311,16 +310,18 @@
 			</Button>
 		{/if}
 
+		{@render weekNavControls('inline-flex sm:hidden')}
+
 		<div
 			data-no-drag
-			class="inline-flex h-7 items-center gap-1 sm:h-8 sm:rounded-full sm:border sm:border-border/80 sm:bg-card sm:px-1"
+			class="hidden h-8 items-center gap-1 rounded-full border border-border/80 bg-card px-1 sm:inline-flex"
 		>
 			<div data-tour="nav-search-ai" class="inline-flex items-center gap-1">
 				<Button
 					variant="ghost"
 					size="icon"
 					data-tour="nav-search"
-					class="size-7 rounded-full text-muted-foreground hover:bg-muted/70 hover:text-foreground sm:size-6"
+					class="size-6 rounded-full text-muted-foreground hover:bg-muted/70 hover:text-foreground"
 					aria-label={t('search')}
 					title={`${t('search')} (${modPrefix}K)`}
 					onclick={() => uiStore.openSearch()}
@@ -332,7 +333,7 @@
 					variant="ghost"
 					size="icon"
 					data-tour="nav-ai"
-					class="size-7 rounded-full text-muted-foreground hover:bg-muted/70 hover:text-foreground sm:size-6"
+					class="size-6 rounded-full text-muted-foreground hover:bg-muted/70 hover:text-foreground"
 					aria-label={t('aiAssistant')}
 					title={`${t('aiAssistant')} (${modPrefix}J)`}
 					onclick={() => uiStore.toggleAi()}
@@ -344,122 +345,13 @@
 			<DropdownMenu.Root>
 				<DropdownMenu.Trigger
 					data-tour="nav-more"
-					class="inline-flex size-7 items-center justify-center rounded-full text-muted-foreground transition-colors hover:bg-muted/70 hover:text-foreground cursor-pointer sm:size-6"
+					class="inline-flex size-6 items-center justify-center rounded-full text-muted-foreground transition-colors hover:bg-muted/70 hover:text-foreground cursor-pointer"
 					aria-label={t('moreOptions')}
 					title={t('moreOptions')}
 				>
 					<Ellipsis class="size-3.5" />
 				</DropdownMenu.Trigger>
-				<DropdownMenu.Portal>
-					<DropdownMenu.Content
-						align="end"
-						sideOffset={8}
-						collisionPadding={8}
-						class="z-50 min-w-[13.5rem] rounded-xl border bg-popover p-1 text-popover-foreground shadow-md outline-none"
-					>
-						<div class="hidden items-center justify-between gap-2 px-2.5 py-1.5 text-xs sm:flex">
-							<span class="text-muted-foreground">{t('zoom')}</span>
-							<div class="inline-flex items-center gap-0.5 rounded-lg border border-border/70 bg-muted/40 p-0.5">
-								<button
-									type="button"
-									aria-label={t('zoomOut')}
-									title={`${t('zoomOut')} (${modPrefix}-)`}
-									disabled={uiStore.zoomLevel <= ZOOM_MIN}
-									onclick={() => uiStore.zoomOut()}
-									class="inline-flex size-5 items-center justify-center rounded-md text-muted-foreground transition-colors hover:bg-background hover:text-foreground disabled:pointer-events-none disabled:opacity-40 cursor-pointer"
-								>
-									<Minus class="size-3" />
-								</button>
-								<button
-									type="button"
-									title={`${t('zoomReset')} (${modPrefix}0)`}
-									onclick={() => uiStore.resetZoom()}
-									class="min-w-[2.75rem] rounded-md px-1 py-0.5 text-center font-mono text-[11px] font-medium tabular-nums text-foreground transition-colors hover:bg-background cursor-pointer"
-								>
-									{uiStore.zoomLevel}%
-								</button>
-								<button
-									type="button"
-									aria-label={t('zoomIn')}
-									title={`${t('zoomIn')} (${modPrefix}+)`}
-									disabled={uiStore.zoomLevel >= ZOOM_MAX}
-									onclick={() => uiStore.zoomIn()}
-									class="inline-flex size-5 items-center justify-center rounded-md text-muted-foreground transition-colors hover:bg-background hover:text-foreground disabled:pointer-events-none disabled:opacity-40 cursor-pointer"
-								>
-									<Plus class="size-3" />
-								</button>
-							</div>
-						</div>
-						<DropdownMenu.Separator class="my-1 hidden h-px bg-border/60 sm:block" />
-						<DropdownMenu.Item
-							onSelect={() => uiStore.toggleHideCompleted()}
-							class="flex cursor-pointer items-center justify-between gap-3 rounded-lg px-2.5 py-1.5 text-xs outline-none data-[highlighted]:bg-accent"
-						>
-							<span class="flex items-center gap-2">
-								{#if uiStore.hideCompleted}
-									<Eye class="size-3.5 text-muted-foreground" />
-									<span>{t('showCompleted')}</span>
-								{:else}
-									<EyeOff class="size-3.5 text-muted-foreground" />
-									<span>{t('hideCompleted')}</span>
-								{/if}
-							</span>
-						</DropdownMenu.Item>
-						<DropdownMenu.Item
-							onSelect={() => uiStore.openArchive()}
-							class="flex cursor-pointer items-center justify-between gap-3 rounded-lg px-2.5 py-1.5 text-xs outline-none data-[highlighted]:bg-accent"
-						>
-							<span class="flex items-center gap-2">
-								<Archive class="size-3.5 text-muted-foreground" />
-								<span>{t('archiveTitle')}</span>
-							</span>
-						</DropdownMenu.Item>
-						<DropdownMenu.Item
-							onSelect={() => {
-								uiStore.openPrintPreview();
-							}}
-							class="hidden cursor-pointer items-center justify-between gap-3 rounded-lg px-2.5 py-1.5 text-xs outline-none data-[highlighted]:bg-accent sm:flex"
-						>
-							<span class="flex items-center gap-2">
-								<Printer class="size-3.5 text-muted-foreground" />
-								<span>{t('print')}</span>
-							</span>
-							<span class="font-mono text-[10px] text-muted-foreground">{modPrefix}P</span>
-						</DropdownMenu.Item>
-						<DropdownMenu.Item
-							onSelect={() => {
-								uiStore.setSettingsSection('shortcuts');
-								uiStore.openSettings();
-							}}
-							class="hidden cursor-pointer items-center justify-between gap-3 rounded-lg px-2.5 py-1.5 text-xs outline-none data-[highlighted]:bg-accent sm:flex"
-						>
-							<span class="flex items-center gap-2">
-								<Keyboard class="size-3.5 text-muted-foreground" />
-								<span>{t('sectionShortcuts')}</span>
-							</span>
-						</DropdownMenu.Item>
-						<DropdownMenu.Item
-							onSelect={() => uiStore.startTour(0)}
-							class="flex cursor-pointer items-center justify-between gap-3 rounded-lg px-2.5 py-1.5 text-xs outline-none data-[highlighted]:bg-accent"
-						>
-							<span class="flex items-center gap-2">
-								<Compass class="size-3.5 text-muted-foreground" />
-								<span>{t('quickGuide')}</span>
-							</span>
-						</DropdownMenu.Item>
-						<DropdownMenu.Separator class="my-1 h-px bg-border/60" />
-						<DropdownMenu.Item
-							onSelect={() => uiStore.openSettings()}
-							class="flex cursor-pointer items-center justify-between gap-3 rounded-lg px-2.5 py-1.5 text-xs outline-none data-[highlighted]:bg-accent"
-						>
-							<span class="flex items-center gap-2">
-								<Settings class="size-3.5 text-muted-foreground" />
-								<span>{t('settings')}</span>
-							</span>
-							<span class="font-mono text-[10px] text-muted-foreground">{modPrefix},</span>
-						</DropdownMenu.Item>
-					</DropdownMenu.Content>
-				</DropdownMenu.Portal>
+				<MoreOptionsMenuContent side="bottom" sideOffset={8} />
 			</DropdownMenu.Root>
 		</div>
 	</div>

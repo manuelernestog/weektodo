@@ -1,12 +1,17 @@
 <script lang="ts">
+	import { DropdownMenu } from 'bits-ui';
 	import CalendarDays from 'lucide-svelte/icons/calendar-days';
 	import ChevronDown from 'lucide-svelte/icons/chevron-down';
 	import Columns3 from 'lucide-svelte/icons/columns-3';
+	import Ellipsis from 'lucide-svelte/icons/ellipsis';
 	import Kanban from 'lucide-svelte/icons/kanban';
+	import Search from 'lucide-svelte/icons/search';
+	import Sparkles from 'lucide-svelte/icons/sparkles';
 	import { t } from '$lib/i18n';
 	import { plannerStore } from '$lib/stores/planner.svelte';
 	import { uiStore } from '$lib/stores/ui.svelte';
 	import { cn } from '$lib/utils';
+	import MoreOptionsMenuContent from './MoreOptionsMenuContent.svelte';
 	import PlannerMenuContent from './PlannerMenuContent.svelte';
 	import SpaceMenuContent from './SpaceMenuContent.svelte';
 
@@ -68,103 +73,152 @@
 	<div
 		bind:this={mobileNavContainer}
 		data-tour="mobile-nav"
-		class="pointer-events-auto relative inline-flex h-11 items-center gap-1 rounded-full border border-border/80 bg-card/90 p-1 shadow-lg backdrop-blur-md"
+		class="pointer-events-auto relative inline-flex h-11 items-center gap-0.5 rounded-full border border-border/80 bg-card/90 p-1 shadow-lg backdrop-blur-md"
 	>
-		<div
-			data-tour="nav-planner"
-			class={cn(
-				'inline-flex h-9 items-center rounded-full transition-colors',
-				uiStore.mobileTab === 'week'
-					? 'bg-primary text-primary-foreground'
-					: 'text-muted-foreground hover:text-foreground'
-			)}
-		>
+		{#if uiStore.mobileTab === 'week'}
+			<div
+				data-tour="nav-planner"
+				class="inline-flex h-9 items-center rounded-full bg-primary text-primary-foreground transition-colors"
+			>
+				<button
+					type="button"
+					onclick={() => {
+						mobileBoardMenuOpen = false;
+						mobilePlannerMenuOpen = !mobilePlannerMenuOpen;
+					}}
+					class="inline-flex h-9 items-center gap-1.5 rounded-l-full pl-3.5 pr-1 text-xs font-medium whitespace-nowrap cursor-pointer"
+				>
+					{#if uiStore.weekViewMode === 'blocks'}
+						<Columns3 class="size-3.5" />
+					{:else}
+						<CalendarDays class="size-3.5" />
+					{/if}
+					<span>{t('layoutWeek')}</span>
+				</button>
+				<button
+					type="button"
+					aria-label={t('plannerView')}
+					aria-expanded={mobilePlannerMenuOpen}
+					onclick={(e) => {
+						e.stopPropagation();
+						mobileBoardMenuOpen = false;
+						mobilePlannerMenuOpen = !mobilePlannerMenuOpen;
+					}}
+					class="inline-flex h-9 items-center justify-center rounded-r-full pl-0.5 pr-2.5 text-primary-foreground/80 hover:text-primary-foreground cursor-pointer"
+				>
+					<ChevronDown class="size-3.5 opacity-80" />
+				</button>
+			</div>
+
 			<button
 				type="button"
+				data-tour="nav-board"
+				aria-label={t('layoutLists')}
+				title={plannerStore.spaces.length > 0 ? `${t('layoutLists')} · ${activeSpaceLabel}` : t('layoutLists')}
 				onclick={() => {
-					mobileBoardMenuOpen = false;
-					if (uiStore.mobileTab === 'week') {
-						mobilePlannerMenuOpen = !mobilePlannerMenuOpen;
-					} else {
-						mobilePlannerMenuOpen = false;
-						uiStore.setMobileTab('week');
-					}
+					closeMenus();
+					uiStore.setMobileTab('lists');
 				}}
-				class="inline-flex h-9 items-center gap-1.5 rounded-l-full pl-3.5 pr-1 text-xs font-medium whitespace-nowrap cursor-pointer"
+				class="inline-flex size-9 items-center justify-center rounded-full text-muted-foreground transition-colors hover:bg-muted/60 hover:text-foreground cursor-pointer"
+			>
+				<Kanban class="size-4" />
+			</button>
+		{:else}
+			<button
+				type="button"
+				data-tour="nav-planner"
+				aria-label={t('layoutWeek')}
+				title={t('layoutWeek')}
+				onclick={() => {
+					closeMenus();
+					uiStore.setMobileTab('week');
+				}}
+				class="inline-flex size-9 items-center justify-center rounded-full text-muted-foreground transition-colors hover:bg-muted/60 hover:text-foreground cursor-pointer"
 			>
 				{#if uiStore.weekViewMode === 'blocks'}
-					<Columns3 class="size-3.5" />
+					<Columns3 class="size-4" />
 				{:else}
-					<CalendarDays class="size-3.5" />
+					<CalendarDays class="size-4" />
 				{/if}
-				<span>{t('layoutWeek')}</span>
 			</button>
+
+			<div
+				data-tour="nav-board"
+				class="inline-flex h-9 items-center rounded-full bg-primary text-primary-foreground transition-colors"
+			>
+				<button
+					type="button"
+					onclick={() => {
+						mobilePlannerMenuOpen = false;
+						mobileBoardMenuOpen = !mobileBoardMenuOpen;
+					}}
+					class="inline-flex h-9 items-center gap-1.5 rounded-l-full pl-3.5 pr-1 text-xs font-medium whitespace-nowrap cursor-pointer"
+				>
+					<Kanban class="size-3.5 shrink-0" />
+					<span class="max-w-[115px] truncate">
+						{plannerStore.spaces.length > 0 ? activeSpaceLabel : t('layoutLists')}
+					</span>
+				</button>
+				<button
+					type="button"
+					aria-label={t('spaceLabel')}
+					aria-expanded={mobileBoardMenuOpen}
+					onclick={(e) => {
+						e.stopPropagation();
+						mobilePlannerMenuOpen = false;
+						mobileBoardMenuOpen = !mobileBoardMenuOpen;
+					}}
+					class="inline-flex h-9 items-center justify-center rounded-r-full pl-0.5 pr-2.5 text-primary-foreground/80 hover:text-primary-foreground cursor-pointer"
+				>
+					<ChevronDown class="size-3.5 opacity-80" />
+				</button>
+			</div>
+		{/if}
+
+		<div class="mx-0.5 h-4 w-px bg-border/80" aria-hidden="true"></div>
+
+		<div data-tour="nav-search-ai" class="inline-flex items-center gap-0.5">
 			<button
 				type="button"
-				aria-label={t('plannerView')}
-				aria-expanded={mobilePlannerMenuOpen}
-				onclick={(e) => {
-					e.stopPropagation();
-					mobileBoardMenuOpen = false;
-					mobilePlannerMenuOpen = !mobilePlannerMenuOpen;
+				data-tour="nav-search"
+				aria-label={t('search')}
+				title={t('search')}
+				onclick={() => {
+					closeMenus();
+					uiStore.openSearch();
 				}}
-				class={cn(
-					'inline-flex h-9 items-center justify-center rounded-r-full pl-0.5 pr-2.5 cursor-pointer',
-					uiStore.mobileTab === 'week'
-						? 'text-primary-foreground/80 hover:text-primary-foreground'
-						: 'text-muted-foreground hover:text-foreground'
-				)}
+				class="inline-flex size-9 items-center justify-center rounded-full text-muted-foreground transition-colors hover:bg-muted/60 hover:text-foreground cursor-pointer"
 			>
-				<ChevronDown class="size-3.5 opacity-80" />
+				<Search class="size-4" />
+			</button>
+
+			<button
+				type="button"
+				data-tour="nav-ai"
+				aria-label={t('aiAssistant')}
+				title={t('aiAssistant')}
+				onclick={() => {
+					closeMenus();
+					uiStore.toggleAi();
+				}}
+				class="inline-flex size-9 items-center justify-center rounded-full text-muted-foreground transition-colors hover:bg-muted/60 hover:text-foreground cursor-pointer"
+			>
+				<Sparkles class="size-4" />
 			</button>
 		</div>
 
-		<div
-			data-tour="nav-board"
-			class={cn(
-				'inline-flex h-9 items-center rounded-full transition-colors',
-				uiStore.mobileTab === 'lists'
-					? 'bg-primary text-primary-foreground'
-					: 'text-muted-foreground hover:text-foreground'
-			)}
-		>
-			<button
-				type="button"
-				onclick={() => {
-					mobilePlannerMenuOpen = false;
-					if (uiStore.mobileTab === 'lists') {
-						mobileBoardMenuOpen = !mobileBoardMenuOpen;
-					} else {
-						mobileBoardMenuOpen = false;
-						uiStore.setMobileTab('lists');
-					}
-				}}
-				class="inline-flex h-9 items-center gap-1.5 rounded-l-full pl-3.5 pr-1 text-xs font-medium whitespace-nowrap cursor-pointer"
+		<DropdownMenu.Root>
+			<DropdownMenu.Trigger
+				data-tour="nav-more"
+				onclick={closeMenus}
+				aria-label={t('moreOptions')}
+				title={t('moreOptions')}
+				class="inline-flex size-9 items-center justify-center rounded-full text-muted-foreground transition-colors hover:bg-muted/60 hover:text-foreground cursor-pointer"
 			>
-				<Kanban class="size-3.5" />
-				<span class="max-w-[130px] truncate">
-					{plannerStore.spaces.length > 0 ? `${t('layoutLists')} · ${activeSpaceLabel}` : t('layoutLists')}
-				</span>
-			</button>
-			<button
-				type="button"
-				aria-label={t('spaceLabel')}
-				aria-expanded={mobileBoardMenuOpen}
-				onclick={(e) => {
-					e.stopPropagation();
-					mobilePlannerMenuOpen = false;
-					mobileBoardMenuOpen = !mobileBoardMenuOpen;
-				}}
-				class={cn(
-					'inline-flex h-9 items-center justify-center rounded-r-full pl-0.5 pr-2.5 cursor-pointer',
-					uiStore.mobileTab === 'lists'
-						? 'text-primary-foreground/80 hover:text-primary-foreground'
-						: 'text-muted-foreground hover:text-foreground'
-				)}
-			>
-				<ChevronDown class="size-3.5 opacity-80" />
-			</button>
-		</div>
+				<Ellipsis class="size-4" />
+			</DropdownMenu.Trigger>
+			<MoreOptionsMenuContent side="top" sideOffset={10} />
+		</DropdownMenu.Root>
 
 		{#if mobilePlannerMenuOpen}
 			<div
@@ -182,7 +236,7 @@
 				role="menu"
 				tabindex="-1"
 				data-tour="board-menu"
-				class="absolute bottom-full right-0 z-40 mb-2 w-64 rounded-xl border bg-popover p-1.5 text-popover-foreground shadow-lg"
+				class="absolute bottom-full left-0 z-40 mb-2 w-64 rounded-xl border bg-popover p-1.5 text-popover-foreground shadow-lg"
 			>
 				<SpaceMenuContent bind:this={spaceMenuRef} onClose={closeMenus} />
 			</div>
