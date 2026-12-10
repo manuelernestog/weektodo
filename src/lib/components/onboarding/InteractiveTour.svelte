@@ -141,16 +141,16 @@
 	let cardStyle = $state<string>('');
 	let tourInitialized = false;
 	let sampleHandle: TourSampleHandle | null = null;
-	let positionTimer: ReturnType<typeof setTimeout> | null = null;
+	let positionTimers: ReturnType<typeof setTimeout>[] = [];
 
-	function clearPositionTimer() {
-		if (positionTimer) {
-			clearTimeout(positionTimer);
-			positionTimer = null;
+	function clearPositionTimers() {
+		for (const timer of positionTimers) {
+			clearTimeout(timer);
 		}
+		positionTimers = [];
 	}
 
-	onDestroy(clearPositionTimer);
+	onDestroy(clearPositionTimers);
 	let focusTaskId = $state<string | null>(null);
 	let savedViewState: {
 		layoutMode: LayoutMode;
@@ -304,12 +304,35 @@
 		}
 	}
 
+	function schedulePositionUpdates() {
+		clearPositionTimers();
+		void tick().then(() => {
+			requestAnimationFrame(() => {
+				updatePosition();
+				const target = findVisibleTarget(currentStep.unionTargets ?? currentStep.targets);
+				const animations = target?.getAnimations?.() ?? [];
+				if (animations.length > 0) {
+					void Promise.allSettled(animations.map((a) => a.finished)).then(() => {
+						if (uiStore.tourOpen) updatePosition();
+					});
+				}
+				for (const delay of [80, 280]) {
+					positionTimers.push(
+						setTimeout(() => {
+							updatePosition();
+						}, delay)
+					);
+				}
+			});
+		});
+	}
+
 	$effect(() => {
 		const open = uiStore.tourOpen;
 		const step = currentStep;
 
 		if (!open) {
-			clearPositionTimer();
+			clearPositionTimers();
 			spotlightRect = null;
 			savedViewState = null;
 			tourInitialized = false;
@@ -327,22 +350,13 @@
 				sampleHandle = res.sample;
 				focusTaskId = res.focusTaskId;
 				step.prepare?.(focusTaskId);
-				void tick().then(() => requestAnimationFrame(() => updatePosition()));
+				schedulePositionUpdates();
 			});
 			return;
 		}
 
 		step.prepare?.(focusTaskId);
-		void tick().then(() => {
-			requestAnimationFrame(() => {
-				updatePosition();
-				clearPositionTimer();
-				positionTimer = setTimeout(() => {
-					positionTimer = null;
-					updatePosition();
-				}, 80);
-			});
-		});
+		schedulePositionUpdates();
 	});
 </script>
 
