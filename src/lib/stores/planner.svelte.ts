@@ -529,12 +529,14 @@ class PlannerStore {
 		const today = todayDateKey();
 		this.updateWeekTransitionDirection(today);
 		this.anchorDate = today;
+		uiStore.setMobileBlocksDateKey(today);
 		await this.runAction(() => this.refreshWeek(), false);
 	}
 
 	async goToDate(dateKey: string): Promise<void> {
 		this.updateWeekTransitionDirection(dateKey);
 		this.anchorDate = dateKey;
+		uiStore.setMobileBlocksDateKey(dateKey);
 		await this.runAction(() => this.refreshWeek(), false);
 	}
 

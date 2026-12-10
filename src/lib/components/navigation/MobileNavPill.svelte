@@ -155,9 +155,7 @@
 					class="inline-flex h-9 items-center gap-1.5 rounded-l-full pl-3.5 pr-1 text-xs font-medium whitespace-nowrap cursor-pointer"
 				>
 					<Kanban class="size-3.5 shrink-0" />
-					<span class="max-w-[115px] truncate">
-						{plannerStore.spaces.length > 0 ? activeSpaceLabel : t('layoutLists')}
-					</span>
+					<span>{t('layoutLists')}</span>
 				</button>
 				<button
 					type="button"
