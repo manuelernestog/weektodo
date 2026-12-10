@@ -15,8 +15,9 @@
 	import TimeBlockCard from './TimeBlockCard.svelte';
 
 	const HOUR_HEIGHT_PX = 48;
-	const MOBILE_HOUR_HEIGHT_PX = 44;
+	const MOBILE_HOUR_HEIGHT_PX = 48;
 	const COMPACT_HOUR_HEIGHT_PX = 28;
+	const MOBILE_COMPACT_HOUR_HEIGHT_PX = 36;
 	const tzOffsetHours = -Math.round(new Date().getTimezoneOffset() / 60);
 	const gmtLabel = `GMT${tzOffsetHours >= 0 ? `+${tzOffsetHours}` : tzOffsetHours}`;
 
@@ -66,7 +67,7 @@
 		uiStore.compactBlocks ? COMPACT_HOUR_HEIGHT_PX : HOUR_HEIGHT_PX
 	);
 	const mobileHourHeight = $derived(
-		uiStore.compactBlocks ? COMPACT_HOUR_HEIGHT_PX : MOBILE_HOUR_HEIGHT_PX
+		uiStore.compactBlocks ? MOBILE_COMPACT_HOUR_HEIGHT_PX : MOBILE_HOUR_HEIGHT_PX
 	);
 	const selectedMobileDay = $derived.by(() => {
 		const days = plannerStore.weekDays;
@@ -669,7 +670,7 @@
 						<span
 							class={cn(
 								'w-12 shrink-0 pr-2 text-right text-[11px] text-muted-foreground',
-								isPaper ? 'pt-2' : 'pt-1'
+								isPaper ? 'pt-2.5' : 'pt-1'
 							)}
 						>
 							{t('untimed')}
@@ -677,13 +678,11 @@
 						<div class={cn('min-w-0 flex-1', isPaper ? 'divide-y divide-(--paper-line)' : 'space-y-1')}>
 							{#if mUntimed.length > 0}
 								{#each mUntimed as task (task.id)}
-									<div class={cn(isPaper && 'py-0.5')}>
-										<TaskItem
-											{task}
-											subtasks={plannerStore.getSubtasksFromCache(task.id)}
-											compact={true}
-										/>
-									</div>
+									<TaskItem
+										{task}
+										subtasks={plannerStore.getSubtasksFromCache(task.id)}
+										compact={true}
+									/>
 								{/each}
 							{:else}
 								<div class={cn('min-h-6 rounded border border-dashed border-border/60', isPaper && 'my-1')}></div>
@@ -752,19 +751,14 @@
 										onsubmit={(e) => void submitSlotInput(e)}
 										class={cn(
 											uiStore.compactBlocks
-												? 'px-1 py-0.5'
+												? 'flex h-full items-center px-1 py-0.5'
 												: cn(
-														'absolute inset-x-0 z-30 px-1 py-0.5',
+														'absolute inset-x-0 z-30 flex h-1/2 items-center px-1 py-0.5',
 														creatingIsBottomHalf ? 'top-1/2' : 'top-0'
 													)
 										)}
 									>
-										<div
-											class={cn(
-												'flex items-center gap-1.5 rounded bg-background px-1.5 text-muted-foreground',
-												uiStore.compactBlocks ? 'h-6' : 'h-5'
-											)}
-										>
+										<div class="flex h-full w-full items-center gap-1.5 rounded bg-background px-1.5 text-muted-foreground">
 											<AddKindToggle />
 											<input
 												type="text"
@@ -773,7 +767,7 @@
 												use:focusOnMount
 												onblur={() => void commitSlotInput()}
 												onkeydown={handleSlotKeydown}
-												class="h-full w-full bg-transparent text-xs text-foreground outline-none placeholder:text-muted-foreground/75"
+												class="h-full w-full bg-transparent text-sm text-foreground outline-none placeholder:text-muted-foreground/75"
 											/>
 										</div>
 									</form>
