@@ -18,7 +18,11 @@
 	import WeekPanel from '$lib/components/week/WeekPanel.svelte';
 	import { todayDateKey } from '$lib/domain/dates';
 	import { syncBackendErrorReporting } from '$lib/domain/error-reporting';
-	import { checkDueReminders, sendTaskReminder } from '$lib/domain/notifications';
+	import {
+		checkDueReminders,
+		isMobileTauriRuntime,
+		sendTaskReminder
+	} from '$lib/domain/notifications';
 	import { t } from '$lib/i18n';
 	import { plannerStore } from '$lib/stores/planner.svelte';
 	import { aiStore } from '$lib/stores/ai.svelte';
@@ -75,7 +79,9 @@
 						await sendTaskReminder('WeekToDo', body);
 					}
 				}
-				await checkDueReminders(plannerStore.weekTasks, notifiedReminderKeys);
+				if (!isMobileTauriRuntime()) {
+					await checkDueReminders(plannerStore.weekTasks, notifiedReminderKeys);
+				}
 				await syncStore.init(async () => {
 					await Promise.all([plannerStore.refreshSpaces(), plannerStore.refreshAllTaskViews()]);
 				});
@@ -101,7 +107,9 @@
 				}
 			});
 		const timer = setInterval(() => {
-			void checkDueReminders(plannerStore.weekTasks, notifiedReminderKeys);
+			if (!isMobileTauriRuntime()) {
+				void checkDueReminders(plannerStore.weekTasks, notifiedReminderKeys);
+			}
 		}, 30_000);
 		const syncTimer = setInterval(() => {
 			if (syncStore.enabled) {

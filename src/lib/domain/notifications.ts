@@ -55,6 +55,113 @@ export async function sendTaskReminder(title: string, body?: string): Promise<bo
 	return false;
 }
 
+const scheduledMobileSignatures = new Map<number, string>();
+let mobileSyncChain: Promise<void> = Promise.resolve();
+
+export function isMobileTauriRuntime(): boolean {
+	if (!isTauriRuntime()) return false;
+	if (typeof navigator === 'undefined') return false;
+	return /Android|iPhone|iPad|iPod/i.test(navigator.userAgent);
+}
+
+export function hashTaskNotificationId(taskId: string): number {
+	let hash = 2166136261;
+	for (let i = 0; i < taskId.length; i += 1) {
+		hash ^= taskId.charCodeAt(i);
+		hash = Math.imul(hash, 16777619);
+	}
+	return (hash & 0x7fffffff) || 1;
+}
+
+export async function syncScheduledMobileNotifications(
+	tasks: Task[],
+	weekStart?: string,
+	weekEnd?: string,
+	nowMs = Date.now()
+): Promise<void> {
+	if (!isMobileTauriRuntime()) return;
+
+	mobileSyncChain = mobileSyncChain
+		.then(async () => {
+			const granted = await ensureNotificationPermission();
+			if (!granted) return;
+
+			const api = await import('@tauri-apps/plugin-notification');
+			const desired = new Map<number, { task: Task; signature: string }>();
+			const inactiveIds = new Set<number>();
+
+			for (const task of tasks) {
+				const id = hashTaskNotificationId(task.id);
+				const isActiveFuture =
+					task.deletedAt === null &&
+					!task.completed &&
+					!task.isSkipped &&
+					task.reminderAt !== null &&
+					task.reminderAt > nowMs;
+
+				if (isActiveFuture && task.reminderAt !== null) {
+					const signature = `${task.reminderAt}|${task.title}|${task.scheduledDate ?? ''}`;
+					desired.set(id, { task, signature });
+				} else {
+					inactiveIds.add(id);
+				}
+			}
+
+			const pendingList = await api.pending();
+			const pendingIds = new Set(pendingList.map((item) => item.id));
+			const toCancel: number[] = [];
+
+			for (const item of pendingList) {
+				if (desired.has(item.id)) continue;
+				const inCurrentWeek =
+					weekStart !== undefined &&
+					weekEnd !== undefined &&
+					typeof item.body === 'string' &&
+					item.body >= weekStart &&
+					item.body <= weekEnd;
+				if (inactiveIds.has(item.id) || inCurrentWeek) {
+					toCancel.push(item.id);
+					scheduledMobileSignatures.delete(item.id);
+				}
+			}
+
+			for (const [id, { signature }] of desired) {
+				if (pendingIds.has(id) && scheduledMobileSignatures.get(id) !== signature) {
+					toCancel.push(id);
+				}
+			}
+
+			if (toCancel.length > 0) {
+				await api.cancel(toCancel);
+			}
+
+			const cancelledSet = new Set(toCancel);
+			for (const [id, { task, signature }] of desired) {
+				const alreadyScheduled =
+					pendingIds.has(id) &&
+					!cancelledSet.has(id) &&
+					scheduledMobileSignatures.get(id) === signature;
+				if (alreadyScheduled || task.reminderAt === null) {
+					continue;
+				}
+				api.sendNotification({
+					id,
+					title: task.title,
+					body: task.scheduledDate ?? undefined,
+					sound: 'default',
+					autoCancel: true,
+					schedule: api.Schedule.at(new Date(task.reminderAt), false, true)
+				});
+				scheduledMobileSignatures.set(id, signature);
+			}
+		})
+		.catch(() => {
+			// Notification scheduling must never block planner state updates.
+		});
+
+	await mobileSyncChain;
+}
+
 export async function checkDueReminders(
 	tasks: Task[],
 	notifiedKeys: Set<string>,

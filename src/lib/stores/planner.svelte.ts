@@ -19,7 +19,10 @@ import {
 	getWeekStartKey,
 	todayDateKey
 } from '$lib/domain/dates';
-import { computeReminderEpochMs } from '$lib/domain/notifications';
+import {
+	computeReminderEpochMs,
+	syncScheduledMobileNotifications
+} from '$lib/domain/notifications';
 import {
 	expandRecurrenceInRange,
 	isVirtualTaskId,
@@ -451,6 +454,9 @@ class PlannerStore {
 			}
 		}
 		await this.refreshOffscreenSelectedTask();
+		const weekStart = this.weekDays[0]?.dateKey;
+		const weekEnd = this.weekDays[this.weekDays.length - 1]?.dateKey;
+		void syncScheduledMobileNotifications(this.weekTasks, weekStart, weekEnd);
 	}
 
 	private async ensureMaterialized(
