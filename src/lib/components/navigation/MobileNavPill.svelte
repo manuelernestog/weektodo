@@ -14,6 +14,7 @@
 	let mobileBoardMenuOpen = $state(false);
 	let mobileNavContainer = $state<HTMLElement | null>(null);
 	let spaceMenuRef = $state<ReturnType<typeof SpaceMenuContent> | null>(null);
+	let wasTourOpen = false;
 
 	const activeSpaceLabel = $derived.by(() => {
 		if (uiStore.activeSpaceId === null) return t('principalSpace');
@@ -28,7 +29,20 @@
 		mobileBoardMenuOpen = false;
 	}
 
+	$effect(() => {
+		if (uiStore.tourOpen) {
+			wasTourOpen = true;
+			mobilePlannerMenuOpen = uiStore.tourOpenDropdown === 'planner';
+			mobileBoardMenuOpen = uiStore.tourOpenDropdown === 'board';
+		} else if (wasTourOpen) {
+			wasTourOpen = false;
+			mobilePlannerMenuOpen = false;
+			mobileBoardMenuOpen = false;
+		}
+	});
+
 	function handleWindowPointerDown(event: PointerEvent) {
+		if (uiStore.tourOpen) return;
 		const target = event.target as Node | null;
 		if (
 			(mobilePlannerMenuOpen || mobileBoardMenuOpen) &&
@@ -57,6 +71,7 @@
 		class="pointer-events-auto relative inline-flex h-11 items-center gap-1 rounded-full border border-border/80 bg-card/90 p-1 shadow-lg backdrop-blur-md"
 	>
 		<div
+			data-tour="nav-planner"
 			class={cn(
 				'inline-flex h-9 items-center rounded-full transition-colors',
 				uiStore.mobileTab === 'week'
@@ -105,6 +120,7 @@
 		</div>
 
 		<div
+			data-tour="nav-board"
 			class={cn(
 				'inline-flex h-9 items-center rounded-full transition-colors',
 				uiStore.mobileTab === 'lists'
@@ -154,6 +170,7 @@
 			<div
 				role="menu"
 				tabindex="-1"
+				data-tour="planner-menu"
 				class="absolute bottom-full left-0 z-40 mb-2 w-48 rounded-xl border bg-popover p-1 text-popover-foreground shadow-lg"
 			>
 				<PlannerMenuContent switchToMobileWeek={true} onSelect={closeMenus} />
@@ -164,6 +181,7 @@
 			<div
 				role="menu"
 				tabindex="-1"
+				data-tour="board-menu"
 				class="absolute bottom-full right-0 z-40 mb-2 w-64 rounded-xl border bg-popover p-1.5 text-popover-foreground shadow-lg"
 			>
 				<SpaceMenuContent bind:this={spaceMenuRef} onClose={closeMenus} />
