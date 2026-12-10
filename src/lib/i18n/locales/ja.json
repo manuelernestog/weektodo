@@ -6,6 +6,8 @@
 	"viewList": "リスト",
 	"viewBlocks": "ブロック",
 	"viewListFull": "リスト表示",
+	"viewListDay": "リスト（日）",
+	"viewListWeek": "リスト（週）",
 	"viewBlocksFull": "時間ブロック",
 	"viewModeLabel": "表示モード",
 	"layoutWeek": "プランナー",

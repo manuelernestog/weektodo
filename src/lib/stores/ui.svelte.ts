@@ -68,6 +68,7 @@ const KEYS = {
 	hideWeekends: 'weektodo_hide_weekends',
 	visibleDays: 'weektodo_visible_days',
 	weekViewMode: 'weektodo_week_view_mode',
+	mobileListScope: 'weektodo_mobile_list_scope',
 	boardColumnsMode: 'weektodo_board_columns_mode',
 	boardColumnsCount: 'weektodo_board_columns_count',
 	blockStartHour: 'weektodo_block_start_hour',
@@ -124,6 +125,10 @@ function applyAccentColorAttribute(color: AccentColorId): void {
 
 function loadWeekViewMode(): WeekViewMode {
 	return readStorage(KEYS.weekViewMode) === 'blocks' ? 'blocks' : 'list';
+}
+
+function loadMobileListScope(): 'week' | 'day' {
+	return readStorage(KEYS.mobileListScope) === 'day' ? 'day' : 'week';
 }
 
 function loadUiStyle(): UiStyle {
@@ -213,6 +218,7 @@ function applyZoomLevel(level: number): void {
 
 class UiStore {
 	weekViewMode = $state<WeekViewMode>(loadWeekViewMode());
+	mobileListScope = $state<'week' | 'day'>(loadMobileListScope());
 	layoutMode = $state<LayoutMode>('split');
 	mobileTab = $state<MobileTab>('week');
 	mobileBlocksDateKey = $state<string | null>(null);
@@ -328,6 +334,11 @@ class UiStore {
 	setWeekViewMode(mode: WeekViewMode) {
 		this.weekViewMode = mode;
 		writeStorage(KEYS.weekViewMode, mode);
+	}
+
+	setMobileListScope(scope: 'week' | 'day') {
+		this.mobileListScope = scope;
+		writeStorage(KEYS.mobileListScope, scope);
 	}
 
 	toggleTaskDetailExpanded() {

@@ -6,6 +6,8 @@
 	"viewList": "List",
 	"viewBlocks": "Blocks",
 	"viewListFull": "List view",
+	"viewListDay": "List (Day)",
+	"viewListWeek": "List (Week)",
 	"viewBlocksFull": "Time blocks",
 	"viewModeLabel": "View mode",
 	"layoutWeek": "Planner",

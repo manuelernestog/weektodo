@@ -6,6 +6,8 @@
 	"viewList": "列表",
 	"viewBlocks": "时间块",
 	"viewListFull": "列表视图",
+	"viewListDay": "列表（日）",
+	"viewListWeek": "列表（周）",
 	"viewBlocksFull": "时间块",
 	"viewModeLabel": "视图模式",
 	"layoutWeek": "周计划",

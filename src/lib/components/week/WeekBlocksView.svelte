@@ -11,6 +11,7 @@
 	import { uiStore } from '$lib/stores/ui.svelte';
 	import { cn, focusOnMount } from '$lib/utils';
 	import DayHeaderTitle from './DayHeaderTitle.svelte';
+	import MobileDayStrip from './MobileDayStrip.svelte';
 	import TimeBlockCard from './TimeBlockCard.svelte';
 
 	const HOUR_HEIGHT_PX = 48;
@@ -595,43 +596,14 @@
 		{@const mTimed = mData?.timed ?? []}
 		{@const mLayouts = mData?.layouts ?? computeBlockLayouts([])}
 		<div class="flex flex-1 min-h-0 flex-col">
-		<div
-			style="grid-template-columns: repeat({dayCount}, minmax(0, 1fr));"
-			class="grid gap-1 border-b border-border/60 bg-background px-3 py-1.5 text-center"
-		>
-			{#each plannerStore.weekDays as day (day.dateKey)}
-				{@const isSelected = day.dateKey === mDay.dateKey}
-				{@const dayData = dayBlockDataByDate.get(day.dateKey)}
-				{@const hasTasks = (dayData?.untimed.length ?? 0) + (dayData?.timed.length ?? 0) > 0}
-				<button
-					type="button"
-					onclick={() => selectMobileDay(day.dateKey)}
-					class={cn(
-						'group flex touch-manipulation flex-col items-center justify-center gap-0.5 rounded-lg py-0.5 transition-colors cursor-pointer',
-						isSelected || day.isToday ? 'text-foreground' : 'text-muted-foreground'
-					)}
-				>
-					<span class={cn('text-[10px] uppercase leading-tight', (isSelected || day.isToday) && 'font-semibold')}>
-						{day.weekdayLabel.slice(0, 1)}
-					</span>
-					<span
-						class={cn(
-							'relative flex size-7 items-center justify-center rounded-full font-mono text-xs leading-none tabular-nums transition-all duration-150 group-active:scale-95',
-							isSelected
-								? 'bg-primary font-semibold text-primary-foreground'
-								: day.isToday
-									? 'font-semibold text-primary group-hover:bg-muted/60 group-active:bg-accent'
-									: 'group-hover:bg-muted/60 group-active:bg-accent'
-						)}
-					>
-						{day.dayNumber}
-						{#if !isSelected && hasTasks}
-							<span class="absolute bottom-0.5 size-1 rounded-full bg-primary"></span>
-						{/if}
-					</span>
-				</button>
-			{/each}
-		</div>
+		<MobileDayStrip
+			selectedDateKey={mDay.dateKey}
+			hasTasks={(dateKey) => {
+				const dayData = dayBlockDataByDate.get(dateKey);
+				return (dayData?.untimed.length ?? 0) + (dayData?.timed.length ?? 0) > 0;
+			}}
+			onSelectDay={selectMobileDay}
+		/>
 
 		<div
 			role="region"

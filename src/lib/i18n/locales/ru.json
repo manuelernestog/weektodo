@@ -6,6 +6,8 @@
 	"viewList": "Список",
 	"viewBlocks": "Блоки",
 	"viewListFull": "Списком",
+	"viewListDay": "Список (день)",
+	"viewListWeek": "Список (неделя)",
 	"viewBlocksFull": "Блоки времени",
 	"viewModeLabel": "Режим просмотра",
 	"layoutWeek": "Планер",

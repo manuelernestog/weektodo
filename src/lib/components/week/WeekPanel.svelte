@@ -15,6 +15,9 @@
 
 	const isPrintMode = getContext<boolean>('printPreview') ?? false;
 	const isPaper = $derived(uiStore.uiStyle === 'paper');
+	const hasMobileDayStrip = $derived(
+		mode === 'blocks' || (uiStore.isMobile && !isPrintMode && uiStore.mobileListScope === 'day')
+	);
 	const weekKey = $derived(plannerStore.weekDays[0]?.dateKey ?? plannerStore.anchorDate);
 
 	let hasMounted = $state(false);
@@ -35,7 +38,7 @@
 	data-tour="week-panel"
 	class={cn(
 		'flex h-full min-h-0 flex-col overflow-x-hidden bg-transparent',
-		mode === 'blocks'
+		hasMobileDayStrip
 			? isPaper
 				? uiStore.layoutMode === 'split'
 					? 'sm:px-6 sm:pt-8 sm:pb-6'

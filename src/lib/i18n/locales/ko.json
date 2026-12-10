@@ -6,6 +6,8 @@
 	"viewList": "목록",
 	"viewBlocks": "블록",
 	"viewListFull": "목록 보기",
+	"viewListDay": "목록(일)",
+	"viewListWeek": "목록(주)",
 	"viewBlocksFull": "시간 블록",
 	"viewModeLabel": "보기 모드",
 	"layoutWeek": "플래너",

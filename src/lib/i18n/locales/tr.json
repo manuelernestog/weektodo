@@ -6,6 +6,8 @@
 	"viewList": "Liste",
 	"viewBlocks": "Bloklar",
 	"viewListFull": "Liste görünümü",
+	"viewListDay": "Liste (Gün)",
+	"viewListWeek": "Liste (Hafta)",
 	"viewBlocksFull": "Zaman blokları",
 	"viewModeLabel": "Görünüm modu",
 	"layoutWeek": "Planlayıcı",

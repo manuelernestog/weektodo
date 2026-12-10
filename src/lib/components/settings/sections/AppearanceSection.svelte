@@ -104,28 +104,6 @@
       <Switch checked={uiStore.compactTasks} onCheckedChange={(val) => uiStore.setCompactTasks(Boolean(val))} />
     </div>
 
-    <div class="flex items-center justify-between gap-3 p-3.5">
-      <span class="text-xs font-medium">{t("plannerView")}</span>
-      <div class="inline-flex rounded-md border bg-muted/40 p-0.5">
-        <Button
-          variant={uiStore.weekViewMode === "list" ? "secondary" : "ghost"}
-          size="sm"
-          class="h-7 px-2.5 text-xs"
-          onclick={() => uiStore.setWeekViewMode("list")}
-        >
-          {t("viewList")}
-        </Button>
-        <Button
-          variant={uiStore.weekViewMode === "blocks" ? "secondary" : "ghost"}
-          size="sm"
-          class="h-7 px-2.5 text-xs"
-          onclick={() => uiStore.setWeekViewMode("blocks")}
-        >
-          {t("viewBlocks")}
-        </Button>
-      </div>
-    </div>
-
     <div class="flex flex-wrap items-center justify-between gap-3 p-3.5">
       <span class="text-xs font-medium">{t("boardColumns")}</span>
       <div class="flex items-center gap-2">

@@ -19,6 +19,7 @@
   import { uiStore } from "$lib/stores/ui.svelte";
   import { cn, scrollFade } from "$lib/utils";
   import DayHeaderTitle from "./DayHeaderTitle.svelte";
+  import MobileDayStrip from "./MobileDayStrip.svelte";
 
   const DESKTOP_GRID_COLS: Record<number, string> = {
     1: "md:grid-cols-1",
@@ -35,11 +36,72 @@
   let dragOverDay = $state<string | null>(null);
   let openMenuDayKey = $state<string | null>(null);
   let showCompletedByDay = $state<Record<string, boolean>>({});
+  let dayTransitionDirection = $state<-1 | 0 | 1>(0);
 
   const isPrintMode = getContext<boolean>("printPreview") ?? false;
   const dayCount = $derived(Math.max(1, plannerStore.weekDays.length));
   const isPaper = $derived(uiStore.uiStyle === "paper");
   const todayKey = $derived(uiStore.todayKey);
+  const isMobileDayMode = $derived(uiStore.isMobile && !isPrintMode && uiStore.mobileListScope === "day");
+
+  const selectedMobileDay = $derived.by(() => {
+    const days = plannerStore.weekDays;
+    if (days.length === 0) return null;
+    if (uiStore.mobileBlocksDateKey) {
+      const match = days.find((d) => d.dateKey === uiStore.mobileBlocksDateKey);
+      if (match) return match;
+    }
+    return days.find((d) => d.isToday) ?? days[0];
+  });
+
+  const dayTransitionClass = $derived(
+    dayTransitionDirection > 0 ? "week-enter-next" : dayTransitionDirection < 0 ? "week-enter-prev" : "",
+  );
+
+  function hasVisibleTasksForDay(dateKey: string): boolean {
+    const rootTasks = plannerStore.getRootTasksForDay(dateKey);
+    const showCompletedHere = !uiStore.hideCompleted || Boolean(showCompletedByDay[dateKey]);
+    if (showCompletedHere) return rootTasks.length > 0;
+    return rootTasks.some((t) => t.kind === "event" || !t.completed);
+  }
+
+  function selectMobileDay(dateKey: string) {
+    const days = plannerStore.weekDays;
+    const currentIdx = selectedMobileDay ? days.findIndex((d) => d.dateKey === selectedMobileDay.dateKey) : -1;
+    const targetIdx = days.findIndex((d) => d.dateKey === dateKey);
+    if (currentIdx !== -1 && targetIdx !== -1 && targetIdx !== currentIdx) {
+      dayTransitionDirection = targetIdx > currentIdx ? 1 : -1;
+    } else {
+      dayTransitionDirection = 0;
+    }
+    uiStore.setMobileBlocksDateKey(dateKey);
+  }
+
+  async function stepMobileDay(delta: -1 | 1) {
+    const days = plannerStore.weekDays;
+    if (days.length === 0 || !selectedMobileDay) return;
+    const idx = days.findIndex((d) => d.dateKey === selectedMobileDay.dateKey);
+    const nextIdx = idx + delta;
+    if (nextIdx >= 0 && nextIdx < days.length) {
+      dayTransitionDirection = delta;
+      uiStore.setMobileBlocksDateKey(days[nextIdx].dateKey);
+      return;
+    }
+    dayTransitionDirection = 0;
+    if (nextIdx < 0) {
+      await plannerStore.prevWeek();
+      const prevDays = plannerStore.weekDays;
+      if (prevDays.length > 0) {
+        uiStore.setMobileBlocksDateKey(prevDays[prevDays.length - 1].dateKey);
+      }
+      return;
+    }
+    await plannerStore.nextWeek();
+    const nextDays = plannerStore.weekDays;
+    if (nextDays.length > 0) {
+      uiStore.setMobileBlocksDateKey(nextDays[0].dateKey);
+    }
+  }
 
   const mobileSwipe = createHorizontalSwipeHandler({
     isBlocked: () =>
@@ -49,6 +111,10 @@
       Boolean(uiStore.draggingTaskId) ||
       Boolean(openMenuDayKey),
     onSwipe: (direction) => {
+      if (isMobileDayMode) {
+        void stepMobileDay(direction);
+        return;
+      }
       if (direction === 1) {
         void plannerStore.nextWeek();
       } else {
@@ -90,22 +156,7 @@
   }
 </script>
 
-<div
-  role="region"
-  aria-label={plannerStore.weekRangeLabel}
-  ontouchstart={mobileSwipe.onTouchStart}
-  ontouchmove={mobileSwipe.onTouchMove}
-  ontouchend={mobileSwipe.onTouchEnd}
-  ontouchcancel={mobileSwipe.reset}
-  style="--print-cols: {dayCount};"
-  class={cn(
-    "grid flex-1 min-h-0 grid-cols-1 overflow-auto pb-14 hover-scrollbar print:overflow-hidden print:pb-0 print:gap-2 print:[grid-template-columns:repeat(var(--print-cols),minmax(0,1fr))] sm:pb-0 md:grid-rows-[minmax(0,1fr)]",
-    uiStore.isMobile && !isPrintMode && "touch-pan-y overflow-x-hidden",
-    isPaper ? "gap-6 sm:gap-5" : "gap-3",
-    DESKTOP_GRID_COLS[dayCount] ?? "md:grid-cols-7",
-  )}
->
-  {#each plannerStore.weekDays as day (day.dateKey)}
+{#snippet dayColumn(day: (typeof plannerStore.weekDays)[number], singleDayMobile: boolean)}
     {@const rootTasks = plannerStore.getRootTasksForDay(day.dateKey)}
     {@const showCompletedHere = !uiStore.hideCompleted || Boolean(showCompletedByDay[day.dateKey])}
     {@const visibleTasks = showCompletedHere
@@ -142,6 +193,7 @@
       }}
       class={cn(
         "group/col flex min-w-0 flex-col transition-colors md:h-full md:min-h-[120px]",
+        singleDayMobile && "flex-1 min-h-0",
         isPaper
           ? (dragOverDay === day.dateKey ||
               (uiStore.touchDropTarget?.type === "day" && uiStore.touchDropTarget.dateKey === day.dateKey)) &&
@@ -325,7 +377,11 @@
                 </div>
               </form>
 
-              <PaperLinesFiller class="cursor-text" onclick={() => dayInputRefs[day.dateKey]?.focus()} />
+              <PaperLinesFiller
+                class={cn("cursor-text", singleDayMobile && "block")}
+                rowClass={singleDayMobile ? "h-9 sm:h-7" : undefined}
+                onclick={() => dayInputRefs[day.dateKey]?.focus()}
+              />
             {/if}
           </div>
 
@@ -359,5 +415,53 @@
         </form>
       {/if}
     </article>
-  {/each}
-</div>
+{/snippet}
+
+{#if isMobileDayMode && selectedMobileDay}
+  {@const mDay = selectedMobileDay}
+  <div class="flex flex-1 min-h-0 flex-col">
+    <MobileDayStrip
+      selectedDateKey={mDay.dateKey}
+      hasTasks={hasVisibleTasksForDay}
+      onSelectDay={selectMobileDay}
+    />
+    <div
+      role="region"
+      aria-label={`${mDay.weekdayLabel} ${mDay.dayNumber}`}
+      ontouchstart={mobileSwipe.onTouchStart}
+      ontouchmove={mobileSwipe.onTouchMove}
+      ontouchend={mobileSwipe.onTouchEnd}
+      ontouchcancel={mobileSwipe.reset}
+      class={cn(
+        "hover-scrollbar flex flex-1 min-h-0 flex-col overflow-x-hidden overflow-y-auto touch-pan-y px-4 pb-14",
+        isPaper ? "pt-5" : "pt-3",
+      )}
+    >
+      {#key mDay.dateKey}
+        <div class={cn("flex flex-1 min-h-0 flex-col", dayTransitionClass)}>
+          {@render dayColumn(mDay, true)}
+        </div>
+      {/key}
+    </div>
+  </div>
+{:else}
+  <div
+    role="region"
+    aria-label={plannerStore.weekRangeLabel}
+    ontouchstart={mobileSwipe.onTouchStart}
+    ontouchmove={mobileSwipe.onTouchMove}
+    ontouchend={mobileSwipe.onTouchEnd}
+    ontouchcancel={mobileSwipe.reset}
+    style="--print-cols: {dayCount};"
+    class={cn(
+      "grid flex-1 min-h-0 grid-cols-1 overflow-auto pb-14 hover-scrollbar print:overflow-hidden print:pb-0 print:gap-2 print:[grid-template-columns:repeat(var(--print-cols),minmax(0,1fr))] sm:pb-0 md:grid-rows-[minmax(0,1fr)]",
+      uiStore.isMobile && !isPrintMode && "touch-pan-y overflow-x-hidden",
+      isPaper ? "gap-6 sm:gap-5" : "gap-3",
+      DESKTOP_GRID_COLS[dayCount] ?? "md:grid-cols-7",
+    )}
+  >
+    {#each plannerStore.weekDays as day (day.dateKey)}
+      {@render dayColumn(day, false)}
+    {/each}
+  </div>
+{/if}

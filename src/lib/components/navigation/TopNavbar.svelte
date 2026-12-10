@@ -41,6 +41,8 @@
 			t('principalSpace')
 		);
 	});
+	const showPlannerDatesDesktop = $derived(uiStore.layoutMode !== 'lists');
+	const showPlannerDatesMobile = $derived(uiStore.mobileTab !== 'lists');
 
 	function closeMenus() {
 		plannerMenuOpen = false;
@@ -128,9 +130,23 @@
 			</span>
 		{/if}
 
-		{@render weekNavControls('hidden sm:inline-flex')}
+		{#if showPlannerDatesDesktop}
+			{@render weekNavControls('hidden sm:inline-flex')}
+		{/if}
 
-		<div data-no-drag>
+		{#if !showPlannerDatesMobile}
+			<span class="max-w-[210px] truncate px-1.5 text-sm font-semibold tracking-tight text-foreground sm:hidden">
+				{activeSpaceLabel}
+			</span>
+		{/if}
+
+		<div
+			data-no-drag
+			class={cn(
+				!showPlannerDatesMobile && 'hidden',
+				showPlannerDatesDesktop ? 'sm:block' : 'sm:hidden'
+			)}
+		>
 			<WeekDatePicker />
 		</div>
 	</div>
@@ -310,7 +326,9 @@
 			</Button>
 		{/if}
 
-		{@render weekNavControls('inline-flex sm:hidden')}
+		{#if showPlannerDatesMobile}
+			{@render weekNavControls('inline-flex sm:hidden')}
+		{/if}
 
 		<div
 			data-no-drag
