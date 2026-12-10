@@ -1,5 +1,5 @@
 <script lang="ts">
-  import { getContext } from "svelte";
+  import { getContext, tick } from "svelte";
   import { flip } from "svelte/animate";
   import { DropdownMenu } from "bits-ui";
   import ArrowUpDown from "lucide-svelte/icons/arrow-up-down";
@@ -9,6 +9,7 @@
   import Eraser from "lucide-svelte/icons/eraser";
   import Forward from "lucide-svelte/icons/forward";
   import ListX from "lucide-svelte/icons/list-x";
+  import Plus from "lucide-svelte/icons/plus";
   import AddKindToggle from "$lib/components/tasks/AddKindToggle.svelte";
   import PaperLinesFiller from "$lib/components/tasks/PaperLinesFiller.svelte";
   import TaskItem from "$lib/components/tasks/TaskItem.svelte";
@@ -36,6 +37,7 @@
   let dragOverDay = $state<string | null>(null);
   let openMenuDayKey = $state<string | null>(null);
   let showCompletedByDay = $state<Record<string, boolean>>({});
+  let addingDayByKey = $state<Record<string, boolean>>({});
   let dayTransitionDirection = $state<-1 | 0 | 1>(0);
 
   const isPrintMode = getContext<boolean>("printPreview") ?? false;
@@ -135,10 +137,18 @@
     const title = (draftByDay[dateKey] ?? "").trim();
     if (!title) {
       draftByDay[dateKey] = "";
+      addingDayByKey[dateKey] = false;
       return;
     }
     draftByDay[dateKey] = "";
+    addingDayByKey[dateKey] = false;
     await plannerStore.createTaskInDay(dateKey, title, uiStore.addKind);
+  }
+
+  async function startAddingInDay(dateKey: string) {
+    addingDayByKey[dateKey] = true;
+    await tick();
+    dayInputRefs[dateKey]?.focus();
   }
 
   async function handleAddTask(event: SubmitEvent, dateKey: string) {
@@ -150,6 +160,7 @@
     if (event.key !== "Escape") return;
     event.preventDefault();
     draftByDay[dateKey] = "";
+    addingDayByKey[dateKey] = false;
     if (event.currentTarget instanceof HTMLInputElement) {
       event.currentTarget.blur();
     }
@@ -165,6 +176,14 @@
     {@const completableTasks = rootTasks.filter((t) => t.kind !== "event")}
     {@const completedCount = completableTasks.filter((t) => t.completed).length}
     {@const pendingCount = completableTasks.length - completedCount}
+    {@const isAddingHere = Boolean(addingDayByKey[day.dateKey]) || (draftByDay[day.dateKey] ?? "").length > 0}
+    {@const isCollapsedEmptyMobile =
+      uiStore.isMobile &&
+      !isPrintMode &&
+      !singleDayMobile &&
+      rootTasks.length === 0 &&
+      !isAddingHere &&
+      !uiStore.tourForceAddVisible}
     {@const draggedTaskInThisDay = Boolean(uiStore.draggingTaskId && rootTasks.some((t) => t.id === uiStore.draggingTaskId))}
     <article
       aria-label={`${day.weekdayLabel} ${day.dayNumber}`}
@@ -212,10 +231,24 @@
             "flex min-w-0 shrink-0 items-center justify-between gap-1.5 border-b pb-2",
             isPaper
               ? cn("px-1.5", !isPrintMode && day.isToday ? "border-foreground" : "border-(--paper-line)")
-              : "mb-2 border-border/50",
+              : isCollapsedEmptyMobile
+                ? "border-b-0 pb-0"
+                : "mb-2 border-border/50",
           )}
         >
           <DayHeaderTitle {day} useHeading={true} />
+          {#if isCollapsedEmptyMobile}
+            <button
+              type="button"
+              data-print-hide
+              aria-label={t("addTaskPlaceholder")}
+              title={t("addTaskPlaceholder")}
+              onclick={() => void startAddingInDay(day.dateKey)}
+              class="inline-flex size-7 shrink-0 touch-manipulation items-center justify-center rounded-md text-muted-foreground transition-all duration-150 hover:bg-accent hover:text-foreground active:scale-90 active:bg-accent cursor-pointer print:hidden"
+            >
+              <Plus class="size-4" />
+            </button>
+          {:else}
           <div class="flex shrink-0 items-center gap-1 sm:gap-0">
             {#if !uiStore.hideCompleted}
               <span
@@ -332,6 +365,7 @@
               </DropdownMenu.Portal>
             </DropdownMenu.Root>
           </div>
+          {/if}
         </header>
 
         <div class="relative flex min-h-0 flex-1 flex-col">
@@ -348,7 +382,7 @@
               </div>
             {/each}
 
-            {#if isPaper}
+            {#if isPaper && !isCollapsedEmptyMobile}
               <form
                 onsubmit={(e) => void handleAddTask(e, day.dateKey)}
                 class="flex h-9 shrink-0 items-center border-b border-(--paper-line) px-1 print:hidden sm:h-7"
@@ -395,7 +429,7 @@
         </div>
       </div>
 
-      {#if !isPaper}
+      {#if !isPaper && !isCollapsedEmptyMobile}
         <form data-tour="week-add-row" onsubmit={(e) => void handleAddTask(e, day.dateKey)} class="mt-2 border-t border-border/40 pt-2 print:hidden">
           <div
             class="flex items-center gap-1.5 rounded-md px-1 py-1 text-muted-foreground transition-colors focus-within:bg-muted/60 focus-within:text-foreground"
@@ -405,11 +439,12 @@
             </span>
             <input
               type="text"
+              bind:this={dayInputRefs[day.dateKey]}
               bind:value={draftByDay[day.dateKey]}
               placeholder={t(uiStore.addKind === "event" ? "addEventPlaceholder" : "addTaskPlaceholder")}
               onblur={() => void commitTaskDraft(day.dateKey)}
               onkeydown={(e) => handleDraftKeydown(e, day.dateKey)}
-              class="w-full bg-transparent text-xs outline-none placeholder:text-muted-foreground/70"
+              class="w-full bg-transparent text-sm outline-none placeholder:text-muted-foreground/70 sm:text-xs"
             />
           </div>
         </form>
@@ -456,7 +491,7 @@
     class={cn(
       "grid flex-1 min-h-0 grid-cols-1 overflow-auto pb-14 hover-scrollbar print:overflow-hidden print:pb-0 print:gap-2 print:[grid-template-columns:repeat(var(--print-cols),minmax(0,1fr))] sm:pb-0 md:grid-rows-[minmax(0,1fr)]",
       uiStore.isMobile && !isPrintMode && "touch-pan-y overflow-x-hidden",
-      isPaper ? "gap-6 sm:gap-5" : "gap-3",
+      isPaper ? "gap-4 sm:gap-5" : "gap-3",
       DESKTOP_GRID_COLS[dayCount] ?? "md:grid-cols-7",
     )}
   >

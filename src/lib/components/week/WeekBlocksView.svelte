@@ -661,24 +661,32 @@
 						data-print-task
 						data-drop-untimed-day={mDay.dateKey}
 						class={cn(
-							'flex items-start gap-2 border-b border-(--paper-line) py-2 transition-colors',
+							'flex items-start border-b border-(--paper-line) transition-colors',
+							!isPaper && 'py-2',
 							isUntimedDropActive && 'rounded-md bg-primary/10 ring-1 ring-inset ring-primary/35'
 						)}
 					>
-						<span class="w-12 shrink-0 pt-1 text-right text-[11px] text-muted-foreground">
-							{isPaper ? t('allDayShort') : t('untimed')}
+						<span
+							class={cn(
+								'w-12 shrink-0 pr-2 text-right text-[11px] text-muted-foreground',
+								isPaper ? 'pt-2' : 'pt-1'
+							)}
+						>
+							{t('untimed')}
 						</span>
-						<div class="min-w-0 flex-1 space-y-1">
+						<div class={cn('min-w-0 flex-1', isPaper ? 'divide-y divide-(--paper-line)' : 'space-y-1')}>
 							{#if mUntimed.length > 0}
 								{#each mUntimed as task (task.id)}
-									<TaskItem
-										{task}
-										subtasks={plannerStore.getSubtasksFromCache(task.id)}
-										compact={true}
-									/>
+									<div class={cn(isPaper && 'py-0.5')}>
+										<TaskItem
+											{task}
+											subtasks={plannerStore.getSubtasksFromCache(task.id)}
+											compact={true}
+										/>
+									</div>
 								{/each}
 							{:else}
-								<div class="min-h-6 rounded border border-dashed border-border/60"></div>
+								<div class={cn('min-h-6 rounded border border-dashed border-border/60', isPaper && 'my-1')}></div>
 							{/if}
 						</div>
 					</div>
@@ -911,7 +919,7 @@
 					: 'justify-center border-r border-border/50 px-1.5 py-1.5'
 			)}
 		>
-			{isPaper ? t('allDayShort') : t('untimed')}
+			{t('untimed')}
 		</div>
 		<div
 			style="grid-template-columns: repeat({dayCount}, minmax(0, 1fr));"
