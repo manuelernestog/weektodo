@@ -316,7 +316,11 @@
 			<Button
 				variant="ghost"
 				size="sm"
-				class="h-7 rounded-full border border-border/80 bg-card px-2 text-xs hover:bg-muted/60 sm:h-8 sm:px-2.5"
+				class={cn(
+					'h-8 rounded-full border border-border/80 bg-card px-2 text-xs hover:bg-muted/60 sm:px-2.5',
+					!showPlannerDatesMobile && 'hidden',
+					showPlannerDatesDesktop ? 'sm:inline-flex' : 'sm:hidden'
+				)}
 				title={t('rolloverTitle')}
 				onclick={() => void plannerStore.rolloverOverdue()}
 			>
