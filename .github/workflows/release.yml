@@ -98,7 +98,7 @@ jobs:
       - name: Setup Android SDK
         uses: android-actions/setup-android@v3
         with:
-          packages: 'platforms;android-37 build-tools;36.0.0 ndk;28.2.13676358'
+          packages: 'platforms;android-36 build-tools;36.1.0 ndk;28.2.13676358'
 
       - name: Set NDK_HOME
         run: echo "NDK_HOME=$ANDROID_HOME/ndk/28.2.13676358" >> "$GITHUB_ENV"
@@ -116,9 +116,6 @@ jobs:
       - name: Install JS dependencies
         run: pnpm install --frozen-lockfile
 
-      - name: Initialize Tauri Android
-        run: pnpm tauri android init
-
       - name: Build Android APK
         run: pnpm tauri android build --apk
 
@@ -131,7 +128,7 @@ jobs:
         run: |
           echo "$ANDROID_KEYSTORE_BASE64" | base64 --decode > keystore.jks
           UNSIGNED_APK=$(find src-tauri/gen/android/app/build/outputs/apk -name "*-unsigned.apk" | head -n 1)
-          APKSIGNER="$ANDROID_HOME/build-tools/36.0.0/apksigner"
+          APKSIGNER="$ANDROID_HOME/build-tools/36.1.0/apksigner"
           "$APKSIGNER" sign \
             --ks keystore.jks \
             --ks-key-alias "$ANDROID_KEY_ALIAS" \
