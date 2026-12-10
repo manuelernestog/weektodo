@@ -119,7 +119,7 @@
 					closeMenus();
 					uiStore.setMobileTab('lists');
 				}}
-				class="inline-flex size-9 items-center justify-center rounded-full text-muted-foreground transition-colors hover:bg-muted/60 hover:text-foreground cursor-pointer"
+				class="inline-flex size-9 touch-manipulation items-center justify-center rounded-full text-muted-foreground transition-all duration-150 hover:bg-muted/60 hover:text-foreground active:scale-90 active:bg-accent active:text-accent-foreground cursor-pointer"
 			>
 				<Kanban class="size-4" />
 			</button>
@@ -133,7 +133,7 @@
 					closeMenus();
 					uiStore.setMobileTab('week');
 				}}
-				class="inline-flex size-9 items-center justify-center rounded-full text-muted-foreground transition-colors hover:bg-muted/60 hover:text-foreground cursor-pointer"
+				class="inline-flex size-9 touch-manipulation items-center justify-center rounded-full text-muted-foreground transition-all duration-150 hover:bg-muted/60 hover:text-foreground active:scale-90 active:bg-accent active:text-accent-foreground cursor-pointer"
 			>
 				{#if uiStore.weekViewMode === 'blocks'}
 					<Columns3 class="size-4" />
@@ -187,7 +187,7 @@
 					closeMenus();
 					uiStore.openSearch();
 				}}
-				class="inline-flex size-9 items-center justify-center rounded-full text-muted-foreground transition-colors hover:bg-muted/60 hover:text-foreground cursor-pointer"
+				class="inline-flex size-9 touch-manipulation items-center justify-center rounded-full text-muted-foreground transition-all duration-150 hover:bg-muted/60 hover:text-foreground active:scale-90 active:bg-accent active:text-accent-foreground cursor-pointer"
 			>
 				<Search class="size-4" />
 			</button>
@@ -201,7 +201,7 @@
 					closeMenus();
 					uiStore.toggleAi();
 				}}
-				class="inline-flex size-9 items-center justify-center rounded-full text-muted-foreground transition-colors hover:bg-muted/60 hover:text-foreground cursor-pointer"
+				class="inline-flex size-9 touch-manipulation items-center justify-center rounded-full text-muted-foreground transition-all duration-150 hover:bg-muted/60 hover:text-foreground active:scale-90 active:bg-accent active:text-accent-foreground cursor-pointer"
 			>
 				<Sparkles class="size-4" />
 			</button>
@@ -213,7 +213,7 @@
 				onclick={closeMenus}
 				aria-label={t('moreOptions')}
 				title={t('moreOptions')}
-				class="inline-flex size-9 items-center justify-center rounded-full text-muted-foreground transition-colors hover:bg-muted/60 hover:text-foreground cursor-pointer"
+				class="inline-flex size-9 touch-manipulation items-center justify-center rounded-full text-muted-foreground transition-all duration-150 hover:bg-muted/60 hover:text-foreground active:scale-90 active:bg-accent active:text-accent-foreground cursor-pointer"
 			>
 				<Ellipsis class="size-4" />
 			</DropdownMenu.Trigger>

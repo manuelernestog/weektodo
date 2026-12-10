@@ -607,7 +607,7 @@
 					type="button"
 					onclick={() => selectMobileDay(day.dateKey)}
 					class={cn(
-						'group flex flex-col items-center justify-center gap-0.5 rounded-lg py-0.5 transition-colors cursor-pointer',
+						'group flex touch-manipulation flex-col items-center justify-center gap-0.5 rounded-lg py-0.5 transition-colors cursor-pointer',
 						isSelected || day.isToday ? 'text-foreground' : 'text-muted-foreground'
 					)}
 				>
@@ -616,12 +616,12 @@
 					</span>
 					<span
 						class={cn(
-							'relative flex size-7 items-center justify-center rounded-full font-mono text-xs leading-none tabular-nums transition-colors',
+							'relative flex size-7 items-center justify-center rounded-full font-mono text-xs leading-none tabular-nums transition-all duration-150 group-active:scale-95',
 							isSelected
 								? 'bg-primary font-semibold text-primary-foreground'
 								: day.isToday
-									? 'font-semibold text-primary group-hover:bg-muted/60'
-									: 'group-hover:bg-muted/60'
+									? 'font-semibold text-primary group-hover:bg-muted/60 group-active:bg-accent'
+									: 'group-hover:bg-muted/60 group-active:bg-accent'
 						)}
 					>
 						{day.dayNumber}

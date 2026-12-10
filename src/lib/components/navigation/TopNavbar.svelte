@@ -87,7 +87,7 @@
 		<Button
 			variant="ghost"
 			size="icon"
-			class="size-6 rounded-full text-muted-foreground hover:bg-muted/70 hover:text-foreground"
+			class="size-6 touch-manipulation rounded-full text-muted-foreground transition-all duration-150 hover:bg-muted/70 hover:text-foreground active:scale-90 active:bg-accent active:text-accent-foreground"
 			aria-label={t('prevWeek')}
 			onclick={() => void plannerStore.prevWeek()}
 		>
@@ -96,7 +96,7 @@
 		<Button
 			variant="ghost"
 			size="sm"
-			class="h-6 rounded-full px-2 text-xs font-medium text-foreground/90 hover:bg-muted/70 hover:text-foreground sm:px-2.5"
+			class="h-6 touch-manipulation rounded-full px-2 text-xs font-medium text-foreground/90 transition-all duration-150 hover:bg-muted/70 hover:text-foreground active:scale-95 active:bg-accent active:text-accent-foreground sm:px-2.5"
 			onclick={() => void plannerStore.goToToday()}
 		>
 			{t('today')}
@@ -104,7 +104,7 @@
 		<Button
 			variant="ghost"
 			size="icon"
-			class="size-6 rounded-full text-muted-foreground hover:bg-muted/70 hover:text-foreground"
+			class="size-6 touch-manipulation rounded-full text-muted-foreground transition-all duration-150 hover:bg-muted/70 hover:text-foreground active:scale-90 active:bg-accent active:text-accent-foreground"
 			aria-label={t('nextWeek')}
 			onclick={() => void plannerStore.nextWeek()}
 		>
