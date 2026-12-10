@@ -120,7 +120,7 @@
 	onmousedown={handleOverlayWindowDrag}
 	class={cn(
 		'flex h-12 shrink-0 items-center justify-between gap-2 border-b border-border/60 bg-background/95 print:hidden sm:h-[52px] lg:grid lg:grid-cols-[minmax(max-content,1fr)_auto_minmax(max-content,1fr)]',
-		isMacDesktop ? 'pl-[86px] pr-3.5' : 'px-3 sm:px-4'
+		isMacDesktop ? 'pl-[86px] pr-3.5' : 'px-5 sm:px-4'
 	)}
 >
 	<div class="flex shrink-0 items-center gap-1 sm:gap-1.5 lg:gap-2">
@@ -135,7 +135,7 @@
 		{/if}
 
 		{#if !showPlannerDatesMobile}
-			<span class="max-w-[210px] truncate px-1.5 text-sm font-semibold tracking-tight text-foreground sm:hidden">
+			<span class="max-w-[210px] truncate text-base font-semibold tracking-tight text-foreground sm:hidden">
 				{activeSpaceLabel}
 			</span>
 		{/if}

@@ -88,7 +88,7 @@
 	<Button
 		variant="ghost"
 		size="sm"
-		class="h-7 gap-1 rounded-full border-0 bg-transparent px-1.5 text-sm font-semibold text-foreground hover:bg-muted/60 sm:h-8 sm:gap-1.5 sm:border sm:border-border/80 sm:bg-card sm:px-3 sm:text-xs sm:font-medium sm:text-foreground/90"
+		class="h-7 gap-1 rounded-full border-0 bg-transparent px-0 text-base font-semibold text-foreground hover:bg-muted/60 sm:h-8 sm:gap-1.5 sm:border sm:border-border/80 sm:bg-card sm:px-3 sm:text-xs sm:font-medium sm:text-foreground/90"
 		title={t('jumpToDate')}
 		aria-label={t('jumpToDate')}
 		aria-expanded={open}
