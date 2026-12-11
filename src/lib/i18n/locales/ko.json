@@ -588,5 +588,9 @@
 	"tourStep8Title": "메뉴 및 설정",
 	"tourStep8Desc": "보관된 항목을 탐색하고 기기 간 동기화, 백업, 테마 등을 설정하세요.",
 	"errorReporting": "오류 보고서 보내기",
-	"errorReportingDesc": "WeekToDo 개선을 위해 충돌 및 오류 진단 정보를 자동으로 전송합니다."
+	"errorReportingDesc": "WeekToDo 개선을 위해 충돌 및 오류 진단 정보를 자동으로 전송합니다.",
+	"dailyReminderNotif": "매일 알림",
+	"dailyReminderNotifDesc": "표시된 플래너 요일의 설정한 시간에 일정을 확인하도록 알려줍니다.",
+	"dailyReminderTime": "알림 시간",
+	"dailyReminderBody": "플래너를 확인할 시간입니다."
 }

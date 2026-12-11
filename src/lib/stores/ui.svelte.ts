@@ -40,7 +40,9 @@ export interface AppPreferencesPayload {
 	moveCompletedToBottom?: boolean;
 	hideCompleted?: boolean;
 	dragToSubtask?: boolean;
-	startupSummaryNotification: boolean;
+	startupSummaryNotification?: boolean;
+	dailyReminderEnabled?: boolean;
+	dailyReminderTime?: string;
 	errorReportingEnabled?: boolean;
 	autoCheckUpdates?: boolean;
 	splitRatio: number;
@@ -77,6 +79,8 @@ const KEYS = {
 	splitRatio: 'weektodo_split_ratio',
 	zoomLevel: 'weektodo_zoom_level',
 	startupSummaryNotification: 'weektodo_startup_summary_notif',
+	dailyReminderEnabled: 'weektodo_daily_reminder_enabled',
+	dailyReminderTime: 'weektodo_daily_reminder_time',
 	errorReportingEnabled: 'weektodo_error_reporting_enabled',
 	autoCheckUpdates: 'weektodo_auto_check_updates',
 	taskDetailExpanded: 'weektodo_task_detail_expanded',
@@ -165,6 +169,20 @@ function loadVisibleDays(): number[] {
 		return [1, 2, 3, 4, 5];
 	}
 	return [0, 1, 2, 3, 4, 5, 6];
+}
+
+function isValidTimeString(value: unknown): value is string {
+	if (typeof value !== 'string') return false;
+	const match = /^(\d{2}):(\d{2})$/.exec(value.trim());
+	if (!match) return false;
+	const hour = Number(match[1]);
+	const minute = Number(match[2]);
+	return hour >= 0 && hour <= 23 && minute >= 0 && minute <= 59;
+}
+
+function loadDailyReminderTime(): string {
+	const raw = readStorage(KEYS.dailyReminderTime);
+	return isValidTimeString(raw) ? raw.trim() : '09:00';
 }
 
 function loadHour(key: string, fallback: number, min: number, max: number): number {
@@ -259,9 +277,8 @@ class UiStore {
 	moveCompletedToBottom = $state<boolean>(loadBoolean(KEYS.moveCompletedToBottom, true));
 	hideCompleted = $state<boolean>(loadBoolean(KEYS.hideCompleted, false));
 	dragToSubtask = $state<boolean>(loadBoolean(KEYS.dragToSubtask, true));
-	startupSummaryNotification = $state<boolean>(
-		loadBoolean(KEYS.startupSummaryNotification, true)
-	);
+	dailyReminderEnabled = $state<boolean>(loadBoolean(KEYS.dailyReminderEnabled, false));
+	dailyReminderTime = $state<string>(loadDailyReminderTime());
 	errorReportingEnabled = $state<boolean>(loadBoolean(KEYS.errorReportingEnabled, true));
 	autoCheckUpdates = $state<boolean>(loadBoolean(KEYS.autoCheckUpdates, true));
 	weekStartsOn = $state<0 | 1>(loadWeekStartsOn());
@@ -676,9 +693,27 @@ class UiStore {
 		this.setAutoRollover(!this.autoRollover);
 	}
 
-	setStartupSummaryNotification(enabled: boolean) {
-		this.startupSummaryNotification = enabled;
-		writeStorage(KEYS.startupSummaryNotification, String(enabled));
+	syncDailyReminders() {
+		void import('$lib/domain/notifications').then(({ syncDailyMobileReminders }) =>
+			syncDailyMobileReminders({
+				enabled: this.dailyReminderEnabled,
+				time: this.dailyReminderTime,
+				visibleDays: this.visibleDays
+			})
+		);
+	}
+
+	setDailyReminderEnabled(enabled: boolean) {
+		this.dailyReminderEnabled = enabled;
+		writeStorage(KEYS.dailyReminderEnabled, String(enabled));
+		this.syncDailyReminders();
+	}
+
+	setDailyReminderTime(time: string) {
+		if (!isValidTimeString(time)) return;
+		this.dailyReminderTime = time.trim();
+		writeStorage(KEYS.dailyReminderTime, this.dailyReminderTime);
+		this.syncDailyReminders();
 	}
 
 	setErrorReportingEnabled(enabled: boolean) {
@@ -713,6 +748,7 @@ class UiStore {
 			? this.visibleDays.filter((d) => d !== day)
 			: [...this.visibleDays, day];
 		writeStorage(KEYS.visibleDays, JSON.stringify(this.visibleDays));
+		this.syncDailyReminders();
 	}
 
 	setBlockStartHour(hour: number) {
@@ -799,7 +835,8 @@ class UiStore {
 			moveCompletedToBottom: this.moveCompletedToBottom,
 			hideCompleted: this.hideCompleted,
 			dragToSubtask: this.dragToSubtask,
-			startupSummaryNotification: this.startupSummaryNotification,
+			dailyReminderEnabled: this.dailyReminderEnabled,
+			dailyReminderTime: this.dailyReminderTime,
 			errorReportingEnabled: this.errorReportingEnabled,
 			autoCheckUpdates: this.autoCheckUpdates,
 			splitRatio: this.splitRatio,
@@ -863,8 +900,11 @@ class UiStore {
 		if (typeof parsed.dragToSubtask === 'boolean') {
 			this.setDragToSubtask(parsed.dragToSubtask);
 		}
-		if (typeof parsed.startupSummaryNotification === 'boolean') {
-			this.setStartupSummaryNotification(parsed.startupSummaryNotification);
+		if (typeof parsed.dailyReminderEnabled === 'boolean') {
+			this.setDailyReminderEnabled(parsed.dailyReminderEnabled);
+		}
+		if (isValidTimeString(parsed.dailyReminderTime)) {
+			this.setDailyReminderTime(parsed.dailyReminderTime);
 		}
 		if (typeof parsed.errorReportingEnabled === 'boolean') {
 			this.setErrorReportingEnabled(parsed.errorReportingEnabled);
@@ -900,7 +940,8 @@ class UiStore {
 		this.setMoveCompletedToBottom(true);
 		this.setHideCompleted(false);
 		this.setDragToSubtask(true);
-		this.setStartupSummaryNotification(true);
+		this.setDailyReminderEnabled(false);
+		this.setDailyReminderTime('09:00');
 		this.setAutoCheckUpdates(true);
 		this.setSplitRatio(0.55);
 		this.setZoomLevel(100);

@@ -588,5 +588,9 @@
 	"tourStep8Title": "Menu & Paramètres",
 	"tourStep8Desc": "Consultez les archives et configurez la synchronisation, les sauvegardes, les thèmes et plus encore.",
 	"errorReporting": "Envoyer les rapports d’erreurs",
-	"errorReportingDesc": "Envoie automatiquement les diagnostics de plantage et d’erreur pour améliorer WeekToDo."
+	"errorReportingDesc": "Envoie automatiquement les diagnostics de plantage et d’erreur pour améliorer WeekToDo.",
+	"dailyReminderNotif": "Rappel quotidien",
+	"dailyReminderNotifDesc": "Envoie un rappel à l’heure choisie, les jours visibles du planificateur, pour consulter votre planning.",
+	"dailyReminderTime": "Heure du rappel",
+	"dailyReminderBody": "Il est temps de consulter votre planificateur."
 }

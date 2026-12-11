@@ -588,5 +588,9 @@
 	"tourStep8Title": "菜单与设置",
 	"tourStep8Desc": "浏览已归档项目，并配置跨设备同步、备份、主题等更多功能。",
 	"errorReporting": "发送错误报告",
-	"errorReportingDesc": "自动发送崩溃和错误诊断信息，以帮助改进 WeekToDo。"
+	"errorReportingDesc": "自动发送崩溃和错误诊断信息，以帮助改进 WeekToDo。",
+	"dailyReminderNotif": "每日提醒",
+	"dailyReminderNotifDesc": "在日程可见日的设定时间提醒您查看日程安排。",
+	"dailyReminderTime": "提醒时间",
+	"dailyReminderBody": "该查看您的日程安排了。"
 }

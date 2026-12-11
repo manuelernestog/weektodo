@@ -2,11 +2,16 @@
 	import Bell from 'lucide-svelte/icons/bell';
 	import { Button } from '$lib/components/ui/button';
 	import { Switch } from '$lib/components/ui/switch';
-	import { sendTaskReminder } from '$lib/domain/notifications';
+	import { ensureNotificationPermission, sendTaskReminder } from '$lib/domain/notifications';
 	import { t } from '$lib/i18n';
 	import { uiStore } from '$lib/stores/ui.svelte';
 
 	let notifMessage = $state<string | null>(null);
+
+	function handleDailyReminderToggle(enabled: boolean) {
+		uiStore.setDailyReminderEnabled(enabled);
+		if (enabled) void ensureNotificationPermission();
+	}
 
 	async function handleTestNotification() {
 		notifMessage = null;
@@ -64,15 +69,31 @@
 			/>
 		</div>
 
-		<div class="flex items-start justify-between gap-3 p-3.5">
-			<div class="space-y-0.5">
-				<div class="text-xs font-medium">{t('startupSummaryNotif')}</div>
-				<p class="text-[11px] text-muted-foreground">{t('startupSummaryNotifDesc')}</p>
+		<div class="space-y-2.5 p-3.5">
+			<div class="flex items-start justify-between gap-3">
+				<div class="space-y-0.5">
+					<div class="text-xs font-medium">{t('dailyReminderNotif')}</div>
+					<p class="text-[11px] text-muted-foreground">{t('dailyReminderNotifDesc')}</p>
+				</div>
+				<Switch
+					checked={uiStore.dailyReminderEnabled}
+					onCheckedChange={(val) => handleDailyReminderToggle(Boolean(val))}
+				/>
 			</div>
-			<Switch
-				checked={uiStore.startupSummaryNotification}
-				onCheckedChange={(val) => uiStore.setStartupSummaryNotification(Boolean(val))}
-			/>
+			{#if uiStore.dailyReminderEnabled}
+				<div class="flex items-center justify-between gap-3 pl-0.5">
+					<label for="daily-reminder-time" class="text-[11px] text-muted-foreground">
+						{t('dailyReminderTime')}
+					</label>
+					<input
+						id="daily-reminder-time"
+						type="time"
+						value={uiStore.dailyReminderTime}
+						onchange={(e) => uiStore.setDailyReminderTime(e.currentTarget.value)}
+						class="h-7 rounded-md border border-input bg-background px-2 text-xs tabular-nums outline-none focus:border-foreground/45"
+					/>
+				</div>
+			{/if}
 		</div>
 	</div>
 

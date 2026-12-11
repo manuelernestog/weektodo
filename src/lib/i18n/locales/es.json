@@ -588,5 +588,9 @@
 	"tourStep7Title": "Búsqueda rápida e IA",
 	"tourStep7Desc": "Encuentra cualquier tarea al instante con la búsqueda rápida o usa el asistente IA opcional para organizar tu semana.",
 	"tourStep8Title": "Menú y Ajustes",
-	"tourStep8Desc": "Desde aquí puedes ver tareas archivadas y configurar sincronización entre dispositivos, backups, temas y más."
+	"tourStep8Desc": "Desde aquí puedes ver tareas archivadas y configurar sincronización entre dispositivos, backups, temas y más.",
+	"dailyReminderNotif": "Recordatorio diario",
+	"dailyReminderNotifDesc": "Envía un recordatorio a la hora elegida, en los días visibles del planificador, para revisar tu agenda.",
+	"dailyReminderTime": "Hora del recordatorio",
+	"dailyReminderBody": "Hora de revisar tu planificador."
 }

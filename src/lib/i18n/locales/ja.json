@@ -588,5 +588,9 @@
 	"tourStep8Title": "メニューと設定",
 	"tourStep8Desc": "アーカイブの確認、端末間同期、バックアップ、テーマなどの設定が行えます。",
 	"errorReporting": "エラーレポートを送信",
-	"errorReportingDesc": "WeekToDo の改善のため、クラッシュやエラーの診断情報を自動的に送信します。"
+	"errorReportingDesc": "WeekToDo の改善のため、クラッシュやエラーの診断情報を自動的に送信します。",
+	"dailyReminderNotif": "毎日のリマインダー",
+	"dailyReminderNotifDesc": "表示中の曜日の指定時刻に、プランナーを確認するよう通知します。",
+	"dailyReminderTime": "通知時刻",
+	"dailyReminderBody": "プランナーを確認する時間です。"
 }

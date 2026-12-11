@@ -588,5 +588,9 @@
 	"tourStep8Title": "Menü & Einstellungen",
 	"tourStep8Desc": "Durchsuchen Sie das Archiv und konfigurieren Sie Sync, Backups, Designs und mehr.",
 	"errorReporting": "Fehlerberichte senden",
-	"errorReportingDesc": "Sendet automatisch Absturz- und Fehlerdiagnosen, um WeekToDo zu verbessern."
+	"errorReportingDesc": "Sendet automatisch Absturz- und Fehlerdiagnosen, um WeekToDo zu verbessern.",
+	"dailyReminderNotif": "Tägliche Erinnerung",
+	"dailyReminderNotifDesc": "Sendet zur gewählten Zeit an sichtbaren Planertagen eine Erinnerung, deinen Plan zu prüfen.",
+	"dailyReminderTime": "Erinnerungszeit",
+	"dailyReminderBody": "Zeit, deinen Planer zu prüfen."
 }

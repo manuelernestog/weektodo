@@ -20,9 +20,9 @@
 	import { todayDateKey } from '$lib/domain/dates';
 	import { syncBackendErrorReporting } from '$lib/domain/error-reporting';
 	import {
+		checkDueDailyReminders,
 		checkDueReminders,
-		isMobileTauriRuntime,
-		sendTaskReminder
+		isMobileTauriRuntime
 	} from '$lib/domain/notifications';
 	import { t } from '$lib/i18n';
 	import { plannerStore } from '$lib/stores/planner.svelte';
@@ -68,20 +68,18 @@
 						uiStore.openOnboarding();
 					}
 				}
-				if (uiStore.startupSummaryNotification) {
-					const todayPendingCount = plannerStore
-						.getRootTasksForDay(todayDateKey())
-						.filter((task) => !task.completed && !task.isSkipped).length;
-					if (todayPendingCount > 0) {
-						const body =
-							todayPendingCount === 1
-								? t('todaySummarySingle')
-								: t('todaySummaryPlural').replace('{count}', String(todayPendingCount));
-						await sendTaskReminder('WeekToDo', body);
-					}
-				}
-				if (!isMobileTauriRuntime()) {
+				if (isMobileTauriRuntime()) {
+					uiStore.syncDailyReminders();
+				} else {
 					await checkDueReminders(plannerStore.weekTasks, notifiedReminderKeys);
+					await checkDueDailyReminders(
+						{
+							enabled: uiStore.dailyReminderEnabled,
+							time: uiStore.dailyReminderTime,
+							visibleDays: uiStore.visibleDays
+						},
+						notifiedReminderKeys
+					);
 				}
 				await syncStore.init(async () => {
 					await Promise.all([plannerStore.refreshSpaces(), plannerStore.refreshAllTaskViews()]);
@@ -110,6 +108,14 @@
 		const timer = setInterval(() => {
 			if (!isMobileTauriRuntime()) {
 				void checkDueReminders(plannerStore.weekTasks, notifiedReminderKeys);
+				void checkDueDailyReminders(
+					{
+						enabled: uiStore.dailyReminderEnabled,
+						time: uiStore.dailyReminderTime,
+						visibleDays: uiStore.visibleDays
+					},
+					notifiedReminderKeys
+				);
 			}
 		}, 30_000);
 		const syncTimer = setInterval(() => {

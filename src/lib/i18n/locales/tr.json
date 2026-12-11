@@ -588,5 +588,9 @@
 	"tourStep8Title": "Menü ve Ayarlar",
 	"tourStep8Desc": "Arşivlenen öğelere göz atın ve cihazlar arası senkronizasyon, yedekler, temalar ve daha fazlasını yapılandırın.",
 	"errorReporting": "Hata raporlarını gönder",
-	"errorReportingDesc": "WeekToDo’yu geliştirmeye yardımcı olmak için çökme ve hata tanılarını otomatik olarak gönderir."
+	"errorReportingDesc": "WeekToDo’yu geliştirmeye yardımcı olmak için çökme ve hata tanılarını otomatik olarak gönderir.",
+	"dailyReminderNotif": "Günlük hatırlatıcı",
+	"dailyReminderNotifDesc": "Görünür planlayıcı günlerinde seçtiğiniz saatte programınızı kontrol etmenizi hatırlatır.",
+	"dailyReminderTime": "Hatırlatıcı saati",
+	"dailyReminderBody": "Planlayıcınızı kontrol etme zamanı."
 }

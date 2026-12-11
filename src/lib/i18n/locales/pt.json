@@ -588,5 +588,9 @@
 	"tourStep8Title": "Menu e Configurações",
 	"tourStep8Desc": "Navegue pelos itens arquivados e configure sincronização, backups, temas e muito mais.",
 	"errorReporting": "Enviar relatórios de erros",
-	"errorReportingDesc": "Envia automaticamente diagnósticos de falhas e erros para ajudar a melhorar o WeekToDo."
+	"errorReportingDesc": "Envia automaticamente diagnósticos de falhas e erros para ajudar a melhorar o WeekToDo.",
+	"dailyReminderNotif": "Lembrete diário",
+	"dailyReminderNotifDesc": "Envia um lembrete no horário escolhido, nos dias visíveis do planejador, para conferir sua agenda.",
+	"dailyReminderTime": "Horário do lembrete",
+	"dailyReminderBody": "Hora de conferir o seu planejador."
 }
