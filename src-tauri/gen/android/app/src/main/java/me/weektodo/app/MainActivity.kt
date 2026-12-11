@@ -42,7 +42,7 @@ class MainActivity : TauriActivity() {
   }
 
   private fun applySystemBarsTheme(isDark: Boolean) {
-    val bgColor = if (isDark) 0xFF090B0E.toInt() else 0xFFFBFCFD.toInt()
+    val bgColor = if (isDark) 0xFF090B0E.toInt() else 0xFFFEFFFF.toInt()
     window.decorView.setBackgroundColor(bgColor)
     val controller = WindowInsetsControllerCompat(window, window.decorView)
     controller.isAppearanceLightStatusBars = !isDark
