@@ -288,9 +288,9 @@
 			type="button"
 			aria-label={t('closeTaskEditor')}
 			onclick={() => uiStore.closeTaskDetail()}
-			in:fade={{ duration: isMobile ? 200 : 110 }}
-			out:fade={{ duration: isMobile ? 170 : 90 }}
-			class="fixed inset-0 bg-black/35 backdrop-blur-[1px]"
+			in:fade={{ duration: isMobile ? 150 : 110 }}
+			out:fade={{ duration: isMobile ? 130 : 90 }}
+			class="fixed inset-0 bg-black/45 sm:bg-black/35 sm:backdrop-blur-[1px]"
 		></button>
 
 		<div
@@ -298,8 +298,8 @@
 			aria-modal="true"
 			aria-label={t('taskLabel')}
 			data-tour="task-detail-sheet"
-			in:fly={{ y: isMobile ? 320 : 0, duration: isMobile ? 240 : 110, opacity: isMobile ? 1 : 0, easing: cubicOut }}
-			out:fly={{ y: isMobile ? 320 : 0, duration: isMobile ? 190 : 90, opacity: isMobile ? 1 : 0, easing: cubicIn }}
+			in:fly={{ y: isMobile ? 280 : 0, duration: isMobile ? 190 : 110, opacity: isMobile ? 1 : 0, easing: cubicOut }}
+			out:fly={{ y: isMobile ? 280 : 0, duration: isMobile ? 150 : 90, opacity: isMobile ? 1 : 0, easing: cubicIn }}
 			class={cn(
 				'relative z-10 flex w-full flex-col overflow-hidden rounded-t-2xl border-t bg-background shadow-2xl sm:rounded-xl sm:border sm:transition-[max-width,min-height,max-height] sm:duration-150',
 				uiStore.taskDetailExpanded

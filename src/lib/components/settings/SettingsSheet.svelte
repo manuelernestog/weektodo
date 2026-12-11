@@ -91,17 +91,17 @@
 			type="button"
 			aria-label={t('close')}
 			onclick={() => uiStore.closeSettings()}
-			in:fade={{ duration: uiStore.isMobile ? 200 : 110 }}
-			out:fade={{ duration: uiStore.isMobile ? 170 : 90 }}
-			class="fixed inset-0 bg-black/35 backdrop-blur-[1px]"
+			in:fade={{ duration: uiStore.isMobile ? 150 : 110 }}
+			out:fade={{ duration: uiStore.isMobile ? 130 : 90 }}
+			class="fixed inset-0 bg-black/45 sm:bg-black/35 sm:backdrop-blur-[1px]"
 		></button>
 
 		<div
 			role="dialog"
 			aria-modal="true"
 			aria-label={t('settingsTitle')}
-			in:fly={{ y: uiStore.isMobile ? 320 : 0, duration: uiStore.isMobile ? 240 : 110, opacity: uiStore.isMobile ? 1 : 0, easing: cubicOut }}
-			out:fly={{ y: uiStore.isMobile ? 320 : 0, duration: uiStore.isMobile ? 190 : 90, opacity: uiStore.isMobile ? 1 : 0, easing: cubicIn }}
+			in:fly={{ y: uiStore.isMobile ? 280 : 0, duration: uiStore.isMobile ? 190 : 110, opacity: uiStore.isMobile ? 1 : 0, easing: cubicOut }}
+			out:fly={{ y: uiStore.isMobile ? 280 : 0, duration: uiStore.isMobile ? 150 : 90, opacity: uiStore.isMobile ? 1 : 0, easing: cubicIn }}
 			class="relative z-10 flex max-h-[88dvh] w-full flex-col overflow-hidden rounded-t-2xl border-t bg-background shadow-2xl sm:h-[500px] sm:max-h-[85dvh] sm:max-w-2xl sm:rounded-xl sm:border"
 		>
 			<header class="flex shrink-0 items-center justify-between border-b px-4 py-3 sm:px-5">
@@ -117,7 +117,7 @@
 				</Button>
 			</header>
 
-			<nav class="flex shrink-0 gap-1 overflow-x-auto border-b bg-muted/20 px-3 py-2 sm:hidden">
+			<nav class="flex shrink-0 touch-pan-x gap-1 overflow-x-auto overscroll-x-contain border-b bg-muted/20 px-3 py-2 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden sm:hidden">
 				{#each SECTIONS.filter((s) => s.id !== 'shortcuts') as section (section.id)}
 					{@const Icon = section.icon}
 					<button
