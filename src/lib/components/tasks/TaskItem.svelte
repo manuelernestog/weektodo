@@ -24,10 +24,11 @@
     task: Task;
     subtasks?: Task[];
     compact?: boolean;
+    comfortable?: boolean;
     onOpenDetail?: (taskId: string, focusSubtasks?: boolean) => void;
   }
 
-  let { task, subtasks = [], compact = false, onOpenDetail }: Props = $props();
+  let { task, subtasks = [], compact = false, comfortable = false, onOpenDetail }: Props = $props();
 
   function openTask(focusSubtasks = false) {
     if (justTouchDragged) return;
@@ -64,7 +65,7 @@
   const isRoot = $derived(task.parentId === null);
   const isHovered = $derived(uiStore.hoveredTaskId === task.id && !uiStore.draggingTaskId);
   const isPaper = $derived(uiStore.uiStyle === "paper");
-  const isCompactView = $derived(isRoot && (compact || uiStore.compactTasks));
+  const isCompactView = $derived(!comfortable && isRoot && (compact || uiStore.compactTasks));
   const isFloatingCompact = $derived(isCompactView && !isEditing);
   const shortTimeLabel = $derived(task.startMinute !== null ? formatMinutes(task.startMinute, uiStore.timeFormat) : null);
   const timeBadge = $derived(
@@ -578,14 +579,16 @@
                     : cn("group-data-[hovered=true]/task:pb-1.5 group-has-[:focus-visible]/task:pb-1.5", subtaskPreviewOpen && "pb-1.5"),
                 ),
             )
-          : "py-2 text-sm sm:py-1 sm:text-[13px] group-data-[hovered=true]/task:border-border group-data-[hovered=true]/task:bg-card group-data-[hovered=true]/task:shadow-xs",
+          : comfortable
+            ? "py-2 text-sm group-data-[hovered=true]/task:border-border group-data-[hovered=true]/task:bg-card group-data-[hovered=true]/task:shadow-xs"
+            : "py-2 text-sm sm:py-1 sm:text-[13px] group-data-[hovered=true]/task:border-border group-data-[hovered=true]/task:bg-card group-data-[hovered=true]/task:shadow-xs",
         task.completed && "text-muted-foreground",
         isTouchDragging && "touch-none opacity-40",
       )}
     >
       <div class="flex h-[1.375em] shrink-0 items-center">
         {#if task.kind === "event"}
-          <EventMarker color={task.color} class="size-[13px] sm:size-[12px]" />
+          <EventMarker color={task.color} class={cn("size-[13px] sm:size-[12px]", comfortable && "size-3.5 sm:size-3.5")} />
         {:else}
           <TaskCheckbox
             color={task.color}
@@ -593,7 +596,11 @@
             onCheckedChange={(val) => {
               void plannerStore.toggleTask(task.id, Boolean(val));
             }}
-            class={cn("size-[13px] shrink-0 sm:size-[12px]", compact && "size-[12px]")}
+            class={cn(
+              "size-[13px] shrink-0 sm:size-[12px]",
+              compact && "size-[12px]",
+              comfortable && "size-3.5 sm:size-3.5",
+            )}
           />
         {/if}
       </div>

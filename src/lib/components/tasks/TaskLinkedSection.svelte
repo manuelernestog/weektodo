@@ -193,11 +193,12 @@
           {@const visibleItems = !uiStore.hideCompleted || Boolean(showCompletedByList[linkedList.id])
             ? rootTasks
             : rootTasks.filter((item) => !item.completed)}
-          <div class="space-y-0.5">
+          <div class={cn(isPaper ? "flex flex-col border-t border-(--paper-line)" : "space-y-1")}>
             {#each visibleItems as item (item.id)}
               <TaskItem
                 task={item}
                 subtasks={plannerStore.getSubtasksForLinkedTask(item.id)}
+                comfortable
                 onOpenDetail={openLinkedItemDetail}
               />
             {/each}
@@ -206,10 +207,10 @@
 
         <form
           onsubmit={(e) => void handleAddTask(e, linkedList.id)}
-          class={cn(isPaper ? "pt-1" : "mt-1.5 border-t pt-1.5")}
+          class={cn(isPaper ? "pt-1" : "mt-2 border-t pt-1.5")}
         >
           <div
-            class="flex items-center gap-1.5 rounded px-1 py-0.5 text-muted-foreground focus-within:text-foreground"
+            class="flex items-center gap-2 rounded px-1.5 py-1.5 text-muted-foreground focus-within:text-foreground"
           >
             <CirclePlus class="size-3.5 shrink-0 text-muted-foreground/70" strokeWidth={1.75} />
             <input
@@ -218,7 +219,7 @@
               placeholder={t("addTaskPlaceholder")}
               onblur={() => void commitTaskDraft(linkedList.id)}
               onkeydown={(e) => handleDraftKeydown(e, linkedList.id)}
-              class="w-full bg-transparent text-xs outline-none placeholder:text-muted-foreground/70"
+              class="w-full bg-transparent text-sm outline-none placeholder:text-muted-foreground/70"
             />
           </div>
         </form>
@@ -270,28 +271,29 @@
                 {@const visibleItems = !uiStore.hideCompleted || Boolean(showCompletedByList[list.id])
                   ? rootTasks
                   : rootTasks.filter((item) => !item.completed)}
-                <div class="space-y-0.5">
+                <div class={cn(isPaper ? "flex flex-col" : "space-y-1")}>
                   {#each visibleItems as item (item.id)}
                     <TaskItem
                       task={item}
                       subtasks={plannerStore.getSubtasksForLinkedTask(item.id)}
+                      comfortable
                       onOpenDetail={openLinkedItemDetail}
                     />
                   {/each}
                 </div>
               {/if}
-              <form onsubmit={(e) => void handleAddTask(e, list.id)} class={cn("mt-1.5", !isPaper && "border-t pt-1.5")}>
+              <form onsubmit={(e) => void handleAddTask(e, list.id)} class={cn("mt-1.5", !isPaper ? "border-t pt-1.5" : "pt-1")}>
                 <div
-                  class="flex items-center gap-1.5 rounded px-1 py-0.5 text-muted-foreground focus-within:text-foreground"
+                  class="flex items-center gap-2 rounded px-1.5 py-1.5 text-muted-foreground focus-within:text-foreground"
                 >
-                  <CirclePlus class="size-3 shrink-0 text-muted-foreground/70" strokeWidth={1.75} />
+                  <CirclePlus class="size-3.5 shrink-0 text-muted-foreground/70" strokeWidth={1.75} />
                   <input
                     type="text"
                     bind:value={draftByList[list.id]}
                     placeholder={t("addTaskPlaceholder")}
                     onblur={() => void commitTaskDraft(list.id)}
                     onkeydown={(e) => handleDraftKeydown(e, list.id)}
-                    class="w-full bg-transparent text-xs outline-none placeholder:text-muted-foreground/70"
+                    class="w-full bg-transparent text-sm outline-none placeholder:text-muted-foreground/70"
                   />
                 </div>
               </form>
