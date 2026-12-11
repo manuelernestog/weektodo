@@ -1,17 +1,12 @@
 <script lang="ts">
   import { onDestroy } from "svelte";
-  import Bell from "lucide-svelte/icons/bell";
-  import Clock from "lucide-svelte/icons/clock";
   import EllipsisVertical from "lucide-svelte/icons/ellipsis-vertical";
-  import FileText from "lucide-svelte/icons/file-text";
-  import Kanban from "lucide-svelte/icons/kanban";
-  import List from "lucide-svelte/icons/list";
   import Pencil from "lucide-svelte/icons/pencil";
-  import Repeat from "lucide-svelte/icons/repeat";
   import Trash2 from "lucide-svelte/icons/trash-2";
-  import SubtaskPreviewBadge from "./SubtaskPreviewBadge.svelte";
   import EventMarker from "./EventMarker.svelte";
   import TaskCheckbox from "./TaskCheckbox.svelte";
+  import TaskMetaBadges from "./TaskMetaBadges.svelte";
+  import { createTaskTouchDrag } from "./task-touch-drag";
   import LinkifiedText from "$lib/components/ui/LinkifiedText.svelte";
   import { formatDurationLabel, formatMinutes, formatTimeRange } from "$lib/domain/dates";
   import { hasLinks } from "$lib/domain/links";
@@ -48,14 +43,17 @@
   let subtaskPreviewOpen = $state(false);
   let isTouchDragging = $state(false);
   let justTouchDragged = false;
-  let justTouchDraggedTimer: ReturnType<typeof setTimeout> | null = null;
-  let touchDragTimer: ReturnType<typeof setTimeout> | null = null;
-  let touchDragPending = false;
-  let touchDragStartX = 0;
-  let touchDragStartY = 0;
-  let touchGhostOffsetX = 0;
-  let touchGhostEl: HTMLElement | null = null;
   let mobileMenuOpen = $state(false);
+
+  const touchDrag = createTaskTouchDrag({
+    getTaskId: () => task.id,
+    getTaskTitle: () => task.title,
+    isRoot: () => isRoot,
+    isEditing: () => isEditing,
+    setIsTouchDragging: (val) => (isTouchDragging = val),
+    getIsTouchDragging: () => isTouchDragging,
+    setJustTouchDragged: (val) => (justTouchDragged = val),
+  });
 
   $effect(() => {
     if (!mobileMenuOpen || typeof window === "undefined") return;
@@ -66,9 +64,7 @@
       }
     };
     const handleKeydown = (event: KeyboardEvent) => {
-      if (event.key === "Escape") {
-        mobileMenuOpen = false;
-      }
+      if (event.key === "Escape") mobileMenuOpen = false;
     };
     window.addEventListener("pointerdown", handlePointerDown);
     window.addEventListener("keydown", handleKeydown);
@@ -76,6 +72,11 @@
       window.removeEventListener("pointerdown", handlePointerDown);
       window.removeEventListener("keydown", handleKeydown);
     };
+  });
+
+  onDestroy(() => {
+    isTouchDragging = false;
+    touchDrag.clear();
   });
 
   const effectiveDropPosition = $derived(
@@ -197,201 +198,6 @@
     dropPosition = null;
   }
 
-  function preventTouchScroll(e: TouchEvent) {
-    if (isTouchDragging) {
-      e.preventDefault();
-    }
-  }
-
-  function clearTouchDragState() {
-    if (touchDragTimer) {
-      clearTimeout(touchDragTimer);
-      touchDragTimer = null;
-    }
-    if (justTouchDraggedTimer) {
-      clearTimeout(justTouchDraggedTimer);
-      justTouchDraggedTimer = null;
-    }
-    justTouchDragged = false;
-    touchDragPending = false;
-    if (typeof window !== "undefined") {
-      window.removeEventListener("touchmove", preventTouchScroll);
-    }
-    if (touchGhostEl) {
-      touchGhostEl.remove();
-      touchGhostEl = null;
-    }
-  }
-
-  onDestroy(() => {
-    isTouchDragging = false;
-    clearTouchDragState();
-  });
-
-  function createTouchGhost(sourceEl: HTMLElement, clientX: number, clientY: number) {
-    const rect = sourceEl.getBoundingClientRect();
-    touchGhostOffsetX = Math.max(16, Math.min(rect.width - 16, clientX - rect.left));
-    const ghost = document.createElement("div");
-    ghost.textContent = task.title;
-    ghost.style.position = "fixed";
-    ghost.style.left = `${clientX - touchGhostOffsetX}px`;
-    ghost.style.top = `${clientY - 16}px`;
-    ghost.style.width = `${rect.width}px`;
-    ghost.style.zIndex = "9999";
-    ghost.style.pointerEvents = "none";
-    ghost.className =
-      "truncate rounded-md border border-primary/50 bg-card px-2.5 py-1.5 text-xs font-medium text-foreground shadow-lg opacity-95";
-    document.body.appendChild(ghost);
-    touchGhostEl = ghost;
-  }
-
-  function handleTouchPointerDown(event: PointerEvent) {
-    if (event.pointerType === "mouse" || !isRoot || isEditing) return;
-    const target = event.target as HTMLElement | null;
-    if (target?.closest("button[role='checkbox'], input, textarea, [data-task-mobile-menu]")) return;
-
-    clearTouchDragState();
-    touchDragPending = true;
-    touchDragStartX = event.clientX;
-    touchDragStartY = event.clientY;
-    const sourceEl = event.currentTarget as HTMLElement | null;
-    const pointerId = event.pointerId;
-
-    touchDragTimer = setTimeout(() => {
-      touchDragTimer = null;
-      if (!touchDragPending || !sourceEl) return;
-      touchDragPending = false;
-      isTouchDragging = true;
-      uiStore.setDraggingTask(task.id, { x: event.clientX, y: event.clientY });
-      uiStore.setTouchDropTarget(null);
-      if (typeof window !== "undefined") {
-        window.addEventListener("touchmove", preventTouchScroll, { passive: false });
-      }
-      createTouchGhost(sourceEl, touchDragStartX, touchDragStartY);
-      try {
-        sourceEl.setPointerCapture?.(pointerId);
-      } catch {
-        // Ignore if unsupported
-      }
-      if (typeof navigator !== "undefined" && "vibrate" in navigator) {
-        try {
-          navigator.vibrate(10);
-        } catch {
-          // Ignore
-        }
-      }
-    }, 260);
-  }
-
-  function handleTouchPointerMove(event: PointerEvent) {
-    if (touchDragPending) {
-      if (Math.hypot(event.clientX - touchDragStartX, event.clientY - touchDragStartY) > 8) {
-        clearTouchDragState();
-      }
-      return;
-    }
-    if (!isTouchDragging) return;
-    event.preventDefault();
-    if (touchGhostEl) {
-      touchGhostEl.style.left = `${event.clientX - touchGhostOffsetX}px`;
-      touchGhostEl.style.top = `${event.clientY - 16}px`;
-    }
-
-    const elements = document.elementsFromPoint(event.clientX, event.clientY);
-    const taskHit = elements.find(
-      (el) => el instanceof HTMLElement && el.dataset.taskItemId && el.dataset.taskItemId !== task.id,
-    ) as HTMLElement | undefined;
-
-    if (taskHit) {
-      const targetId = taskHit.dataset.taskItemId!;
-      const rect = taskHit.getBoundingClientRect();
-      const ratioY = (event.clientY - rect.top) / Math.max(1, rect.height);
-      const allowNest = taskHit.dataset.taskCanNest === "1";
-      let pos: "before" | "inside" | "after";
-      if (allowNest) {
-        pos = ratioY < 0.34 ? "before" : ratioY > 0.66 ? "after" : "inside";
-      } else {
-        pos = ratioY < 0.5 ? "before" : "after";
-      }
-      uiStore.setTouchDropTarget({ type: "task", taskId: targetId, position: pos });
-      return;
-    }
-
-    const listHit = elements.find((el) => el instanceof HTMLElement && el.dataset.dropListId) as
-      | HTMLElement
-      | undefined;
-    if (listHit?.dataset.dropListId) {
-      uiStore.setTouchDropTarget({ type: "list", listId: listHit.dataset.dropListId });
-      return;
-    }
-
-    const untimedHit = elements.find((el) => el instanceof HTMLElement && el.dataset.dropUntimedDay) as
-      | HTMLElement
-      | undefined;
-    if (untimedHit?.dataset.dropUntimedDay) {
-      uiStore.setTouchDropTarget({ type: "day", dateKey: untimedHit.dataset.dropUntimedDay, untimed: true });
-      return;
-    }
-
-    const slotHit = elements.find(
-      (el) => el instanceof HTMLElement && el.dataset.dropSlotDate && el.dataset.dropSlotHour !== undefined,
-    ) as HTMLElement | undefined;
-    if (slotHit?.dataset.dropSlotDate && slotHit.dataset.dropSlotHour !== undefined) {
-      const hour = Number(slotHit.dataset.dropSlotHour);
-      if (Number.isFinite(hour)) {
-        const rect = slotHit.getBoundingClientRect();
-        const useHalfHour = !uiStore.compactBlocks && rect.height > 0 && event.clientY - rect.top >= rect.height / 2;
-        uiStore.setTouchDropTarget({
-          type: "slot",
-          dateKey: slotHit.dataset.dropSlotDate,
-          startMinute: hour * 60 + (useHalfHour ? 30 : 0),
-        });
-        return;
-      }
-    }
-
-    const dayHit = elements.find((el) => el instanceof HTMLElement && el.dataset.dropDayKey) as
-      | HTMLElement
-      | undefined;
-    if (dayHit?.dataset.dropDayKey) {
-      uiStore.setTouchDropTarget({ type: "day", dateKey: dayHit.dataset.dropDayKey });
-      return;
-    }
-
-    uiStore.setTouchDropTarget(null);
-  }
-
-  async function finishTouchDrag() {
-    const wasDragging = isTouchDragging;
-    const dropTarget = uiStore.touchDropTarget;
-    clearTouchDragState();
-    isTouchDragging = false;
-    if (wasDragging) {
-      uiStore.setDraggingTask(null);
-      uiStore.setTouchDropTarget(null);
-      justTouchDragged = true;
-      if (justTouchDraggedTimer) clearTimeout(justTouchDraggedTimer);
-      justTouchDraggedTimer = setTimeout(() => {
-        justTouchDraggedTimer = null;
-        justTouchDragged = false;
-      }, 180);
-      if (!dropTarget) return;
-      if (dropTarget.type === "task" && dropTarget.taskId !== task.id) {
-        if (dropTarget.position === "inside") {
-          await plannerStore.moveTaskToSubtask(task.id, dropTarget.taskId);
-        } else {
-          await plannerStore.moveTaskRelativeTo(task.id, dropTarget.taskId, dropTarget.position);
-        }
-      } else if (dropTarget.type === "list") {
-        await plannerStore.moveTaskToList(task.id, dropTarget.listId);
-      } else if (dropTarget.type === "day") {
-        await plannerStore.moveTaskToDay(task.id, dropTarget.dateKey, dropTarget.untimed ? null : undefined);
-      } else if (dropTarget.type === "slot") {
-        await plannerStore.moveTaskToDay(task.id, dropTarget.dateKey, dropTarget.startMinute);
-      }
-    }
-  }
-
   function handleDragOver(event: DragEvent) {
     const mode = resolveDropMode(event, uiStore.draggingTaskId);
     if (!mode) {
@@ -400,9 +206,7 @@
     }
     event.preventDefault();
     event.stopPropagation();
-    if (event.dataTransfer) {
-      event.dataTransfer.dropEffect = "move";
-    }
+    if (event.dataTransfer) event.dataTransfer.dropEffect = "move";
     dropPosition = mode;
   }
 
@@ -456,6 +260,14 @@
       void saveEdit();
     } else if (event.key === "Escape") {
       isEditing = false;
+    }
+  }
+
+  function requestDelete() {
+    if (task.recurrenceId) {
+      uiStore.requestRecurringDelete(task.id);
+    } else {
+      void plannerStore.deleteTask(task.id);
     }
   }
 </script>
@@ -551,18 +363,16 @@
     <div
       draggable={!isEditing && !uiStore.isMobile}
       oncontextmenu={(e) => {
-        if (isTouchDragging || touchDragPending) {
-          e.preventDefault();
-        }
+        if (isTouchDragging || touchDrag.isPending()) e.preventDefault();
       }}
-      onpointerdown={handleTouchPointerDown}
+      onpointerdown={touchDrag.onPointerDown}
       onpointerenter={(e) => {
         if (e.pointerType === "mouse" && !uiStore.draggingTaskId) {
           uiStore.setHoveredTask(task.id, "enter");
         }
       }}
       onpointermove={(e) => {
-        handleTouchPointerMove(e);
+        touchDrag.onPointerMove(e);
         if (
           e.pointerType === "mouse" &&
           !uiStore.draggingTaskId &&
@@ -576,8 +386,8 @@
           uiStore.setHoveredTask(null);
         }
       }}
-      onpointerup={() => void finishTouchDrag()}
-      onpointercancel={() => void finishTouchDrag()}
+      onpointerup={() => void touchDrag.finish()}
+      onpointercancel={() => void touchDrag.finish()}
       ondragstart={handleDragStart}
       ondragend={handleDragEnd}
       ondragenter={handleDragOver}
@@ -696,13 +506,7 @@
                 type="button"
                 title={t("delete")}
                 aria-label={t("delete")}
-                onclick={() => {
-                  if (task.recurrenceId) {
-                    uiStore.requestRecurringDelete(task.id);
-                  } else {
-                    void plannerStore.deleteTask(task.id);
-                  }
-                }}
+                onclick={requestDelete}
                 class="rounded p-0.5 text-muted-foreground hover:bg-destructive/15 hover:text-destructive cursor-pointer"
               >
                 <Trash2 class="size-3" />
@@ -751,11 +555,7 @@
                       role="menuitem"
                       onclick={() => {
                         mobileMenuOpen = false;
-                        if (task.recurrenceId) {
-                          uiStore.requestRecurringDelete(task.id);
-                        } else {
-                          void plannerStore.deleteTask(task.id);
-                        }
+                        requestDelete();
                       }}
                       class="flex w-full items-center gap-2 rounded-lg px-2.5 py-1.5 text-left text-xs font-medium text-destructive transition-colors hover:bg-destructive/15 cursor-pointer"
                     >
@@ -770,63 +570,17 @@
         {/if}
 
         {#if !isEditing && hasMeta}
-          <div
-            data-task-meta
-            class={cn(
-              "mt-1 flex-wrap items-center gap-2 text-[11px] text-muted-foreground",
-              isFloatingCompact && !subtaskPreviewOpen
-                ? "hidden group-data-[hovered=true]/task:flex group-has-[:focus-visible]/task:flex"
-                : "flex",
-            )}
-          >
-            {#if timeBadge || durationBadge}
-              <span class="inline-flex shrink-0 items-center gap-1 font-mono text-[10px] tabular-nums">
-                <Clock class="size-2.5" />
-                {timeBadge ?? durationBadge}
-              </span>
-            {/if}
-            {#if linkedInfo}
-              <button
-                type="button"
-                title={linkedInfo.tooltip}
-                onclick={handleLinkedBadgeClick}
-                class="inline-flex shrink-0 items-center gap-1 rounded px-1 py-0.2 hover:bg-muted hover:text-foreground cursor-pointer"
-              >
-                {#if linkedInfo.type === "list"}
-                  <List class="size-3 shrink-0" />
-                {:else}
-                  <Kanban class="size-3 shrink-0" />
-                {/if}
-                <span class="font-mono text-[10px] tabular-nums">{linkedInfo.count}</span>
-              </button>
-            {/if}
-            {#if task.recurrenceId || task.reminderAt !== null || task.notes}
-              <span class="inline-flex shrink-0 items-center gap-2">
-                {#if task.recurrenceId}
-                  <span title={t("repeat")} class="inline-flex items-center">
-                    <Repeat class="size-3" />
-                  </span>
-                {/if}
-                {#if task.reminderAt !== null}
-                  <span title={t("reminder")} class="inline-flex items-center">
-                    <Bell class="size-3" />
-                  </span>
-                {/if}
-                {#if task.notes}
-                  <span title={t("hasNotes")} class="inline-flex items-center">
-                    <FileText class="size-3" />
-                  </span>
-                {/if}
-              </span>
-            {/if}
-            {#if subtasks.length > 0}
-              <SubtaskPreviewBadge
-                {subtasks}
-                bind:open={subtaskPreviewOpen}
-                onOpenSubtasks={() => openTask(true)}
-              />
-            {/if}
-          </div>
+          <TaskMetaBadges
+            {task}
+            {subtasks}
+            {timeBadge}
+            {durationBadge}
+            {linkedInfo}
+            {isFloatingCompact}
+            bind:subtaskPreviewOpen
+            onLinkedBadgeClick={handleLinkedBadgeClick}
+            onOpenSubtasks={() => openTask(true)}
+          />
         {/if}
       </div>
     </div>

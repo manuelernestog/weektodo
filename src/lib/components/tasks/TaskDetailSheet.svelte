@@ -3,21 +3,10 @@
 	import { cubicIn, cubicOut } from 'svelte/easing';
 	import { fade, fly } from 'svelte/transition';
 	import { Popover } from 'bits-ui';
-	import ArrowLeft from 'lucide-svelte/icons/arrow-left';
 	import Bell from 'lucide-svelte/icons/bell';
-	import Calendar from 'lucide-svelte/icons/calendar';
-	import ChevronDown from 'lucide-svelte/icons/chevron-down';
-	import ClipboardCopy from 'lucide-svelte/icons/clipboard-copy';
 	import Clock from 'lucide-svelte/icons/clock';
-	import Copy from 'lucide-svelte/icons/copy';
-	import EllipsisVertical from 'lucide-svelte/icons/ellipsis-vertical';
 	import Link2 from 'lucide-svelte/icons/link-2';
-	import ListChecks from 'lucide-svelte/icons/list-checks';
-	import Maximize2 from 'lucide-svelte/icons/maximize-2';
-	import Minimize2 from 'lucide-svelte/icons/minimize-2';
 	import Repeat from 'lucide-svelte/icons/repeat';
-	import Trash2 from 'lucide-svelte/icons/trash-2';
-	import X from 'lucide-svelte/icons/x';
 	import LinkifiedText from '$lib/components/ui/LinkifiedText.svelte';
 	import TaskCheckbox from './TaskCheckbox.svelte';
 	import { pushBackLayer } from '$lib/domain/back-navigation';
@@ -35,8 +24,10 @@
 	import { toastStore } from '$lib/stores/toast.svelte';
 	import { uiStore } from '$lib/stores/ui.svelte';
 	import { cn } from '$lib/utils';
+	import TaskDetailHeader from './TaskDetailHeader.svelte';
 	import TaskInspectorPanels, { type TaskInspectorPanel } from './TaskInspectorPanels.svelte';
 	import TaskLinkedSection from './TaskLinkedSection.svelte';
+	import TaskMobileSheet from './TaskMobileSheet.svelte';
 	import TaskMovePanel from './TaskMovePanel.svelte';
 	import TaskSubtasksSection from './TaskSubtasksSection.svelte';
 
@@ -325,153 +316,16 @@
 					: 'max-h-[85dvh] sm:max-w-xl'
 			)}
 		>
-			<header class="flex items-center justify-between gap-2 border-b px-4 py-2.5">
-				<div class="flex min-w-0 items-center gap-1">
-					{#if uiStore.canGoBackTaskDetail}
-						<button
-							type="button"
-							title={t('back')}
-							aria-label={t('back')}
-							onclick={() => uiStore.goBackTaskDetail()}
-							class="flex size-7 shrink-0 items-center justify-center rounded-md text-muted-foreground transition-colors hover:bg-accent hover:text-foreground cursor-pointer"
-						>
-							<ArrowLeft class="size-3.5" />
-						</button>
-					{/if}
-					{#if isMobile}
-						<button
-							type="button"
-							onclick={() => (movePopoverOpen = !movePopoverOpen)}
-							class={cn(
-								'inline-flex min-w-0 items-center gap-1.5 rounded-md px-2 py-1 text-xs font-medium text-muted-foreground transition-colors hover:bg-accent hover:text-foreground cursor-pointer',
-								movePopoverOpen && 'bg-secondary text-foreground'
-							)}
-						>
-							{#if task.scheduledDate}
-								<Calendar class="size-3.5 shrink-0" />
-							{:else}
-								<ListChecks class="size-3.5 shrink-0" />
-							{/if}
-							<span class="max-w-44 truncate">{containerLabel}</span>
-							<ChevronDown class="size-3 shrink-0 opacity-70" />
-						</button>
-					{:else}
-						<Popover.Root bind:open={movePopoverOpen}>
-							<Popover.Trigger
-								class={cn(
-									'inline-flex min-w-0 items-center gap-1.5 rounded-md px-2 py-1 text-xs font-medium text-muted-foreground transition-colors hover:bg-accent hover:text-foreground cursor-pointer',
-									movePopoverOpen && 'bg-secondary text-foreground'
-								)}
-							>
-								{#if task.scheduledDate}
-									<Calendar class="size-3.5 shrink-0" />
-								{:else}
-									<ListChecks class="size-3.5 shrink-0" />
-								{/if}
-								<span class="max-w-44 truncate">{containerLabel}</span>
-								<ChevronDown class="size-3 shrink-0 opacity-70" />
-							</Popover.Trigger>
-							<Popover.Portal>
-								<Popover.Content
-									sideOffset={6}
-									align="start"
-									class="z-[60] w-72 rounded-xl border bg-popover p-3 text-popover-foreground shadow-lg outline-none"
-								>
-									<TaskMovePanel {task} onClosePanel={() => (movePopoverOpen = false)} />
-								</Popover.Content>
-							</Popover.Portal>
-						</Popover.Root>
-					{/if}
-				</div>
-
-				<div class="flex items-center gap-0.5 sm:gap-1">
-					<button
-						type="button"
-						title={uiStore.taskDetailExpanded ? t('collapseModal') : t('expandModal')}
-						aria-label={uiStore.taskDetailExpanded ? t('collapseModal') : t('expandModal')}
-						onclick={() => uiStore.toggleTaskDetailExpanded()}
-						class="hidden sm:flex size-7 items-center justify-center rounded-md text-muted-foreground transition-colors hover:bg-accent hover:text-foreground cursor-pointer"
-					>
-						{#if uiStore.taskDetailExpanded}
-							<Minimize2 class="size-3.5" />
-						{:else}
-							<Maximize2 class="size-3.5" />
-						{/if}
-					</button>
-
-					<div class="relative">
-						<button
-							type="button"
-							title={t('moreOptions')}
-							aria-label={t('moreOptions')}
-							aria-haspopup="menu"
-							aria-expanded={moreMenuOpen}
-							onclick={(e) => {
-								e.stopPropagation();
-								moreMenuOpen = !moreMenuOpen;
-							}}
-							class={cn(
-								'flex size-7 items-center justify-center rounded-md text-muted-foreground transition-colors hover:bg-accent hover:text-foreground cursor-pointer',
-								moreMenuOpen && 'bg-accent text-foreground'
-							)}
-						>
-							<EllipsisVertical class="size-4" />
-						</button>
-
-						{#if moreMenuOpen}
-							<!-- svelte-ignore a11y_click_events_have_key_events -->
-							<div
-								role="menu"
-								tabindex="-1"
-								onclick={(e) => e.stopPropagation()}
-								class="absolute right-0 top-full z-30 mt-1 w-48 rounded-xl border bg-popover p-1 text-popover-foreground shadow-md"
-							>
-								<button
-									type="button"
-									role="menuitem"
-									onclick={() => void handleDuplicateTask()}
-									class="flex w-full items-center gap-2 rounded-lg px-2.5 py-1.5 text-left text-xs font-medium transition-colors hover:bg-accent cursor-pointer"
-								>
-									<Copy class="size-3.5 text-muted-foreground" />
-									<span>{t('duplicateTask')}</span>
-								</button>
-
-								<button
-									type="button"
-									role="menuitem"
-									onclick={() => void handleCopyTaskText()}
-									class="flex w-full items-center gap-2 rounded-lg px-2.5 py-1.5 text-left text-xs font-medium transition-colors hover:bg-accent cursor-pointer"
-								>
-									<ClipboardCopy class="size-3.5 text-muted-foreground" />
-									<span>{t('copyTask')}</span>
-								</button>
-
-								<div class="my-1 border-t border-border/60"></div>
-
-								<button
-									type="button"
-									role="menuitem"
-									onclick={handleDeleteTask}
-									class="flex w-full items-center gap-2 rounded-lg px-2.5 py-1.5 text-left text-xs font-medium text-destructive transition-colors hover:bg-destructive/15 cursor-pointer"
-								>
-									<Trash2 class="size-3.5" />
-									<span>{t('delete')}</span>
-								</button>
-							</div>
-						{/if}
-					</div>
-
-					<button
-						type="button"
-						title={t('close')}
-						aria-label={t('close')}
-						onclick={() => uiStore.closeTaskDetail()}
-						class="flex size-7 items-center justify-center rounded-md text-muted-foreground transition-colors hover:bg-accent hover:text-foreground cursor-pointer"
-					>
-						<X class="size-4" />
-					</button>
-				</div>
-			</header>
+			<TaskDetailHeader
+				{task}
+				{containerLabel}
+				{isMobile}
+				bind:movePopoverOpen
+				bind:moreMenuOpen
+				onDuplicate={() => void handleDuplicateTask()}
+				onCopyText={() => void handleCopyTaskText()}
+				onDelete={handleDeleteTask}
+			/>
 
 			{#if isRoot && activeRule}
 				<div class="flex flex-wrap items-center justify-between gap-2 border-b bg-muted/20 px-4 py-1.5">
@@ -685,79 +539,23 @@
 	</div>
 
 	{#if isMobile && movePopoverOpen}
-		<div class="fixed inset-0 z-[60] flex items-end justify-center sm:hidden">
-			<button
-				type="button"
-				aria-label={t('close')}
-				onclick={() => (movePopoverOpen = false)}
-				in:fade={{ duration: 180 }}
-				out:fade={{ duration: 150 }}
-				class="fixed inset-0 bg-black/35"
-			></button>
-			<div
-				role="dialog"
-				aria-modal="true"
-				aria-label={t('moveTask')}
-				in:fly={{ y: 280, duration: 220, opacity: 1, easing: cubicOut }}
-				out:fly={{ y: 280, duration: 170, opacity: 1, easing: cubicIn }}
-				class="relative z-10 max-h-[82dvh] w-full overflow-y-auto rounded-t-2xl border-t bg-background px-4 pt-3 pb-6 shadow-2xl"
-			>
-				<div class="mb-3 flex items-center justify-between">
-					<span class="text-sm font-semibold">{t('moveTask')}</span>
-					<button
-						type="button"
-						aria-label={t('close')}
-						onclick={() => (movePopoverOpen = false)}
-						class="flex size-7 items-center justify-center rounded-md text-muted-foreground hover:bg-accent hover:text-foreground cursor-pointer"
-					>
-						<X class="size-4" />
-					</button>
-				</div>
-				<TaskMovePanel {task} onClosePanel={() => (movePopoverOpen = false)} />
-			</div>
-		</div>
+		<TaskMobileSheet title={t('moveTask')} onClose={() => (movePopoverOpen = false)}>
+			<TaskMovePanel {task} onClosePanel={() => (movePopoverOpen = false)} />
+		</TaskMobileSheet>
 	{/if}
 
 	{#if isMobile && activePanel}
-		<div class="fixed inset-0 z-[60] flex items-end justify-center sm:hidden">
-			<button
-				type="button"
-				aria-label={t('close')}
-				onclick={() => (activePanel = null)}
-				in:fade={{ duration: 180 }}
-				out:fade={{ duration: 150 }}
-				class="fixed inset-0 bg-black/35"
-			></button>
-			<div
-				role="dialog"
-				aria-modal="true"
-				aria-label={panelTitle(activePanel)}
-				in:fly={{ y: 280, duration: 220, opacity: 1, easing: cubicOut }}
-				out:fly={{ y: 280, duration: 170, opacity: 1, easing: cubicIn }}
-				class="relative z-10 max-h-[82dvh] w-full overflow-y-auto rounded-t-2xl border-t bg-background px-4 pt-3 pb-6 shadow-2xl"
-			>
-				<div class="mb-3 flex items-center justify-between">
-					<span class="text-sm font-semibold">{panelTitle(activePanel)}</span>
-					<button
-						type="button"
-						aria-label={t('close')}
-						onclick={() => (activePanel = null)}
-						class="flex size-7 items-center justify-center rounded-md text-muted-foreground hover:bg-accent hover:text-foreground cursor-pointer"
-					>
-						<X class="size-4" />
-					</button>
-				</div>
-				<TaskInspectorPanels
-					{task}
-					{isRoot}
-					{activePanel}
-					{activeRule}
-					{editScope}
-					{draftStartTime}
-					onClosePanel={() => (activePanel = null)}
-				/>
-			</div>
-		</div>
+		<TaskMobileSheet title={panelTitle(activePanel)} onClose={() => (activePanel = null)}>
+			<TaskInspectorPanels
+				{task}
+				{isRoot}
+				{activePanel}
+				{activeRule}
+				{editScope}
+				{draftStartTime}
+				onClosePanel={() => (activePanel = null)}
+			/>
+		</TaskMobileSheet>
 	{/if}
 {/if}
 
