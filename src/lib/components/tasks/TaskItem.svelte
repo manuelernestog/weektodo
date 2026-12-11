@@ -583,18 +583,20 @@
         isTouchDragging && "touch-none opacity-40",
       )}
     >
-      {#if task.kind === "event"}
-        <EventMarker color={task.color} class="mt-[3px] size-[13px] sm:size-[12px]" />
-      {:else}
-        <TaskCheckbox
-          color={task.color}
-          checked={task.completed}
-          onCheckedChange={(val) => {
-            void plannerStore.toggleTask(task.id, Boolean(val));
-          }}
-          class={cn("mt-[3px] size-[13px] shrink-0 sm:size-[12px]", compact && "size-[12px]", isFloatingCompact && "mt-[3px]")}
-        />
-      {/if}
+      <div class="flex h-[1.375em] shrink-0 items-center">
+        {#if task.kind === "event"}
+          <EventMarker color={task.color} class="size-[13px] sm:size-[12px]" />
+        {:else}
+          <TaskCheckbox
+            color={task.color}
+            checked={task.completed}
+            onCheckedChange={(val) => {
+              void plannerStore.toggleTask(task.id, Boolean(val));
+            }}
+            class={cn("size-[13px] shrink-0 sm:size-[12px]", compact && "size-[12px]")}
+          />
+        {/if}
+      </div>
 
       <div class="min-w-0 flex-1">
         {#if isEditing}
@@ -642,7 +644,7 @@
             {#if isFloatingCompact && shortTimeLabel}
               <span
                 data-task-short-time
-                class="shrink-0 pt-0.5 font-mono text-[11px] leading-none text-muted-foreground tabular-nums group-data-[hovered=true]/task:hidden group-has-[:focus-visible]/task:hidden"
+                class="shrink-0 self-center font-mono text-[11px] leading-none text-muted-foreground tabular-nums group-data-[hovered=true]/task:hidden group-has-[:focus-visible]/task:hidden"
               >
                 {shortTimeLabel}
               </span>
