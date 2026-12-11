@@ -525,7 +525,12 @@
       </div>
     {/if}
     <div
-      draggable={!isEditing}
+      draggable={!isEditing && !uiStore.isMobile}
+      oncontextmenu={(e) => {
+        if (isTouchDragging || touchDragPending) {
+          e.preventDefault();
+        }
+      }}
       onpointerdown={handleTouchPointerDown}
       onpointerenter={(e) => {
         if (e.pointerType === "mouse" && !uiStore.draggingTaskId) {
@@ -558,6 +563,7 @@
       role="listitem"
       class={cn(
         "relative flex items-start gap-2 rounded-md border border-transparent px-1.5 transition-[background-color,border-color,box-shadow]",
+        !isEditing && "select-none sm:select-auto",
         isCompactView
           ? cn(
               compact && !isPaper
