@@ -115,7 +115,12 @@
 					}}
 					class="inline-flex h-9 items-center justify-center rounded-r-full pl-0.5 pr-2.5 text-primary-foreground/80 hover:text-primary-foreground cursor-pointer"
 				>
-					<ChevronDown class="size-3.5 opacity-80" />
+					<ChevronDown
+						class={cn(
+							'size-3.5 opacity-80 transition-transform duration-150',
+							mobilePlannerMenuOpen && 'rotate-180',
+						)}
+					/>
 				</button>
 			</div>
 
@@ -177,7 +182,12 @@
 					}}
 					class="inline-flex h-9 items-center justify-center rounded-r-full pl-0.5 pr-2.5 text-primary-foreground/80 hover:text-primary-foreground cursor-pointer"
 				>
-					<ChevronDown class="size-3.5 opacity-80" />
+					<ChevronDown
+						class={cn(
+							'size-3.5 opacity-80 transition-transform duration-150',
+							mobileBoardMenuOpen && 'rotate-180',
+						)}
+					/>
 				</button>
 			</div>
 		{/if}
