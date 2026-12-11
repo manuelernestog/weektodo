@@ -580,7 +580,7 @@
             )
           : "py-2 text-sm sm:py-1 sm:text-[13px] group-data-[hovered=true]/task:border-border group-data-[hovered=true]/task:bg-card group-data-[hovered=true]/task:shadow-xs",
         task.completed && "text-muted-foreground",
-        isTouchDragging && "touch-none opacity-45 ring-1 ring-primary",
+        isTouchDragging && "touch-none opacity-40",
       )}
     >
       {#if task.kind === "event"}
