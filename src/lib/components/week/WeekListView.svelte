@@ -141,8 +141,11 @@
       return;
     }
     draftByDay[dateKey] = "";
-    addingDayByKey[dateKey] = false;
-    await plannerStore.createTaskInDay(dateKey, title, uiStore.addKind);
+    try {
+      await plannerStore.createTaskInDay(dateKey, title, uiStore.addKind);
+    } finally {
+      addingDayByKey[dateKey] = false;
+    }
   }
 
   async function startAddingInDay(dateKey: string) {
