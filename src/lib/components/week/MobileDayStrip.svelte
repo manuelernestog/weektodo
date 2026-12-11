@@ -27,12 +27,12 @@
 				isSelected || day.isToday ? 'text-foreground' : 'text-muted-foreground'
 			)}
 		>
-			<span class={cn('text-[10px] uppercase leading-tight', (isSelected || day.isToday) && 'font-semibold')}>
+			<span class={cn('text-[11px] uppercase leading-tight', (isSelected || day.isToday) && 'font-semibold')}>
 				{day.weekdayLabel.slice(0, 1)}
 			</span>
 			<span
 				class={cn(
-					'relative flex size-7 items-center justify-center rounded-full font-mono text-xs leading-none tabular-nums transition-all duration-150 group-active:scale-95',
+					'relative flex size-8 items-center justify-center rounded-full font-mono text-[13px] leading-none tabular-nums transition-all duration-150 group-active:scale-95',
 					isSelected
 						? 'bg-primary font-semibold text-primary-foreground'
 						: day.isToday
@@ -42,7 +42,7 @@
 			>
 				{day.dayNumber}
 				{#if !isSelected && hasTasks(day.dateKey)}
-					<span class="absolute bottom-0.5 size-1 rounded-full bg-primary"></span>
+					<span class="absolute bottom-1 size-1 rounded-full bg-primary"></span>
 				{/if}
 			</span>
 		</button>

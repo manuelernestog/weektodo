@@ -82,23 +82,23 @@
 	<div
 		data-no-drag
 		class={cn(
-			'h-8 items-center gap-0.5 rounded-full border border-border/80 bg-card px-1',
+			'h-9 items-center gap-0.5 rounded-full border border-border/80 bg-card px-1 sm:h-8',
 			className
 		)}
 	>
 		<Button
 			variant="ghost"
 			size="icon"
-			class="size-6 touch-manipulation rounded-full text-muted-foreground transition-all duration-150 hover:bg-muted/70 hover:text-foreground active:scale-90 active:bg-accent active:text-accent-foreground"
+			class="size-7 touch-manipulation rounded-full text-muted-foreground transition-all duration-150 hover:bg-muted/70 hover:text-foreground active:scale-90 active:bg-accent active:text-accent-foreground sm:size-6"
 			aria-label={t('prevWeek')}
 			onclick={() => void plannerStore.prevWeek()}
 		>
-			<ChevronLeft class="size-3.5" />
+			<ChevronLeft class="size-4 sm:size-3.5" />
 		</Button>
 		<Button
 			variant="ghost"
 			size="sm"
-			class="h-6 touch-manipulation rounded-full px-2 text-xs font-medium text-foreground/90 transition-all duration-150 hover:bg-muted/70 hover:text-foreground active:scale-95 active:bg-accent active:text-accent-foreground sm:px-2.5"
+			class="h-7 touch-manipulation rounded-full px-2.5 text-[13px] font-medium text-foreground/90 transition-all duration-150 hover:bg-muted/70 hover:text-foreground active:scale-95 active:bg-accent active:text-accent-foreground sm:h-6 sm:text-xs"
 			onclick={() => void plannerStore.goToToday()}
 		>
 			{t('today')}
@@ -106,11 +106,11 @@
 		<Button
 			variant="ghost"
 			size="icon"
-			class="size-6 touch-manipulation rounded-full text-muted-foreground transition-all duration-150 hover:bg-muted/70 hover:text-foreground active:scale-90 active:bg-accent active:text-accent-foreground"
+			class="size-7 touch-manipulation rounded-full text-muted-foreground transition-all duration-150 hover:bg-muted/70 hover:text-foreground active:scale-90 active:bg-accent active:text-accent-foreground sm:size-6"
 			aria-label={t('nextWeek')}
 			onclick={() => void plannerStore.nextWeek()}
 		>
-			<ChevronRight class="size-3.5" />
+			<ChevronRight class="size-4 sm:size-3.5" />
 		</Button>
 	</div>
 {/snippet}
@@ -119,7 +119,7 @@
 <header
 	onmousedown={handleOverlayWindowDrag}
 	class={cn(
-		'flex h-12 shrink-0 items-center justify-between gap-2 border-b border-border/60 bg-background/95 print:hidden sm:h-[52px] lg:grid lg:grid-cols-[minmax(max-content,1fr)_auto_minmax(max-content,1fr)]',
+		'flex h-14 shrink-0 items-center justify-between gap-2 border-b border-border/60 bg-background/95 print:hidden sm:h-[52px] lg:grid lg:grid-cols-[minmax(max-content,1fr)_auto_minmax(max-content,1fr)]',
 		isMacDesktop ? 'pl-[86px] pr-3.5' : 'px-5 sm:px-4'
 	)}
 >
@@ -135,7 +135,7 @@
 		{/if}
 
 		{#if !showPlannerDatesMobile}
-			<span class="max-w-[210px] truncate text-base font-semibold tracking-tight text-foreground sm:hidden">
+			<span class="max-w-[210px] truncate text-[17px] font-semibold tracking-tight text-foreground sm:hidden">
 				{activeSpaceLabel}
 			</span>
 		{/if}
