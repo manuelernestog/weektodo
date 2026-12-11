@@ -175,7 +175,7 @@
 		ontouchcancel={mobileSwipe.reset}
 		onscroll={onCancelPendingTouchDrag}
 		class={cn(
-			'hover-scrollbar flex-1 min-h-0 overflow-x-hidden overflow-y-auto touch-pan-y px-4 pb-14',
+			'hover-scrollbar isolate flex-1 min-h-0 overflow-x-hidden overflow-y-auto touch-pan-y px-4 pb-14',
 			isPaper ? 'pt-5' : 'pt-3'
 		)}
 	>
