@@ -418,6 +418,7 @@
 		if (!_open || !inputEl) return;
 		inputEl.style.height = 'auto';
 		inputEl.style.height = `${Math.min(inputEl.scrollHeight, 112)}px`;
+		inputEl.style.overflowY = inputEl.scrollHeight > 112 ? 'auto' : 'hidden';
 	});
 
 	$effect(() => {
@@ -878,7 +879,7 @@
 						oninput={() => {
 							if (voiceHint) voiceHint = null;
 						}}
-						class="min-h-9 max-h-28 w-full min-w-0 flex-1 resize-none overflow-x-hidden overflow-y-auto bg-transparent py-1.5 text-base leading-6 outline-none [overflow-wrap:anywhere] placeholder:text-muted-foreground/70 sm:min-h-8 sm:text-[13px] sm:leading-5"
+						class="min-h-8 max-h-28 w-full min-w-0 flex-1 resize-none overflow-x-hidden overflow-y-hidden bg-transparent py-1.5 text-sm leading-5 outline-none [overflow-wrap:anywhere] placeholder:truncate placeholder:text-muted-foreground/70 sm:text-[13px]"
 					></textarea>
 
 					<div class="flex shrink-0 items-center gap-1.5">
