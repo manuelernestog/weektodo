@@ -73,12 +73,12 @@
 	<div
 		bind:this={mobileNavContainer}
 		data-tour="mobile-nav"
-		class="pointer-events-auto relative inline-flex h-[52px] items-center gap-0.5 rounded-full border border-border/80 bg-card/90 p-1.5 shadow-lg backdrop-blur-md"
+		class="pointer-events-auto relative inline-flex h-11 items-center gap-0.5 rounded-full border border-border/80 bg-card/90 p-1 shadow-lg backdrop-blur-md"
 	>
 		{#if uiStore.mobileTab === 'week'}
 			<div
 				data-tour="nav-planner"
-				class="inline-flex h-10 items-center rounded-full bg-primary text-primary-foreground transition-colors"
+				class="inline-flex h-9 items-center rounded-full bg-primary text-primary-foreground transition-colors"
 			>
 				<button
 					type="button"
@@ -86,12 +86,12 @@
 						mobileBoardMenuOpen = false;
 						mobilePlannerMenuOpen = !mobilePlannerMenuOpen;
 					}}
-					class="inline-flex h-10 items-center gap-1.5 rounded-l-full pl-4 pr-1 text-[13px] font-medium whitespace-nowrap cursor-pointer"
+					class="inline-flex h-9 items-center gap-1.5 rounded-l-full pl-3.5 pr-1 text-xs font-medium whitespace-nowrap cursor-pointer"
 				>
 					{#if uiStore.weekViewMode === 'blocks'}
-						<Columns3 class="size-4" />
+						<Columns3 class="size-3.5" />
 					{:else}
-						<CalendarDays class="size-4" />
+						<CalendarDays class="size-3.5" />
 					{/if}
 					<span>{t('layoutWeek')}</span>
 				</button>
@@ -104,9 +104,9 @@
 						mobileBoardMenuOpen = false;
 						mobilePlannerMenuOpen = !mobilePlannerMenuOpen;
 					}}
-					class="inline-flex h-10 items-center justify-center rounded-r-full pl-0.5 pr-3 text-primary-foreground/80 hover:text-primary-foreground cursor-pointer"
+					class="inline-flex h-9 items-center justify-center rounded-r-full pl-0.5 pr-2.5 text-primary-foreground/80 hover:text-primary-foreground cursor-pointer"
 				>
-					<ChevronDown class="size-4 opacity-80" />
+					<ChevronDown class="size-3.5 opacity-80" />
 				</button>
 			</div>
 
@@ -119,9 +119,9 @@
 					closeMenus();
 					uiStore.setMobileTab('lists');
 				}}
-				class="inline-flex size-10 touch-manipulation items-center justify-center rounded-full text-muted-foreground transition-all duration-150 hover:bg-muted/60 hover:text-foreground active:scale-90 active:bg-accent active:text-accent-foreground cursor-pointer"
+				class="inline-flex size-9 touch-manipulation items-center justify-center rounded-full text-muted-foreground transition-all duration-150 hover:bg-muted/60 hover:text-foreground active:scale-90 active:bg-accent active:text-accent-foreground cursor-pointer"
 			>
-				<Kanban class="size-[18px]" />
+				<Kanban class="size-4" />
 			</button>
 		{:else}
 			<button
@@ -133,18 +133,18 @@
 					closeMenus();
 					uiStore.setMobileTab('week');
 				}}
-				class="inline-flex size-10 touch-manipulation items-center justify-center rounded-full text-muted-foreground transition-all duration-150 hover:bg-muted/60 hover:text-foreground active:scale-90 active:bg-accent active:text-accent-foreground cursor-pointer"
+				class="inline-flex size-9 touch-manipulation items-center justify-center rounded-full text-muted-foreground transition-all duration-150 hover:bg-muted/60 hover:text-foreground active:scale-90 active:bg-accent active:text-accent-foreground cursor-pointer"
 			>
 				{#if uiStore.weekViewMode === 'blocks'}
-					<Columns3 class="size-[18px]" />
+					<Columns3 class="size-4" />
 				{:else}
-					<CalendarDays class="size-[18px]" />
+					<CalendarDays class="size-4" />
 				{/if}
 			</button>
 
 			<div
 				data-tour="nav-board"
-				class="inline-flex h-10 items-center rounded-full bg-primary text-primary-foreground transition-colors"
+				class="inline-flex h-9 items-center rounded-full bg-primary text-primary-foreground transition-colors"
 			>
 				<button
 					type="button"
@@ -152,9 +152,9 @@
 						mobilePlannerMenuOpen = false;
 						mobileBoardMenuOpen = !mobileBoardMenuOpen;
 					}}
-					class="inline-flex h-10 items-center gap-1.5 rounded-l-full pl-4 pr-1 text-[13px] font-medium whitespace-nowrap cursor-pointer"
+					class="inline-flex h-9 items-center gap-1.5 rounded-l-full pl-3.5 pr-1 text-xs font-medium whitespace-nowrap cursor-pointer"
 				>
-					<Kanban class="size-4 shrink-0" />
+					<Kanban class="size-3.5 shrink-0" />
 					<span>{t('layoutLists')}</span>
 				</button>
 				<button
@@ -166,14 +166,14 @@
 						mobilePlannerMenuOpen = false;
 						mobileBoardMenuOpen = !mobileBoardMenuOpen;
 					}}
-					class="inline-flex h-10 items-center justify-center rounded-r-full pl-0.5 pr-3 text-primary-foreground/80 hover:text-primary-foreground cursor-pointer"
+					class="inline-flex h-9 items-center justify-center rounded-r-full pl-0.5 pr-2.5 text-primary-foreground/80 hover:text-primary-foreground cursor-pointer"
 				>
-					<ChevronDown class="size-4 opacity-80" />
+					<ChevronDown class="size-3.5 opacity-80" />
 				</button>
 			</div>
 		{/if}
 
-		<div class="mx-0.5 h-5 w-px bg-border/80" aria-hidden="true"></div>
+		<div class="mx-0.5 h-4 w-px bg-border/80" aria-hidden="true"></div>
 
 		<div data-tour="nav-search-ai" class="inline-flex items-center gap-0.5">
 			<button
@@ -185,9 +185,9 @@
 					closeMenus();
 					uiStore.openSearch();
 				}}
-				class="inline-flex size-10 touch-manipulation items-center justify-center rounded-full text-muted-foreground transition-all duration-150 hover:bg-muted/60 hover:text-foreground active:scale-90 active:bg-accent active:text-accent-foreground cursor-pointer"
+				class="inline-flex size-9 touch-manipulation items-center justify-center rounded-full text-muted-foreground transition-all duration-150 hover:bg-muted/60 hover:text-foreground active:scale-90 active:bg-accent active:text-accent-foreground cursor-pointer"
 			>
-				<Search class="size-[18px]" />
+				<Search class="size-4" />
 			</button>
 
 			<button
@@ -199,9 +199,9 @@
 					closeMenus();
 					uiStore.toggleAi();
 				}}
-				class="inline-flex size-10 touch-manipulation items-center justify-center rounded-full text-muted-foreground transition-all duration-150 hover:bg-muted/60 hover:text-foreground active:scale-90 active:bg-accent active:text-accent-foreground cursor-pointer"
+				class="inline-flex size-9 touch-manipulation items-center justify-center rounded-full text-muted-foreground transition-all duration-150 hover:bg-muted/60 hover:text-foreground active:scale-90 active:bg-accent active:text-accent-foreground cursor-pointer"
 			>
-				<Sparkles class="size-[18px]" />
+				<Sparkles class="size-4" />
 			</button>
 		</div>
 
@@ -211,9 +211,9 @@
 				onclick={closeMenus}
 				aria-label={t('moreOptions')}
 				title={t('moreOptions')}
-				class="inline-flex size-10 touch-manipulation items-center justify-center rounded-full text-muted-foreground transition-all duration-150 hover:bg-muted/60 hover:text-foreground active:scale-90 active:bg-accent active:text-accent-foreground cursor-pointer"
+				class="inline-flex size-9 touch-manipulation items-center justify-center rounded-full text-muted-foreground transition-all duration-150 hover:bg-muted/60 hover:text-foreground active:scale-90 active:bg-accent active:text-accent-foreground cursor-pointer"
 			>
-				<Ellipsis class="size-[18px]" />
+				<Ellipsis class="size-4" />
 			</DropdownMenu.Trigger>
 			<MoreOptionsMenuContent side="top" sideOffset={10} />
 		</DropdownMenu.Root>

@@ -142,6 +142,11 @@
 		@apply bg-background text-foreground;
 		font-feature-settings: "rlig" 1, "calt" 1;
 	}
+	@media (max-width: 639px) {
+		html {
+			font-size: 18px;
+		}
+	}
 }
 
 .fade-bottom-overlay {
