@@ -2,6 +2,7 @@
   import { onDestroy } from "svelte";
   import Bell from "lucide-svelte/icons/bell";
   import Clock from "lucide-svelte/icons/clock";
+  import EllipsisVertical from "lucide-svelte/icons/ellipsis-vertical";
   import FileText from "lucide-svelte/icons/file-text";
   import Kanban from "lucide-svelte/icons/kanban";
   import List from "lucide-svelte/icons/list";
@@ -54,6 +55,28 @@
   let touchDragStartY = 0;
   let touchGhostOffsetX = 0;
   let touchGhostEl: HTMLElement | null = null;
+  let mobileMenuOpen = $state(false);
+
+  $effect(() => {
+    if (!mobileMenuOpen || typeof window === "undefined") return;
+    const handlePointerDown = (event: PointerEvent) => {
+      const target = event.target as HTMLElement | null;
+      if (!target?.closest("[data-task-mobile-menu]")) {
+        mobileMenuOpen = false;
+      }
+    };
+    const handleKeydown = (event: KeyboardEvent) => {
+      if (event.key === "Escape") {
+        mobileMenuOpen = false;
+      }
+    };
+    window.addEventListener("pointerdown", handlePointerDown);
+    window.addEventListener("keydown", handleKeydown);
+    return () => {
+      window.removeEventListener("pointerdown", handlePointerDown);
+      window.removeEventListener("keydown", handleKeydown);
+    };
+  });
 
   const effectiveDropPosition = $derived(
     dropPosition ??
@@ -225,7 +248,7 @@
   function handleTouchPointerDown(event: PointerEvent) {
     if (event.pointerType === "mouse" || !isRoot || isEditing) return;
     const target = event.target as HTMLElement | null;
-    if (target?.closest("button[role='checkbox'], input, textarea")) return;
+    if (target?.closest("button[role='checkbox'], input, textarea, [data-task-mobile-menu]")) return;
 
     clearTouchDragState();
     touchDragPending = true;
@@ -685,6 +708,64 @@
                 <Trash2 class="size-3" />
               </button>
             </div>
+            {#if comfortable}
+              <div data-task-mobile-menu class="relative shrink-0 sm:hidden">
+                <button
+                  type="button"
+                  aria-label={t("moreOptions")}
+                  aria-expanded={mobileMenuOpen}
+                  onclick={(e) => {
+                    e.stopPropagation();
+                    mobileMenuOpen = !mobileMenuOpen;
+                  }}
+                  class={cn(
+                    "inline-flex size-6 items-center justify-center rounded-md text-muted-foreground transition-colors hover:bg-accent hover:text-foreground cursor-pointer",
+                    mobileMenuOpen && "bg-accent text-foreground",
+                  )}
+                >
+                  <EllipsisVertical class="size-3.5" />
+                </button>
+                {#if mobileMenuOpen}
+                  <!-- svelte-ignore a11y_click_events_have_key_events -->
+                  <div
+                    role="menu"
+                    tabindex="-1"
+                    onclick={(e) => e.stopPropagation()}
+                    class="absolute right-0 top-full z-40 mt-1 w-40 rounded-xl border bg-popover p-1 text-popover-foreground shadow-md"
+                  >
+                    <button
+                      type="button"
+                      role="menuitem"
+                      onclick={() => {
+                        mobileMenuOpen = false;
+                        startEditing();
+                      }}
+                      class="flex w-full items-center gap-2 rounded-lg px-2.5 py-1.5 text-left text-xs font-medium transition-colors hover:bg-accent cursor-pointer"
+                    >
+                      <Pencil class="size-3.5 text-muted-foreground" />
+                      <span>{t("rename")}</span>
+                    </button>
+                    <div class="my-1 border-t border-border/60"></div>
+                    <button
+                      type="button"
+                      role="menuitem"
+                      onclick={() => {
+                        mobileMenuOpen = false;
+                        if (task.recurrenceId) {
+                          uiStore.requestRecurringDelete(task.id);
+                        } else {
+                          void plannerStore.deleteTask(task.id);
+                        }
+                      }}
+                      class="flex w-full items-center gap-2 rounded-lg px-2.5 py-1.5 text-left text-xs font-medium text-destructive transition-colors hover:bg-destructive/15 cursor-pointer"
+                    >
+                      <Trash2 class="size-3.5" />
+                      <span>{t("delete")}</span>
+                    </button>
+                  </div>
+                {/if}
+              </div>
+            {/if}
           </div>
         {/if}
 
