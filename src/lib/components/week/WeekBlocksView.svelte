@@ -216,7 +216,7 @@
 	}
 
 	function handleResizeMove(event: PointerEvent | MouseEvent) {
-		if (!resizingBlockId || !resizeEdge) return;
+		if (!resizingBlockId || !resizeEdge || resizeCommitting) return;
 		const deltaPx = event.clientY - resizeStartY;
 		const rawDeltaMin = (deltaPx / resizeHourHeight) * 60;
 		const snappedDelta = Math.round(rawDeltaMin / 15) * 15;
@@ -240,31 +240,44 @@
 		}
 	}
 
+	let resizeCommitting = false;
+
 	async function finishResize() {
-		if (!resizingBlockId) return;
+		if (!resizingBlockId || resizeCommitting) return;
 		const id = resizingBlockId;
 		const nextStart = resizePreviewStart ?? resizeInitialStart;
 		const nextDuration = resizePreviewDuration ?? resizeInitialDuration;
 		const changed = nextStart !== resizeInitialStart || nextDuration !== resizeInitialDuration;
 
-		resizingBlockId = null;
-		resizeEdge = null;
-		resizeStartedByPointer = false;
-		resizePreviewStart = null;
-		resizePreviewDuration = null;
-
 		if (changed) {
+			resizeCommitting = true;
 			justResized = true;
 			if (justResizedTimer) clearTimeout(justResizedTimer);
 			justResizedTimer = setTimeout(() => {
 				justResizedTimer = null;
 				justResized = false;
 			}, 150);
-			await plannerStore.updateTask(id, {
-				startMinute: nextStart,
-				durationMinutes: nextDuration
-			});
+			try {
+				await plannerStore.updateTask(id, {
+					startMinute: nextStart,
+					durationMinutes: nextDuration
+				});
+			} finally {
+				resizeCommitting = false;
+				resizingBlockId = null;
+				resizeEdge = null;
+				resizeStartedByPointer = false;
+				resizePreviewStart = null;
+				resizePreviewDuration = null;
+			}
+			return;
 		}
+
+		resizingBlockId = null;
+		resizeEdge = null;
+		resizeStartedByPointer = false;
+		resizePreviewStart = null;
+		resizePreviewDuration = null;
 	}
 
 	let touchDragBlockId = $state<string | null>(null);
@@ -277,6 +290,7 @@
 	let touchDragDuration = 60;
 	let touchDragHourHeight = HOUR_HEIGHT_PX;
 	let touchDragDateKey = '';
+	let touchDragCommitting = false;
 
 	function preventTouchScroll(event: TouchEvent) {
 		if (touchDragBlockId) event.preventDefault();
@@ -346,7 +360,7 @@
 			}
 			return;
 		}
-		if (!touchDragBlockId) return;
+		if (!touchDragBlockId || touchDragCommitting) return;
 		if ('preventDefault' in event) event.preventDefault();
 
 		if (typeof document !== 'undefined') {
@@ -383,37 +397,53 @@
 	async function finishTouchDrag() {
 		cancelPendingTouchDrag();
 		removeTouchScrollLock();
-		if (!touchDragBlockId) return;
+		if (!touchDragBlockId || touchDragCommitting) return;
 		const id = touchDragBlockId;
 		const nextStart = touchDragPreviewStart ?? touchDragInitialStart;
 		const dateKey = touchDragDateKey;
 		const changed = nextStart !== touchDragInitialStart;
 		const dropTarget = uiStore.touchDropTarget;
 
-		touchDragBlockId = null;
-		touchDragPreviewStart = null;
 		uiStore.setTouchDropTarget(null);
 
 		if (dropTarget?.type === 'day' && dropTarget.untimed) {
+			touchDragCommitting = true;
 			justResized = true;
 			if (justResizedTimer) clearTimeout(justResizedTimer);
 			justResizedTimer = setTimeout(() => {
 				justResizedTimer = null;
 				justResized = false;
 			}, 180);
-			await plannerStore.moveTaskToDay(id, dropTarget.dateKey, null);
+			try {
+				await plannerStore.moveTaskToDay(id, dropTarget.dateKey, null);
+			} finally {
+				touchDragCommitting = false;
+				touchDragBlockId = null;
+				touchDragPreviewStart = null;
+			}
 			return;
 		}
 
 		if (changed && dateKey) {
+			touchDragCommitting = true;
 			justResized = true;
 			if (justResizedTimer) clearTimeout(justResizedTimer);
 			justResizedTimer = setTimeout(() => {
 				justResizedTimer = null;
 				justResized = false;
 			}, 180);
-			await plannerStore.moveTaskToDay(id, dateKey, nextStart, touchDragDuration);
+			try {
+				await plannerStore.moveTaskToDay(id, dateKey, nextStart, touchDragDuration);
+			} finally {
+				touchDragCommitting = false;
+				touchDragBlockId = null;
+				touchDragPreviewStart = null;
+			}
+			return;
 		}
+
+		touchDragBlockId = null;
+		touchDragPreviewStart = null;
 	}
 
 	function handleOpenLinked(event: MouseEvent, block: Task) {
