@@ -471,7 +471,7 @@
       ontouchend={mobileSwipe.onTouchEnd}
       ontouchcancel={mobileSwipe.reset}
       class={cn(
-        "hover-scrollbar flex flex-1 min-h-0 flex-col overflow-x-hidden overflow-y-auto touch-pan-y px-4 pb-14",
+        "hover-scrollbar flex flex-1 min-h-0 flex-col overflow-x-hidden overflow-y-auto touch-pan-y px-4 pb-18",
         isPaper ? "pt-5" : "pt-3",
       )}
     >
@@ -492,7 +492,7 @@
     ontouchcancel={mobileSwipe.reset}
     style="--print-cols: {dayCount};"
     class={cn(
-      "grid flex-1 min-h-0 grid-cols-1 overflow-auto pb-14 hover-scrollbar print:overflow-hidden print:pb-0 print:gap-2 print:[grid-template-columns:repeat(var(--print-cols),minmax(0,1fr))] sm:pb-0 md:grid-rows-[minmax(0,1fr)]",
+      "grid flex-1 min-h-0 grid-cols-1 overflow-auto pb-20 hover-scrollbar print:overflow-hidden print:pb-0 print:gap-2 print:[grid-template-columns:repeat(var(--print-cols),minmax(0,1fr))] sm:pb-0 md:grid-rows-[minmax(0,1fr)]",
       uiStore.isMobile && !isPrintMode && "touch-pan-y overflow-x-hidden",
       isPaper ? "gap-4 sm:gap-5" : "gap-3",
       DESKTOP_GRID_COLS[dayCount] ?? "md:grid-cols-7",
