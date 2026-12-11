@@ -1,238 +1,54 @@
 import { isTauriRuntime } from '$lib/db';
-import { isAccentColorId, type AccentColorId } from '$lib/domain/colors';
+import type { AccentColorId } from '$lib/domain/colors';
 import { todayDateKey, type TimeFormat } from '$lib/domain/dates';
 import type { LayoutMode, TaskKind, WeekViewMode } from '$lib/domain/types';
-import { isSupportedLocale, type Locale } from '$lib/i18n';
+import type { Locale } from '$lib/i18n';
+import {
+	applyAccentColorAttribute,
+	applyImportedPreferences,
+	applyZoomLevel,
+	clampZoomLevel,
+	isValidTimeString,
+	loadAccentColor,
+	loadBoardColumnsCount,
+	loadBoardColumnsMode,
+	loadBoolean,
+	loadDailyReminderTime,
+	loadHour,
+	loadMobileListScope,
+	loadSplitRatio,
+	loadTimeFormat,
+	loadUiStyle,
+	loadVisibleDays,
+	loadWeekStartsOn,
+	loadWeekViewMode,
+	loadZoomLevel,
+	readStorage,
+	syncAndroidSystemBars,
+	UI_STORAGE_KEYS as KEYS,
+	writeStorage,
+	ZOOM_MAX,
+	ZOOM_MIN,
+	ZOOM_STEP,
+	type AppPreferencesPayload,
+	type BoardColumnsMode,
+	type MobileTab,
+	type SettingsSectionId,
+	type UiStyle
+} from './ui/preferences';
 
-export type MobileTab = 'week' | 'lists';
-export type BoardColumnsMode = 'match_days' | 'custom';
-export type UiStyle = 'paper' | 'cards';
-export type SettingsSectionId =
-	| 'general'
-	| 'appearance'
-	| 'behavior'
-	| 'shortcuts'
-	| 'sync'
-	| 'ai'
-	| 'data'
-	| 'plus'
-	| 'about';
-
-export interface AppPreferencesPayload {
-	version: 1;
-	kind: 'weektodo-preferences';
-	exportedAt: number;
-	locale: Locale;
-	darkMode: boolean;
-	accentColor?: AccentColorId;
-	uiStyle?: UiStyle;
-	compactTasks?: boolean;
-	compactBlocks?: boolean;
-	weekStartsOn: 0 | 1;
-	visibleDays: number[];
-	weekViewMode: WeekViewMode;
-	boardColumnsMode?: BoardColumnsMode;
-	boardColumnsCount?: number;
-	blockStartHour: number;
-	blockEndHour: number;
-	timeFormat: TimeFormat;
-	autoRollover: boolean;
-	moveCompletedToBottom?: boolean;
-	hideCompleted?: boolean;
-	dragToSubtask?: boolean;
-	startupSummaryNotification?: boolean;
-	dailyReminderEnabled?: boolean;
-	dailyReminderTime?: string;
-	errorReportingEnabled?: boolean;
-	autoCheckUpdates?: boolean;
-	splitRatio: number;
-	zoomLevel?: number;
-}
-
-export const ZOOM_MIN = 70;
-export const ZOOM_MAX = 150;
-export const ZOOM_STEP = 5;
-
-export const NEW_SPACE_OPTION = '__new_space__';
-export const DEFAULT_SPACE_VALUE = '__principal__';
-
-const KEYS = {
-	autoRollover: 'weektodo_auto_rollover',
-	moveCompletedToBottom: 'weektodo_move_completed_to_bottom',
-	hideCompleted: 'weektodo_hide_completed',
-	dragToSubtask: 'weektodo_drag_to_subtask',
-	darkMode: 'weektodo_dark_mode',
-	accentColor: 'weektodo_accent_color',
-	uiStyle: 'weektodo_ui_style',
-	compactTasks: 'weektodo_compact_tasks',
-	compactBlocks: 'weektodo_compact_blocks',
-	weekStartsOn: 'weektodo_week_starts_on',
-	hideWeekends: 'weektodo_hide_weekends',
-	visibleDays: 'weektodo_visible_days',
-	weekViewMode: 'weektodo_week_view_mode',
-	mobileListScope: 'weektodo_mobile_list_scope',
-	boardColumnsMode: 'weektodo_board_columns_mode',
-	boardColumnsCount: 'weektodo_board_columns_count',
-	blockStartHour: 'weektodo_block_start_hour',
-	blockEndHour: 'weektodo_block_end_hour',
-	timeFormat: 'weektodo_time_format',
-	splitRatio: 'weektodo_split_ratio',
-	zoomLevel: 'weektodo_zoom_level',
-	startupSummaryNotification: 'weektodo_startup_summary_notif',
-	dailyReminderEnabled: 'weektodo_daily_reminder_enabled',
-	dailyReminderTime: 'weektodo_daily_reminder_time',
-	errorReportingEnabled: 'weektodo_error_reporting_enabled',
-	autoCheckUpdates: 'weektodo_auto_check_updates',
-	taskDetailExpanded: 'weektodo_task_detail_expanded',
-	onboardingCompleted: 'weektodo_onboarding_completed'
-} as const;
-
-function readStorage(key: string): string | null {
-	if (typeof localStorage === 'undefined') return null;
-	return localStorage.getItem(key);
-}
-
-function writeStorage(key: string, value: string): void {
-	if (typeof localStorage !== 'undefined') {
-		localStorage.setItem(key, value);
-	}
-}
-
-function loadBoolean(key: string, fallback: boolean): boolean {
-	const val = readStorage(key);
-	if (val === 'true') return true;
-	if (val === 'false') return false;
-	return fallback;
-}
-
-function loadWeekStartsOn(): 0 | 1 {
-	return readStorage(KEYS.weekStartsOn) === '0' ? 0 : 1;
-}
-
-function loadTimeFormat(): TimeFormat {
-	return readStorage(KEYS.timeFormat) === '12h' ? '12h' : '24h';
-}
-
-function loadAccentColor(): AccentColorId {
-	const val = readStorage(KEYS.accentColor);
-	return isAccentColorId(val) ? val : 'neutral';
-}
-
-function applyAccentColorAttribute(color: AccentColorId): void {
-	if (typeof document === 'undefined') return;
-	if (color === 'neutral') {
-		document.documentElement.removeAttribute('data-accent');
-	} else {
-		document.documentElement.setAttribute('data-accent', color);
-	}
-}
-
-function loadWeekViewMode(): WeekViewMode {
-	return readStorage(KEYS.weekViewMode) === 'blocks' ? 'blocks' : 'list';
-}
-
-function loadMobileListScope(): 'week' | 'day' {
-	return readStorage(KEYS.mobileListScope) === 'day' ? 'day' : 'week';
-}
-
-function loadUiStyle(): UiStyle {
-	return readStorage(KEYS.uiStyle) === 'cards' ? 'cards' : 'paper';
-}
-
-function loadBoardColumnsMode(): BoardColumnsMode {
-	return readStorage(KEYS.boardColumnsMode) === 'custom' ? 'custom' : 'match_days';
-}
-
-function loadBoardColumnsCount(): number {
-	const raw = readStorage(KEYS.boardColumnsCount);
-	if (raw === null) return 7;
-	const num = Number(raw);
-	if (!Number.isInteger(num) || num < 2 || num > 10) return 7;
-	return num;
-}
-
-function loadVisibleDays(): number[] {
-	const raw = readStorage(KEYS.visibleDays);
-	if (raw) {
-		try {
-			const parsed = JSON.parse(raw);
-			if (Array.isArray(parsed)) {
-				const valid = Array.from(
-					new Set(parsed.filter((d): d is number => Number.isInteger(d) && d >= 0 && d <= 6))
-				);
-				if (valid.length > 0) return valid;
-			}
-		} catch {
-		}
-	}
-	if (readStorage(KEYS.hideWeekends) === 'true') {
-		return [1, 2, 3, 4, 5];
-	}
-	return [0, 1, 2, 3, 4, 5, 6];
-}
-
-function isValidTimeString(value: unknown): value is string {
-	if (typeof value !== 'string') return false;
-	const match = /^(\d{2}):(\d{2})$/.exec(value.trim());
-	if (!match) return false;
-	const hour = Number(match[1]);
-	const minute = Number(match[2]);
-	return hour >= 0 && hour <= 23 && minute >= 0 && minute <= 59;
-}
-
-function loadDailyReminderTime(): string {
-	const raw = readStorage(KEYS.dailyReminderTime);
-	return isValidTimeString(raw) ? raw.trim() : '09:00';
-}
-
-function loadHour(key: string, fallback: number, min: number, max: number): number {
-	const raw = readStorage(key);
-	if (raw === null) return fallback;
-	const num = Number(raw);
-	if (!Number.isInteger(num) || num < min || num > max) return fallback;
-	return num;
-}
-
-function loadSplitRatio(): number {
-	const raw = readStorage(KEYS.splitRatio);
-	if (!raw) return 0.55;
-	const num = Number(raw);
-	if (Number.isNaN(num)) return 0.55;
-	return Math.min(0.75, Math.max(0.25, num));
-}
-
-function clampZoomLevel(level: number): number {
-	const rounded = Math.round(level / ZOOM_STEP) * ZOOM_STEP;
-	return Math.min(ZOOM_MAX, Math.max(ZOOM_MIN, rounded));
-}
-
-function syncAndroidSystemBars(isDark: boolean): void {
-	if (typeof window === 'undefined') return;
-	const bridge = (window as Window & { WeekToDoAndroid?: { setTheme?: (dark: boolean) => void } })
-		.WeekToDoAndroid;
-	bridge?.setTheme?.(isDark);
-}
-
-function loadZoomLevel(): number {
-	const raw = readStorage(KEYS.zoomLevel);
-	if (!raw) return 100;
-	const num = Number(raw);
-	if (!Number.isFinite(num)) return 100;
-	return clampZoomLevel(num);
-}
-
-function applyZoomLevel(level: number): void {
-	if (typeof document === 'undefined') return;
-	if (isTauriRuntime()) {
-		void import('@tauri-apps/api/webview')
-			.then(({ getCurrentWebview }) => getCurrentWebview().setZoom(level / 100))
-			.catch(() => {
-				document.documentElement.style.zoom = level === 100 ? '' : `${level}%`;
-			});
-		return;
-	}
-	document.documentElement.style.zoom = level === 100 ? '' : `${level}%`;
-}
+export {
+	DEFAULT_SPACE_VALUE,
+	NEW_SPACE_OPTION,
+	ZOOM_MAX,
+	ZOOM_MIN,
+	ZOOM_STEP,
+	type AppPreferencesPayload,
+	type BoardColumnsMode,
+	type MobileTab,
+	type SettingsSectionId,
+	type UiStyle
+} from './ui/preferences';
 
 class UiStore {
 	weekViewMode = $state<WeekViewMode>(loadWeekViewMode());
@@ -844,80 +660,13 @@ class UiStore {
 		};
 	}
 
+	setVisibleDays(days: number[]): void {
+		this.visibleDays = days;
+		writeStorage(KEYS.visibleDays, JSON.stringify(days));
+	}
+
 	importPreferences(rawText: string, setLocale: (locale: Locale) => void): void {
-		const parsed = JSON.parse(rawText) as Partial<AppPreferencesPayload>;
-		if (
-			!parsed ||
-			typeof parsed !== 'object' ||
-			parsed.kind !== 'weektodo-preferences' ||
-			parsed.version !== 1
-		) {
-			throw new Error('Archivo de configuración inválido.');
-		}
-		if (isSupportedLocale(parsed.locale)) {
-			setLocale(parsed.locale);
-		}
-		if (typeof parsed.darkMode === 'boolean') this.setDarkMode(parsed.darkMode);
-		if (isAccentColorId(parsed.accentColor)) this.setAccentColor(parsed.accentColor);
-		if (parsed.uiStyle === 'paper' || parsed.uiStyle === 'cards') this.setUiStyle(parsed.uiStyle);
-		if (typeof parsed.compactTasks === 'boolean') this.setCompactTasks(parsed.compactTasks);
-		if (typeof parsed.compactBlocks === 'boolean') this.setCompactBlocks(parsed.compactBlocks);
-		if (parsed.weekStartsOn === 0 || parsed.weekStartsOn === 1) {
-			this.setWeekStartsOn(parsed.weekStartsOn);
-		}
-		if (Array.isArray(parsed.visibleDays)) {
-			const valid = Array.from(
-				new Set(
-					parsed.visibleDays.filter((d): d is number => Number.isInteger(d) && d >= 0 && d <= 6)
-				)
-			);
-			if (valid.length > 0) {
-				this.visibleDays = valid;
-				writeStorage(KEYS.visibleDays, JSON.stringify(valid));
-			}
-		}
-		if (parsed.weekViewMode === 'list' || parsed.weekViewMode === 'blocks') {
-			this.setWeekViewMode(parsed.weekViewMode);
-		}
-		if (parsed.boardColumnsMode === 'match_days' || parsed.boardColumnsMode === 'custom') {
-			this.setBoardColumnsMode(parsed.boardColumnsMode);
-		}
-		if (typeof parsed.boardColumnsCount === 'number' && Number.isFinite(parsed.boardColumnsCount)) {
-			this.setBoardColumnsCount(parsed.boardColumnsCount);
-		}
-		if (typeof parsed.blockStartHour === 'number') this.setBlockStartHour(parsed.blockStartHour);
-		if (typeof parsed.blockEndHour === 'number') this.setBlockEndHour(parsed.blockEndHour);
-		if (parsed.timeFormat === '24h' || parsed.timeFormat === '12h') {
-			this.setTimeFormat(parsed.timeFormat);
-		}
-		if (typeof parsed.autoRollover === 'boolean') this.setAutoRollover(parsed.autoRollover);
-		if (typeof parsed.moveCompletedToBottom === 'boolean') {
-			this.setMoveCompletedToBottom(parsed.moveCompletedToBottom);
-		}
-		if (typeof parsed.hideCompleted === 'boolean') {
-			this.setHideCompleted(parsed.hideCompleted);
-		}
-		if (typeof parsed.dragToSubtask === 'boolean') {
-			this.setDragToSubtask(parsed.dragToSubtask);
-		}
-		if (typeof parsed.dailyReminderEnabled === 'boolean') {
-			this.setDailyReminderEnabled(parsed.dailyReminderEnabled);
-		}
-		if (isValidTimeString(parsed.dailyReminderTime)) {
-			this.setDailyReminderTime(parsed.dailyReminderTime);
-		}
-		if (typeof parsed.errorReportingEnabled === 'boolean') {
-			this.setErrorReportingEnabled(parsed.errorReportingEnabled);
-		}
-		if (typeof parsed.autoCheckUpdates === 'boolean') {
-			this.setAutoCheckUpdates(parsed.autoCheckUpdates);
-		}
-		if (typeof parsed.splitRatio === 'number' && Number.isFinite(parsed.splitRatio)) {
-			this.setSplitRatio(parsed.splitRatio);
-		}
-		if (typeof parsed.zoomLevel === 'number' && Number.isFinite(parsed.zoomLevel)) {
-			this.setZoomLevel(parsed.zoomLevel);
-		}
+		applyImportedPreferences(rawText, this, setLocale);
 	}
 
 	resetPreferences(): void {
