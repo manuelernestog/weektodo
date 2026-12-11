@@ -1,18 +1,15 @@
 <script lang="ts">
 	import { getContext, onMount } from 'svelte';
-	import AddKindToggle from '$lib/components/tasks/AddKindToggle.svelte';
-	import TaskItem from '$lib/components/tasks/TaskItem.svelte';
-	import { computeBlockLayouts, type BlockLayout } from '$lib/domain/block-layout';
-	import { formatHourLabel } from '$lib/domain/dates';
-	import { createHorizontalSwipeHandler } from '$lib/domain/touch-swipe';
 	import type { Task } from '$lib/domain/types';
-	import { t } from '$lib/i18n';
 	import { plannerStore } from '$lib/stores/planner.svelte';
 	import { uiStore } from '$lib/stores/ui.svelte';
-	import { cn, focusOnMount } from '$lib/utils';
-	import DayHeaderTitle from './DayHeaderTitle.svelte';
-	import MobileDayStrip from './MobileDayStrip.svelte';
-	import TimeBlockCard from './TimeBlockCard.svelte';
+	import WeekBlocksDesktopGrid from './WeekBlocksDesktopGrid.svelte';
+	import WeekBlocksMobileDay from './WeekBlocksMobileDay.svelte';
+	import {
+		buildDayBlockDataByDate,
+		computeEffectiveEndHour,
+		computeEffectiveStartHour
+	} from './week-blocks-helpers';
 
 	const HOUR_HEIGHT_PX = 48;
 	const MOBILE_HOUR_HEIGHT_PX = 48;
@@ -26,7 +23,6 @@
 	let creatingSlot = $state<{ dateKey: string; startMinute: number } | null>(null);
 	let newBlockTitle = $state('');
 	let showCompletedByDay = $state<Record<string, boolean>>({});
-	let dayTransitionDirection = $state<-1 | 0 | 1>(0);
 
 	let resizingBlockId = $state<string | null>(null);
 	let resizeEdge = $state<'top' | 'bottom' | null>(null);
@@ -78,63 +74,15 @@
 		}
 		return days.find((d) => d.isToday) ?? days[0];
 	});
-	const dayTransitionClass = $derived(
-		dayTransitionDirection > 0
-			? 'week-enter-next'
-			: dayTransitionDirection < 0
-				? 'week-enter-prev'
-				: ''
+
+	const dayBlockDataByDate = $derived(
+		buildDayBlockDataByDate(
+			plannerStore.weekDays,
+			(dateKey) => plannerStore.getRootTasksForDay(dateKey),
+			uiStore.hideCompleted,
+			showCompletedByDay
+		)
 	);
-	function isTaskVisible(task: Task, dateKey: string): boolean {
-		return (
-			!uiStore.hideCompleted ||
-			Boolean(showCompletedByDay[dateKey]) ||
-			task.kind === 'event' ||
-			!task.completed
-		);
-	}
-
-	type DayBlockData = {
-		rootTasks: Task[];
-		completableCount: number;
-		completedCount: number;
-		untimed: Task[];
-		timed: Task[];
-		layouts: Map<string, BlockLayout>;
-	};
-
-	const dayBlockDataByDate = $derived.by(() => {
-		const map = new Map<string, DayBlockData>();
-		for (const d of plannerStore.weekDays) {
-			const rootTasks = plannerStore.getRootTasksForDay(d.dateKey);
-			let completableCount = 0;
-			let completedCount = 0;
-			const untimed: Task[] = [];
-			const timed: Task[] = [];
-			for (const t of rootTasks) {
-				if (t.kind !== 'event') {
-					completableCount++;
-					if (t.completed) completedCount++;
-				}
-				if (isTaskVisible(t, d.dateKey)) {
-					if (t.startMinute === null) {
-						untimed.push(t);
-					} else {
-						timed.push(t);
-					}
-				}
-			}
-			map.set(d.dateKey, {
-				rootTasks,
-				completableCount,
-				completedCount,
-				untimed,
-				timed,
-				layouts: computeBlockLayouts(timed)
-			});
-		}
-		return map;
-	});
 
 	const maxUntimedRows = $derived.by(() => {
 		let max = 1;
@@ -143,38 +91,28 @@
 		}
 		return max;
 	});
-	const effectiveStartHour = $derived.by(() => {
-		let minHour = uiStore.blockStartHour;
-		for (const t of plannerStore.weekTasks) {
-			if (
-				t.parentId === null &&
-				t.startMinute !== null &&
-				t.scheduledDate &&
-				isTaskVisible(t, t.scheduledDate)
-			) {
-				minHour = Math.min(minHour, Math.floor(t.startMinute / 60));
-			}
-		}
-		return Math.max(0, minHour);
-	});
-	const effectiveEndHour = $derived.by(() => {
-		let maxHour = uiStore.blockEndHour;
-		for (const t of plannerStore.weekTasks) {
-			if (
-				t.parentId === null &&
-				t.startMinute !== null &&
-				t.scheduledDate &&
-				isTaskVisible(t, t.scheduledDate)
-			) {
-				const dur = t.durationMinutes && t.durationMinutes > 0 ? t.durationMinutes : 60;
-				const endHour = Math.floor(Math.max(t.startMinute, t.startMinute + dur - 1) / 60);
-				maxHour = Math.max(maxHour, endHour);
-			}
-		}
-		return Math.min(23, Math.max(effectiveStartHour, maxHour));
-	});
+	const effectiveStartHour = $derived(
+		computeEffectiveStartHour(
+			plannerStore.weekTasks,
+			uiStore.blockStartHour,
+			uiStore.hideCompleted,
+			showCompletedByDay
+		)
+	);
+	const effectiveEndHour = $derived(
+		computeEffectiveEndHour(
+			plannerStore.weekTasks,
+			uiStore.blockEndHour,
+			effectiveStartHour,
+			uiStore.hideCompleted,
+			showCompletedByDay
+		)
+	);
 	const hours = $derived(
-		Array.from({ length: effectiveEndHour - effectiveStartHour + 1 }, (_, i) => effectiveStartHour + i)
+		Array.from(
+			{ length: effectiveEndHour - effectiveStartHour + 1 },
+			(_, i) => effectiveStartHour + i
+		)
 	);
 	const showNowLine = $derived(
 		nowMinutes >= effectiveStartHour * 60 && nowMinutes <= (effectiveEndHour + 1) * 60
@@ -182,6 +120,9 @@
 	const nowLineTopPx = $derived(((nowMinutes - effectiveStartHour * 60) / 60) * desktopHourHeight);
 	const nowLineMobileTopPx = $derived(
 		((nowMinutes - effectiveStartHour * 60) / 60) * mobileHourHeight
+	);
+	const activeSlotTarget = $derived(
+		dragOverSlot ?? (uiStore.touchDropTarget?.type === 'slot' ? uiStore.touchDropTarget : null)
 	);
 
 	async function handleTaskDrop(
@@ -197,13 +138,6 @@
 		await plannerStore.moveTaskToDay(taskId, scheduledDate, startMinute);
 	}
 
-	function resolveSlotStartMinute(event: MouseEvent | DragEvent, hour: number): number {
-		if (uiStore.compactBlocks) return hour * 60;
-		const rect = (event.currentTarget as HTMLElement).getBoundingClientRect();
-		const offsetY = event.clientY - rect.top;
-		return offsetY >= rect.height / 2 ? hour * 60 + 30 : hour * 60;
-	}
-
 	function openSlotInput(dateKey: string, startMinute: number) {
 		if (creatingSlot?.dateKey === dateKey && creatingSlot?.startMinute === startMinute) return;
 		creatingSlot = { dateKey, startMinute };
@@ -217,7 +151,13 @@
 		creatingSlot = null;
 		newBlockTitle = '';
 		if (!title) return;
-		await plannerStore.createTimedBlock(target.dateKey, target.startMinute, title, 60, uiStore.addKind);
+		await plannerStore.createTimedBlock(
+			target.dateKey,
+			target.startMinute,
+			title,
+			60,
+			uiStore.addKind
+		);
 	}
 
 	async function submitSlotInput(event: SubmitEvent) {
@@ -305,8 +245,7 @@
 		const id = resizingBlockId;
 		const nextStart = resizePreviewStart ?? resizeInitialStart;
 		const nextDuration = resizePreviewDuration ?? resizeInitialDuration;
-		const changed =
-			nextStart !== resizeInitialStart || nextDuration !== resizeInitialDuration;
+		const changed = nextStart !== resizeInitialStart || nextDuration !== resizeInitialDuration;
 
 		resizingBlockId = null;
 		resizeEdge = null;
@@ -340,9 +279,7 @@
 	let touchDragDateKey = '';
 
 	function preventTouchScroll(event: TouchEvent) {
-		if (touchDragBlockId) {
-			event.preventDefault();
-		}
+		if (touchDragBlockId) event.preventDefault();
 	}
 
 	function removeTouchScrollLock() {
@@ -366,7 +303,8 @@
 		touchDragStartX = event.clientX;
 		touchDragStartY = event.clientY;
 		touchDragInitialStart = block.startMinute;
-		touchDragDuration = block.durationMinutes && block.durationMinutes > 0 ? block.durationMinutes : 60;
+		touchDragDuration =
+			block.durationMinutes && block.durationMinutes > 0 ? block.durationMinutes : 60;
 		touchDragHourHeight = hourHeightPx;
 		touchDragDateKey = block.scheduledDate ?? selectedMobileDay?.dateKey ?? '';
 		const targetEl = event.currentTarget as HTMLElement | null;
@@ -501,66 +439,14 @@
 		if (resizingBlockId === block.id || touchDragBlockId === block.id || justResized) return;
 		uiStore.openTaskDetail(block.id);
 	}
-
-	const mobileSwipe = createHorizontalSwipeHandler({
-		isBlocked: () =>
-			Boolean(resizingBlockId || touchDragBlockId || creatingSlot || uiStore.touchDropTarget),
-		onSwipe: (direction) => {
-			void stepMobileDay(direction);
-		}
-	});
-
-	function selectMobileDay(dateKey: string) {
-		const days = plannerStore.weekDays;
-		const currentIdx = selectedMobileDay
-			? days.findIndex((d) => d.dateKey === selectedMobileDay.dateKey)
-			: -1;
-		const targetIdx = days.findIndex((d) => d.dateKey === dateKey);
-		if (currentIdx !== -1 && targetIdx !== -1 && targetIdx !== currentIdx) {
-			dayTransitionDirection = targetIdx > currentIdx ? 1 : -1;
-		} else {
-			dayTransitionDirection = 0;
-		}
-		uiStore.setMobileBlocksDateKey(dateKey);
-	}
-
-	async function stepMobileDay(delta: -1 | 1) {
-		const days = plannerStore.weekDays;
-		if (days.length === 0 || !selectedMobileDay) return;
-		const idx = days.findIndex((d) => d.dateKey === selectedMobileDay.dateKey);
-		const nextIdx = idx + delta;
-		if (nextIdx >= 0 && nextIdx < days.length) {
-			dayTransitionDirection = delta;
-			uiStore.setMobileBlocksDateKey(days[nextIdx].dateKey);
-			return;
-		}
-		dayTransitionDirection = 0;
-		if (nextIdx < 0) {
-			await plannerStore.prevWeek();
-			const prevDays = plannerStore.weekDays;
-			if (prevDays.length > 0) {
-				uiStore.setMobileBlocksDateKey(prevDays[prevDays.length - 1].dateKey);
-			}
-			return;
-		}
-		await plannerStore.nextWeek();
-		const nextDays = plannerStore.weekDays;
-		if (nextDays.length > 0) {
-			uiStore.setMobileBlocksDateKey(nextDays[0].dateKey);
-		}
-	}
 </script>
 
 <svelte:window
 	onpointermove={(e) => {
-		if (resizingBlockId || touchDragPending || touchDragBlockId) {
-			handlePointerMove(e);
-		}
+		if (resizingBlockId || touchDragPending || touchDragBlockId) handlePointerMove(e);
 	}}
 	onmousemove={(e) => {
-		if (resizingBlockId && !resizeStartedByPointer) {
-			handlePointerMove(e);
-		}
+		if (resizingBlockId && !resizeStartedByPointer) handlePointerMove(e);
 	}}
 	onpointerup={() => {
 		if (resizingBlockId || touchDragPending || touchDragBlockId) {
@@ -569,9 +455,7 @@
 		}
 	}}
 	onmouseup={() => {
-		if (resizingBlockId && !resizeStartedByPointer) {
-			void finishResize();
-		}
+		if (resizingBlockId && !resizeStartedByPointer) void finishResize();
 	}}
 	onpointercancel={(e) => {
 		if (e.pointerType !== 'mouse' && (resizingBlockId || touchDragPending || touchDragBlockId)) {
@@ -589,592 +473,89 @@
 
 {#if uiStore.isMobile && !isPrintMode}
 	{#if selectedMobileDay}
-		{@const mDay = selectedMobileDay}
-		{@const mData = dayBlockDataByDate.get(mDay.dateKey)}
-		{@const mCompletableCount = mData?.completableCount ?? 0}
-		{@const mCompleted = mData?.completedCount ?? 0}
-		{@const mUntimed = mData?.untimed ?? []}
-		{@const mTimed = mData?.timed ?? []}
-		{@const mLayouts = mData?.layouts ?? computeBlockLayouts([])}
-		<div class="flex flex-1 min-h-0 flex-col">
-		<MobileDayStrip
-			selectedDateKey={mDay.dateKey}
-			hasTasks={(dateKey) => {
-				const dayData = dayBlockDataByDate.get(dateKey);
-				return (dayData?.untimed.length ?? 0) + (dayData?.timed.length ?? 0) > 0;
+		<WeekBlocksMobileDay
+			{selectedMobileDay}
+			{dayBlockDataByDate}
+			{hours}
+			{mobileHourHeight}
+			{effectiveStartHour}
+			{nowMinutes}
+			{showNowLine}
+			{nowLineMobileTopPx}
+			{isPaper}
+			{isPrintMode}
+			{showCompletedByDay}
+			{creatingSlot}
+			{activeSlotTarget}
+			{newBlockTitle}
+			{resizingBlockId}
+			{resizePreviewStart}
+			{resizePreviewDuration}
+			{touchDragBlockId}
+			{touchDragPreviewStart}
+			{hoveringHandleBlockId}
+			onToggleShowCompleted={(dateKey) =>
+				(showCompletedByDay[dateKey] = !showCompletedByDay[dateKey])}
+			onCancelPendingTouchDrag={cancelPendingTouchDrag}
+			onOpenSlotInput={openSlotInput}
+			onCommitSlotInput={() => void commitSlotInput()}
+			onSubmitSlotInput={(e) => void submitSlotInput(e)}
+			onSlotKeydown={handleSlotKeydown}
+			onNewBlockTitleChange={(val) => (newBlockTitle = val)}
+			onHandleEnter={(id) => (hoveringHandleBlockId = id)}
+			onHandleLeave={(id) => {
+				if (hoveringHandleBlockId === id) hoveringHandleBlockId = null;
 			}}
-			onSelectDay={selectMobileDay}
+			onStartResize={startResize}
+			onTouchDragStart={startTouchDrag}
+			onDragStart={handleBlockDragStart}
+			onBlockClick={handleBlockClick}
+			onOpenLinked={handleOpenLinked}
 		/>
-
-		<div
-			role="region"
-			aria-label={`${mDay.weekdayLabel} ${mDay.dayNumber}`}
-			ontouchstart={mobileSwipe.onTouchStart}
-			ontouchmove={mobileSwipe.onTouchMove}
-			ontouchend={mobileSwipe.onTouchEnd}
-			ontouchcancel={mobileSwipe.reset}
-			onscroll={() => cancelPendingTouchDrag()}
-			class={cn('hover-scrollbar flex-1 min-h-0 overflow-x-hidden overflow-y-auto touch-pan-y px-4 pb-14', isPaper ? 'pt-5' : 'pt-3')}
-		>
-			{#key mDay.dateKey}
-			<div
-				class={cn(
-					'flex flex-col',
-					dayTransitionClass,
-					!isPaper && 'rounded-xl border border-border/80 bg-card p-3 shadow-xs'
-				)}
-			>
-				<div
-					class={cn(
-						'flex items-center justify-between border-b pb-2',
-						isPaper && 'px-1.5',
-						!isPrintMode && mDay.isToday ? 'border-foreground' : 'border-(--paper-line)'
-					)}
-				>
-					<DayHeaderTitle day={mDay} useHeading={true} />
-					{#if !uiStore.hideCompleted}
-						<span data-print-task-count class="font-mono text-xs text-muted-foreground tabular-nums">
-							{mCompleted}/{mCompletableCount}
-						</span>
-					{:else if mCompleted > 0}
-						{@const isPeeking = Boolean(showCompletedByDay[mDay.dateKey])}
-						<button
-							type="button"
-							data-print-hide
-							title={t(isPeeking ? 'hideCompleted' : 'showCompleted')}
-							onclick={() => (showCompletedByDay[mDay.dateKey] = !isPeeking)}
-							class={cn(
-								'inline-flex items-center rounded px-1 py-0.5 font-mono text-xs tabular-nums hover:bg-accent hover:text-foreground cursor-pointer print:hidden',
-								isPeeking ? 'bg-accent text-foreground' : 'text-muted-foreground'
-							)}
-						>
-							{mCompleted} ✓
-						</button>
-					{/if}
-				</div>
-
-				{#if mUntimed.length > 0 || touchDragBlockId || uiStore.touchDropTarget}
-					{@const isUntimedDropActive =
-						uiStore.touchDropTarget?.type === 'day' &&
-						uiStore.touchDropTarget.untimed &&
-						uiStore.touchDropTarget.dateKey === mDay.dateKey}
-					<div
-						data-print-task
-						data-drop-untimed-day={mDay.dateKey}
-						class={cn(
-							'flex items-start border-b border-(--paper-line) transition-colors',
-							!isPaper && 'py-2',
-							isUntimedDropActive && 'rounded-md bg-primary/10 ring-1 ring-inset ring-primary/35'
-						)}
-					>
-						<span
-							class={cn(
-								'w-12 shrink-0 pr-2 text-right text-[11px] text-muted-foreground',
-								isPaper ? 'pt-2.5' : 'pt-1'
-							)}
-						>
-							{t('untimed')}
-						</span>
-						<div class={cn('min-w-0 flex-1', isPaper ? 'divide-y divide-(--paper-line)' : 'space-y-1')}>
-							{#if mUntimed.length > 0}
-								{#each mUntimed as task (task.id)}
-									<TaskItem
-										{task}
-										subtasks={plannerStore.getSubtasksFromCache(task.id)}
-										compact={true}
-									/>
-								{/each}
-							{:else}
-								<div class={cn('min-h-6 rounded border border-dashed border-border/60', isPaper && 'my-1')}></div>
-							{/if}
-						</div>
-					</div>
-				{/if}
-
-				<div class="relative mt-1 flex">
-					<div class="w-12 shrink-0 pr-2 select-none">
-						{#each hours as hour (hour)}
-							<div
-								style="height: {mobileHourHeight}px;"
-								class="whitespace-nowrap pt-0.5 text-right font-mono text-[11px] text-muted-foreground tabular-nums"
-							>
-								{formatHourLabel(hour, uiStore.timeFormat)}
-							</div>
-						{/each}
-					</div>
-
-					<div class="relative flex-1">
-						{#each hours as hour (hour)}
-							{@const isCreatingHere =
-								creatingSlot?.dateKey === mDay.dateKey &&
-								Math.floor(creatingSlot.startMinute / 60) === hour}
-							{@const creatingIsBottomHalf = isCreatingHere && creatingSlot!.startMinute % 60 === 30}
-							{@const activeSlotTarget =
-								dragOverSlot ??
-								(uiStore.touchDropTarget?.type === 'slot' ? uiStore.touchDropTarget : null)}
-							{@const isDragOverHere =
-								activeSlotTarget?.dateKey === mDay.dateKey &&
-								Math.floor(activeSlotTarget.startMinute / 60) === hour}
-							{@const dragOverIsBottomHalf =
-								isDragOverHere && activeSlotTarget!.startMinute % 60 === 30}
-							<div
-								role="button"
-								tabindex="-1"
-								aria-label={`${mDay.dateKey} ${hour}:00`}
-								data-drop-slot-date={mDay.dateKey}
-								data-drop-slot-hour={hour}
-								style="height: {mobileHourHeight}px;"
-								onclick={(e) => openSlotInput(mDay.dateKey, resolveSlotStartMinute(e, hour))}
-								onkeydown={(e) => {
-									if (!isCreatingHere && (e.key === 'Enter' || e.key === ' ')) {
-										e.preventDefault();
-										openSlotInput(mDay.dateKey, hour * 60);
-									}
-								}}
-								class={cn(
-									'relative border-b border-(--paper-line) transition-colors',
-									!isCreatingHere && 'hover:bg-muted/35',
-									isDragOverHere && uiStore.compactBlocks && 'bg-primary/15'
-								)}
-							>
-								{#if isDragOverHere && !uiStore.compactBlocks}
-									<div
-										aria-hidden="true"
-										class={cn(
-											'pointer-events-none absolute inset-x-0 h-1/2 bg-primary/15 transition-[top]',
-											dragOverIsBottomHalf ? 'top-1/2' : 'top-0'
-										)}
-									></div>
-								{/if}
-								{#if isCreatingHere}
-									<form
-										onsubmit={(e) => void submitSlotInput(e)}
-										class={cn(
-											uiStore.compactBlocks
-												? 'flex h-full items-center px-1 py-0.5'
-												: cn(
-														'absolute inset-x-0 z-30 flex h-1/2 items-center px-1 py-0.5',
-														creatingIsBottomHalf ? 'top-1/2' : 'top-0'
-													)
-										)}
-									>
-										<div class="flex h-full w-full items-center gap-1.5 rounded bg-background px-1.5 text-muted-foreground">
-											<AddKindToggle />
-											<input
-												type="text"
-												bind:value={newBlockTitle}
-												placeholder={t(uiStore.addKind === 'event' ? 'addEventPlaceholder' : 'addTaskPlaceholder')}
-												use:focusOnMount
-												onblur={() => void commitSlotInput()}
-												onkeydown={handleSlotKeydown}
-												class="h-full w-full bg-transparent text-sm text-foreground outline-none placeholder:text-muted-foreground/75"
-											/>
-										</div>
-									</form>
-								{/if}
-							</div>
-						{/each}
-
-						{#if mDay.isToday && showNowLine}
-							<div
-								data-print-hide
-								style="top: {nowLineMobileTopPx}px;"
-								class="pointer-events-none absolute inset-x-0 z-10 flex items-center"
-							>
-								<span class="-ml-1 size-2 rounded-full bg-primary"></span>
-								<span class="h-[1.5px] flex-1 bg-primary/80"></span>
-							</div>
-						{/if}
-
-						{#each mTimed as block (block.id)}
-							<TimeBlockCard
-								{block}
-								dayIsToday={mDay.isToday}
-								hourHeightPx={mobileHourHeight}
-								{effectiveStartHour}
-								{nowMinutes}
-								{isPaper}
-								isResizing={resizingBlockId === block.id || touchDragBlockId === block.id}
-								previewStart={resizingBlockId === block.id
-									? resizePreviewStart
-									: touchDragBlockId === block.id
-										? touchDragPreviewStart
-										: null}
-								previewDuration={resizingBlockId === block.id
-									? resizePreviewDuration
-									: touchDragBlockId === block.id
-										? block.durationMinutes
-										: null}
-								hoveringHandle={hoveringHandleBlockId === block.id}
-								layout={mLayouts.get(block.id)}
-								onHandleEnter={(id) => (hoveringHandleBlockId = id)}
-								onHandleLeave={(id) => {
-									if (hoveringHandleBlockId === id) hoveringHandleBlockId = null;
-								}}
-								onStartResize={startResize}
-								onTouchDragStart={startTouchDrag}
-								onDragStart={handleBlockDragStart}
-								onClick={handleBlockClick}
-								onOpenLinked={handleOpenLinked}
-							/>
-						{/each}
-					</div>
-				</div>
-			</div>
-			{/key}
-		</div>
-	</div>
 	{/if}
 {:else}
-<div
-	class={cn(
-		'hover-scrollbar flex flex-1 min-h-0 flex-col overflow-auto print:overflow-hidden',
-		!isPaper && 'rounded-xl border border-border/80 bg-card shadow-xs'
-	)}
->
-	<div
-		style="grid-template-columns: {timeGutterWidth} minmax(0, 1fr);"
-		class={cn('grid min-w-[680px]', !isPaper && 'border-b border-border/70')}
-	>
-		<div
-			class={cn(
-				'flex items-center whitespace-nowrap font-mono text-[10px] text-muted-foreground',
-				isPaper
-					? 'justify-end pb-2 pr-2'
-					: 'justify-center border-r border-border/50 px-1.5 py-2'
-			)}
-		>
-			{gmtLabel}
-		</div>
-		<div
-			style="grid-template-columns: repeat({dayCount}, minmax(0, 1fr));"
-			class={cn('grid', isPaper && 'gap-3')}
-		>
-			{#each plannerStore.weekDays as day (day.dateKey)}
-				{@const dayData = dayBlockDataByDate.get(day.dateKey)}
-				{@const dayCompletableCount = dayData?.completableCount ?? 0}
-				{@const completedCount = dayData?.completedCount ?? 0}
-				<div
-					class={cn(
-						'group/day flex items-center justify-between gap-1',
-						isPaper
-							? cn('border-b px-1.5 pb-2', !isPrintMode && day.isToday ? 'border-foreground' : 'border-(--paper-line)')
-							: cn(
-									'border-l border-border/40 px-2.5 py-2 first:border-l-0',
-									!isPrintMode && day.isToday && 'bg-muted/35'
-								)
-					)}
-				>
-					<DayHeaderTitle {day} />
-					{#if !uiStore.hideCompleted}
-						<span
-							data-print-task-count
-							class={cn(
-								'shrink-0 font-mono text-[11px] tabular-nums',
-								!isPrintMode && day.isToday ? 'font-medium text-foreground' : 'text-muted-foreground'
-							)}
-						>
-							{completedCount}/{dayCompletableCount}
-						</span>
-					{:else if completedCount > 0}
-						{@const isPeeking = Boolean(showCompletedByDay[day.dateKey])}
-						<button
-							type="button"
-							data-print-hide
-							title={t(isPeeking ? 'hideCompleted' : 'showCompleted')}
-							onclick={() => (showCompletedByDay[day.dateKey] = !isPeeking)}
-							class={cn(
-								'inline-flex shrink-0 items-center rounded px-1 py-0.5 font-mono text-[11px] tabular-nums transition-opacity hover:bg-accent hover:text-foreground cursor-pointer print:hidden',
-								isPeeking
-									? 'bg-accent text-foreground opacity-100'
-									: 'text-muted-foreground sm:opacity-0 sm:group-hover/day:opacity-100'
-							)}
-						>
-							{completedCount} ✓
-						</button>
-					{/if}
-				</div>
-			{/each}
-		</div>
-	</div>
-
-	<div
-		style="grid-template-columns: {timeGutterWidth} minmax(0, 1fr);"
-		class={cn(
-			'grid min-w-[680px] border-b',
-			isPaper ? 'border-(--paper-line)' : 'border-border/70 bg-muted/20'
-		)}
-	>
-		<div
-			class={cn(
-				'flex items-center text-[11px] text-muted-foreground',
-				isPaper
-					? 'justify-end py-1.5 pr-2'
-					: 'justify-center border-r border-border/50 px-1.5 py-1.5'
-			)}
-		>
-			{t('untimed')}
-		</div>
-		<div
-			style="grid-template-columns: repeat({dayCount}, minmax(0, 1fr));"
-			class={cn('grid', isPaper && 'gap-3')}
-		>
-			{#each plannerStore.weekDays as day (day.dateKey)}
-				{@const untimed = dayBlockDataByDate.get(day.dateKey)?.untimed ?? []}
-				<div
-					role="region"
-					aria-label={`${t('untimed')} ${day.weekdayLabel} ${day.dayNumber}`}
-					data-drop-untimed-day={day.dateKey}
-					ondragenter={(e) => {
-						if (!uiStore.draggingTaskId) return;
-						e.preventDefault();
-						if (e.dataTransfer) e.dataTransfer.dropEffect = 'move';
-						dragOverUntimedDay = day.dateKey;
-					}}
-					ondragover={(e) => {
-						if (!uiStore.draggingTaskId) return;
-						e.preventDefault();
-						if (e.dataTransfer) e.dataTransfer.dropEffect = 'move';
-						dragOverUntimedDay = day.dateKey;
-					}}
-					ondragleave={(e) => {
-						if (
-							e.currentTarget instanceof HTMLElement &&
-							e.currentTarget.contains(e.relatedTarget as Node | null)
-						) {
-							return;
-						}
-						if (dragOverUntimedDay === day.dateKey) dragOverUntimedDay = null;
-					}}
-					ondrop={(e) => {
-						dragOverUntimedDay = null;
-						void handleTaskDrop(e, day.dateKey, null);
-					}}
-					class={cn(
-						'min-h-7 transition-colors',
-						!isPaper && 'min-h-8 border-l border-border/40 px-1.5 py-1 first:border-l-0',
-						!isPaper && !isPrintMode && day.isToday && 'bg-muted/25',
-						(dragOverUntimedDay === day.dateKey ||
-							(uiStore.touchDropTarget?.type === 'day' &&
-								uiStore.touchDropTarget.untimed &&
-								uiStore.touchDropTarget.dateKey === day.dateKey)) &&
-							'rounded bg-primary/10'
-					)}
-				>
-					{#if isPaper}
-						<div class="flex flex-col">
-							{#each Array.from({ length: maxUntimedRows }, (_, i) => i) as rowIdx (rowIdx)}
-								{@const rowTask = untimed[rowIdx]}
-								<div
-									class={cn(
-										'flex h-7 items-center',
-										rowIdx < maxUntimedRows - 1 && 'border-b border-(--paper-line)'
-									)}
-								>
-									{#if rowTask}
-										<div data-print-task class="w-full min-w-0">
-											<TaskItem
-												task={rowTask}
-												subtasks={plannerStore.getSubtasksFromCache(rowTask.id)}
-												compact={true}
-											/>
-										</div>
-									{/if}
-								</div>
-							{/each}
-						</div>
-					{:else}
-						<div data-print-task class="space-y-0.5">
-							{#each untimed as task (task.id)}
-								<TaskItem
-									{task}
-									subtasks={plannerStore.getSubtasksFromCache(task.id)}
-									compact={true}
-								/>
-							{/each}
-						</div>
-					{/if}
-				</div>
-			{/each}
-		</div>
-	</div>
-
-	<div
-		style="grid-template-columns: {timeGutterWidth} minmax(0, 1fr);"
-		class="grid min-w-[680px] flex-1"
-	>
-		<div class={cn(isPaper ? 'pr-2' : 'divide-y divide-border/40 border-r border-border/50')}>
-			{#each hours as hour (hour)}
-				<div
-					style="height: {desktopHourHeight}px;"
-					class="whitespace-nowrap px-1 py-1 text-right font-mono text-[11px] text-muted-foreground tabular-nums"
-				>
-					{formatHourLabel(hour, uiStore.timeFormat)}
-				</div>
-			{/each}
-		</div>
-		<div
-			style="grid-template-columns: repeat({dayCount}, minmax(0, 1fr));"
-			class={cn('relative grid', isPaper && 'gap-3')}
-		>
-			{#if isPaper}
-				<div class="pointer-events-none absolute inset-0 flex flex-col" aria-hidden="true">
-					{#each hours as hour (hour)}
-						<div style="height: {desktopHourHeight}px;" class="border-b border-(--paper-line)"></div>
-					{/each}
-				</div>
-			{/if}
-
-			{#each plannerStore.weekDays as day (day.dateKey)}
-				{@const dayData = dayBlockDataByDate.get(day.dateKey)}
-				{@const timed = dayData?.timed ?? []}
-				{@const timedLayouts = dayData?.layouts ?? computeBlockLayouts([])}
-				<div
-					class={cn(
-						'relative',
-						!isPaper && 'divide-y divide-border/40 border-r border-border/40 last:border-r-0',
-						!isPaper && !isPrintMode && day.isToday && 'bg-muted/20'
-					)}
-				>
-					{#each hours as hour (hour)}
-						{@const isCreatingHere =
-							creatingSlot?.dateKey === day.dateKey &&
-							Math.floor(creatingSlot.startMinute / 60) === hour}
-						{@const creatingIsBottomHalf = isCreatingHere && creatingSlot!.startMinute % 60 === 30}
-						{@const activeSlotTarget =
-							dragOverSlot ??
-							(uiStore.touchDropTarget?.type === 'slot' ? uiStore.touchDropTarget : null)}
-						{@const isDragOverHere =
-							activeSlotTarget?.dateKey === day.dateKey &&
-							Math.floor(activeSlotTarget.startMinute / 60) === hour}
-						{@const dragOverIsBottomHalf =
-							isDragOverHere && activeSlotTarget!.startMinute % 60 === 30}
-						<div
-							role="button"
-							tabindex="-1"
-							aria-label={`${day.dateKey} ${hour}:00`}
-							data-drop-slot-date={day.dateKey}
-							data-drop-slot-hour={hour}
-							style="height: {desktopHourHeight}px;"
-							onclick={(e) => openSlotInput(day.dateKey, resolveSlotStartMinute(e, hour))}
-							onkeydown={(e) => {
-								if (!isCreatingHere && (e.key === 'Enter' || e.key === ' ')) {
-									e.preventDefault();
-									openSlotInput(day.dateKey, hour * 60);
-								}
-							}}
-							ondragenter={(e) => {
-								if (!uiStore.draggingTaskId) return;
-								e.preventDefault();
-								if (e.dataTransfer) e.dataTransfer.dropEffect = 'move';
-								const startMin = resolveSlotStartMinute(e, hour);
-								if (dragOverSlot?.dateKey !== day.dateKey || dragOverSlot?.startMinute !== startMin) {
-									dragOverSlot = { dateKey: day.dateKey, startMinute: startMin };
-								}
-							}}
-							ondragover={(e) => {
-								if (!uiStore.draggingTaskId) return;
-								e.preventDefault();
-								if (e.dataTransfer) e.dataTransfer.dropEffect = 'move';
-								const startMin = resolveSlotStartMinute(e, hour);
-								if (dragOverSlot?.dateKey !== day.dateKey || dragOverSlot?.startMinute !== startMin) {
-									dragOverSlot = { dateKey: day.dateKey, startMinute: startMin };
-								}
-							}}
-							ondragleave={() => {
-								if (isDragOverHere) dragOverSlot = null;
-							}}
-							ondrop={(e) => {
-								const startMin = resolveSlotStartMinute(e, hour);
-								dragOverSlot = null;
-								void handleTaskDrop(e, day.dateKey, startMin);
-							}}
-							class={cn(
-								'relative transition-colors',
-								!isCreatingHere && 'hover:bg-muted/35',
-								isDragOverHere && uiStore.compactBlocks && 'bg-primary/15'
-							)}
-						>
-							{#if isDragOverHere && !uiStore.compactBlocks}
-								<div
-									aria-hidden="true"
-									class={cn(
-										'pointer-events-none absolute inset-x-0 h-1/2 bg-primary/15 transition-[top]',
-										dragOverIsBottomHalf ? 'top-1/2' : 'top-0'
-									)}
-								></div>
-							{/if}
-							{#if isCreatingHere}
-								<form
-									onsubmit={(e) => void submitSlotInput(e)}
-									class={cn(
-										uiStore.compactBlocks
-											? 'px-1 py-0.5'
-											: cn(
-													'absolute inset-x-0 z-30 px-1 py-0.5',
-													creatingIsBottomHalf ? 'top-1/2' : 'top-0'
-												)
-									)}
-								>
-									<div
-										class={cn(
-											'flex items-center gap-1.5 rounded bg-background px-1.5 text-muted-foreground',
-											uiStore.compactBlocks ? 'h-6' : 'h-5'
-										)}
-									>
-										<AddKindToggle />
-										<input
-											type="text"
-											bind:value={newBlockTitle}
-											placeholder={t(uiStore.addKind === 'event' ? 'addEventPlaceholder' : 'addTaskPlaceholder')}
-											use:focusOnMount
-											onblur={() => void commitSlotInput()}
-											onkeydown={handleSlotKeydown}
-											class="h-full w-full bg-transparent text-xs text-foreground outline-none placeholder:text-muted-foreground/75"
-										/>
-									</div>
-								</form>
-							{/if}
-						</div>
-					{/each}
-
-					{#if day.isToday && showNowLine}
-						<div
-							data-print-hide
-							style="top: {nowLineTopPx}px;"
-							class="pointer-events-none absolute inset-x-0 z-10 flex items-center"
-						>
-							<span class="-ml-1 size-2 rounded-full bg-primary"></span>
-							<span class="h-[1.5px] flex-1 bg-primary/80"></span>
-						</div>
-					{/if}
-
-					{#each timed as block (block.id)}
-						<TimeBlockCard
-							{block}
-							dayIsToday={day.isToday}
-							hourHeightPx={desktopHourHeight}
-							{effectiveStartHour}
-							{nowMinutes}
-							{isPaper}
-							isResizing={resizingBlockId === block.id}
-							previewStart={resizePreviewStart}
-							previewDuration={resizePreviewDuration}
-							hoveringHandle={hoveringHandleBlockId === block.id}
-							layout={timedLayouts.get(block.id)}
-							onHandleEnter={(id) => (hoveringHandleBlockId = id)}
-							onHandleLeave={(id) => {
-								if (hoveringHandleBlockId === id) hoveringHandleBlockId = null;
-							}}
-							onStartResize={startResize}
-							onDragStart={handleBlockDragStart}
-							onClick={handleBlockClick}
-							onOpenLinked={handleOpenLinked}
-						/>
-					{/each}
-				</div>
-			{/each}
-		</div>
-	</div>
-</div>
+	<WeekBlocksDesktopGrid
+		{dayCount}
+		{timeGutterWidth}
+		{gmtLabel}
+		{dayBlockDataByDate}
+		{maxUntimedRows}
+		{hours}
+		{desktopHourHeight}
+		{effectiveStartHour}
+		{nowMinutes}
+		{showNowLine}
+		{nowLineTopPx}
+		{isPaper}
+		{isPrintMode}
+		{showCompletedByDay}
+		{dragOverUntimedDay}
+		{dragOverSlot}
+		{creatingSlot}
+		{activeSlotTarget}
+		{newBlockTitle}
+		{resizingBlockId}
+		{resizePreviewStart}
+		{resizePreviewDuration}
+		{hoveringHandleBlockId}
+		onToggleShowCompleted={(dateKey) =>
+			(showCompletedByDay[dateKey] = !showCompletedByDay[dateKey])}
+		onDragOverUntimedDayChange={(dateKey) => (dragOverUntimedDay = dateKey)}
+		onDragOverSlotChange={(slot) => (dragOverSlot = slot)}
+		onTaskDrop={(e, scheduledDate, startMinute) =>
+			void handleTaskDrop(e, scheduledDate, startMinute)}
+		onOpenSlotInput={openSlotInput}
+		onCommitSlotInput={() => void commitSlotInput()}
+		onSubmitSlotInput={(e) => void submitSlotInput(e)}
+		onSlotKeydown={handleSlotKeydown}
+		onNewBlockTitleChange={(val) => (newBlockTitle = val)}
+		onHandleEnter={(id) => (hoveringHandleBlockId = id)}
+		onHandleLeave={(id) => {
+			if (hoveringHandleBlockId === id) hoveringHandleBlockId = null;
+		}}
+		onStartResize={startResize}
+		onDragStart={handleBlockDragStart}
+		onBlockClick={handleBlockClick}
+		onOpenLinked={handleOpenLinked}
+	/>
 {/if}
