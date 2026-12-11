@@ -82,7 +82,26 @@
 	}
 
 	let recognition: SpeechRecognitionInstance | null = null;
+	let usingAndroidBridge = false;
+	let androidRestartTimer: ReturnType<typeof setTimeout> | null = null;
+	let androidSilenceTimer: ReturnType<typeof setTimeout> | null = null;
+	let androidDictatedAny = false;
 	let voiceBaseText = '';
+	const ANDROID_SILENCE_TIMEOUT_MS = 10_000;
+
+	type AndroidVoiceBridge = {
+		isVoiceAvailable?: () => boolean;
+		startVoiceInput?: (lang: string) => void;
+		restartVoiceInput?: (lang: string) => void;
+		stopVoiceInput?: (abort: boolean) => void;
+	};
+
+	function getAndroidVoiceBridge(): AndroidVoiceBridge | null {
+		if (typeof window === 'undefined') return null;
+		const bridge = (window as unknown as { WeekToDoAndroid?: AndroidVoiceBridge })
+			.WeekToDoAndroid;
+		return typeof bridge?.startVoiceInput === 'function' ? bridge : null;
+	}
 
 	function getSpeechRecognitionCtor(): (new () => SpeechRecognitionInstance) | null {
 		if (typeof window === 'undefined') return null;
@@ -102,10 +121,19 @@
 			typeof navigator !== 'undefined' &&
 			/Mac/i.test(navigator.platform || navigator.userAgent);
 		if (isMacDevTauri) return false;
+		if (getAndroidVoiceBridge()) return true;
+		// Android browsers without the native Tauri bridge stall on Web Speech API.
+		const isAndroid =
+			typeof navigator !== 'undefined' && /Android/i.test(navigator.userAgent);
+		if (isAndroid) return false;
 		return getSpeechRecognitionCtor() !== null;
 	}
 
-	const voiceAvailable = isVoiceInputAvailable();
+	let voiceAvailable = $state(false);
+	$effect(() => {
+		void uiStore.aiOpen;
+		voiceAvailable = isVoiceInputAvailable();
+	});
 
 	function resolveSpeechLang(): string {
 		const nav = typeof navigator !== 'undefined' ? navigator.language : '';
@@ -115,7 +143,55 @@
 		return i18n.locale;
 	}
 
+	function applyVoiceTranscript(transcript: string) {
+		const cleanTranscript = transcript.trimStart();
+		if (!cleanTranscript) {
+			promptInput = voiceBaseText;
+			return;
+		}
+		const needsSpace = voiceBaseText.length > 0 && !/\s$/.test(voiceBaseText);
+		promptInput = `${voiceBaseText}${needsSpace ? ' ' : ''}${cleanTranscript}`;
+		queueMicrotask(() => {
+			if (inputEl) {
+				inputEl.scrollTop = inputEl.scrollHeight;
+			}
+		});
+	}
+
+	function clearAndroidVoiceTimers() {
+		if (androidRestartTimer) {
+			clearTimeout(androidRestartTimer);
+			androidRestartTimer = null;
+		}
+		if (androidSilenceTimer) {
+			clearTimeout(androidSilenceTimer);
+			androidSilenceTimer = null;
+		}
+	}
+
+	function resetAndroidSilenceTimer() {
+		if (androidSilenceTimer) clearTimeout(androidSilenceTimer);
+		androidSilenceTimer = setTimeout(() => {
+			androidSilenceTimer = null;
+			if (!usingAndroidBridge) return;
+			const hadText = androidDictatedAny;
+			stopVoiceInput(true);
+			if (!hadText) {
+				voiceHint = t('aiVoiceNoSpeech');
+			}
+		}, ANDROID_SILENCE_TIMEOUT_MS);
+	}
+
 	function stopVoiceInput(abort = false) {
+		clearAndroidVoiceTimers();
+		if (usingAndroidBridge) {
+			usingAndroidBridge = false;
+			getAndroidVoiceBridge()?.stopVoiceInput?.(abort);
+		}
+		if (typeof window !== 'undefined') {
+			delete (window as unknown as { __weektodoAndroidVoice?: unknown })
+				.__weektodoAndroidVoice;
+		}
 		if (recognition) {
 			recognition.onresult = null;
 			recognition.onerror = null;
@@ -147,6 +223,69 @@
 			return;
 		}
 
+		const androidBridge = getAndroidVoiceBridge();
+		if (androidBridge?.startVoiceInput) {
+			voiceBaseText = promptInput;
+			usingAndroidBridge = true;
+			androidDictatedAny = false;
+			isListening = true;
+			resetAndroidSilenceTimer();
+			(
+				window as unknown as {
+					__weektodoAndroidVoice?: (type: string, payload: string | null) => void;
+				}
+			).__weektodoAndroidVoice = (type, payload) => {
+				if (!usingAndroidBridge) return;
+				if (type === 'start') {
+					isListening = true;
+				} else if (type === 'partial') {
+					if (payload) {
+						androidDictatedAny = true;
+						resetAndroidSilenceTimer();
+						applyVoiceTranscript(payload);
+					}
+				} else if (type === 'final') {
+					if (payload) {
+						androidDictatedAny = true;
+						resetAndroidSilenceTimer();
+						applyVoiceTranscript(payload);
+						voiceBaseText = promptInput;
+					}
+				} else if (type === 'error') {
+					if (payload === 'no-speech') return;
+					if (payload === 'aborted') {
+						stopVoiceInput(true);
+						return;
+					}
+					stopVoiceInput(true);
+					if (payload === 'unavailable') {
+						voiceHint = t('aiVoiceUnavailable');
+					} else {
+						inputEl?.focus();
+						voiceHint = t('aiVoiceDenied');
+					}
+				} else if (type === 'end') {
+					if (!usingAndroidBridge || !uiStore.aiOpen) {
+						isListening = false;
+						return;
+					}
+					if (androidRestartTimer) clearTimeout(androidRestartTimer);
+					androidRestartTimer = setTimeout(() => {
+						androidRestartTimer = null;
+						if (usingAndroidBridge && uiStore.aiOpen) {
+							if (typeof androidBridge.restartVoiceInput === 'function') {
+								androidBridge.restartVoiceInput(resolveSpeechLang());
+							} else {
+								androidBridge.startVoiceInput?.(resolveSpeechLang());
+							}
+						}
+					}, 120);
+				}
+			};
+			androidBridge.startVoiceInput(resolveSpeechLang());
+			return;
+		}
+
 		const RecognitionCtor = getSpeechRecognitionCtor();
 		if (!RecognitionCtor) {
 			inputEl?.focus();
@@ -156,7 +295,12 @@
 
 		const rec = new RecognitionCtor();
 		rec.lang = resolveSpeechLang();
-		rec.continuous = true;
+		// iOS Safari / mobile WebKit and Android Chrome fail or stall with continuous = true
+		const isMobileSpeech =
+			uiStore.isMobile ||
+			(typeof navigator !== 'undefined' &&
+				/iPhone|iPad|iPod|Android/i.test(navigator.userAgent));
+		rec.continuous = !isMobileSpeech;
 		rec.interimResults = true;
 		voiceBaseText = promptInput;
 
@@ -165,22 +309,13 @@
 			for (let i = 0; i < event.results.length; i++) {
 				const segment = event.results[i]?.[0]?.transcript ?? '';
 				if (segment) {
+					if (transcript && !/\s$/.test(transcript) && !/^\s/.test(segment)) {
+						transcript += ' ';
+					}
 					transcript += segment;
 				}
 			}
-			const cleanTranscript = transcript.trimStart();
-			if (!cleanTranscript) {
-				promptInput = voiceBaseText;
-				return;
-			}
-			const needsSpace =
-				voiceBaseText.length > 0 && !/\s$/.test(voiceBaseText);
-			promptInput = `${voiceBaseText}${needsSpace ? ' ' : ''}${cleanTranscript}`;
-			queueMicrotask(() => {
-				if (inputEl) {
-					inputEl.scrollTop = inputEl.scrollHeight;
-				}
-			});
+			applyVoiceTranscript(transcript);
 		};
 
 		rec.onerror = (event) => {
