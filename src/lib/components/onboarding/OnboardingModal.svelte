@@ -328,7 +328,7 @@
 				{/if}
 			</div>
 
-			<div class="flex items-center justify-between gap-2 border-t bg-muted/20 px-5 py-3.5">
+			<div class="flex flex-wrap items-center justify-between gap-2 border-t bg-muted/20 px-4 py-3 sm:px-5 sm:py-3.5">
 				{#if step === 0}
 					<Button
 						type="button"
@@ -379,7 +379,7 @@
 						<ArrowLeft class="size-3.5" />
 						<span>{t('onboardingBack')}</span>
 					</Button>
-					<div class="flex items-center gap-2">
+					<div class="flex flex-wrap items-center justify-end gap-2">
 						<Button
 							type="button"
 							variant="outline"

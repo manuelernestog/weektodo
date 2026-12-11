@@ -88,6 +88,7 @@
 			prepare: () => {
 				uiStore.closeTaskDetail();
 				uiStore.tourForceAddVisible = false;
+				uiStore.setMobileTab('lists');
 				uiStore.tourOpenDropdown = 'board';
 			}
 		},
