@@ -584,9 +584,9 @@
 	"tourStep6Title": "Zeitblöcke",
 	"tourStep6Desc": "Für detailliertere Planung wechseln Sie in die Zeitblock-Ansicht und organisieren Sie Ihren Tag Stunde für Stunde.",
 	"tourStep7Title": "Schnellsuche & KI",
-	"tourStep7Desc": "Finden Sie jede Aufgabe sofort mit der Schnellsuche (⌘K) oder öffnen Sie den optionalen KI-Assistenten.",
+	"tourStep7Desc": "Finden Sie jede Aufgabe sofort mit der Schnellsuche oder öffnen Sie den optionalen KI-Assistenten.",
 	"tourStep8Title": "Menü & Einstellungen",
-	"tourStep8Desc": "Drucken Sie Ihren Kalender, durchsuchen Sie das Archiv und konfigurieren Sie Sync, Backups, Designs und mehr.",
+	"tourStep8Desc": "Durchsuchen Sie das Archiv und konfigurieren Sie Sync, Backups, Designs und mehr.",
 	"errorReporting": "Fehlerberichte senden",
 	"errorReportingDesc": "Sendet automatisch Absturz- und Fehlerdiagnosen, um WeekToDo zu verbessern."
 }

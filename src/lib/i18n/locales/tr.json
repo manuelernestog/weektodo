@@ -584,9 +584,9 @@
 	"tourStep6Title": "Zaman Blokları",
 	"tourStep6Desc": "Daha ayrıntılı planlama için gününüzü saat saat düzenlemek üzere Zaman Blokları görünümüne geçin.",
 	"tourStep7Title": "Hızlı Arama ve Yapay Zeka",
-	"tourStep7Desc": "Hızlı Arama (⌘K) ile herhangi bir görevi anında bulun veya haftanızı düzenlemek için isteğe bağlı yapay zeka asistanını açın.",
+	"tourStep7Desc": "Hızlı Arama ile herhangi bir görevi anında bulun veya haftanızı düzenlemek için isteğe bağlı yapay zeka asistanını açın.",
 	"tourStep8Title": "Menü ve Ayarlar",
-	"tourStep8Desc": "Takviminizi yazdırın, arşivlenen öğelere göz atın ve cihazlar arası senkronizasyon, yedekler, temalar ve daha fazlasını yapılandırın.",
+	"tourStep8Desc": "Arşivlenen öğelere göz atın ve cihazlar arası senkronizasyon, yedekler, temalar ve daha fazlasını yapılandırın.",
 	"errorReporting": "Hata raporlarını gönder",
 	"errorReportingDesc": "WeekToDo’yu geliştirmeye yardımcı olmak için çökme ve hata tanılarını otomatik olarak gönderir."
 }

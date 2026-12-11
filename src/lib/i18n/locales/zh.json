@@ -584,9 +584,9 @@
 	"tourStep6Title": "时间块",
 	"tourStep6Desc": "如需更精细的安排，可切换至“时间块”视图，按小时规划您的每一天。",
 	"tourStep7Title": "快速搜索与 AI",
-	"tourStep7Desc": "使用快速搜索 (⌘K) 立即找到任何任务，或打开可选的 AI 助手帮您整理一周安排。",
+	"tourStep7Desc": "使用快速搜索立即找到任何任务，或打开可选的 AI 助手帮您整理一周安排。",
 	"tourStep8Title": "菜单与设置",
-	"tourStep8Desc": "打印日历、浏览已归档项目，并配置跨设备同步、备份、主题等更多功能。",
+	"tourStep8Desc": "浏览已归档项目，并配置跨设备同步、备份、主题等更多功能。",
 	"errorReporting": "发送错误报告",
 	"errorReportingDesc": "自动发送崩溃和错误诊断信息，以帮助改进 WeekToDo。"
 }

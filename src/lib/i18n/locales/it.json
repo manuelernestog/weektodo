@@ -584,9 +584,9 @@
 	"tourStep6Title": "Blocchi orari",
 	"tourStep6Desc": "Per una pianificazione più dettagliata, passa alla vista Blocchi orari e organizza la giornata ora per ora.",
 	"tourStep7Title": "Ricerca rapida e IA",
-	"tourStep7Desc": "Trova subito qualsiasi attività con la Ricerca rapida (⌘K), oppure apri l'assistente IA opzionale per organizzare la settimana.",
+	"tourStep7Desc": "Trova subito qualsiasi attività con la Ricerca rapida, oppure apri l’assistente IA opzionale per organizzare la settimana.",
 	"tourStep8Title": "Menu e Impostazioni",
-	"tourStep8Desc": "Stampa il calendario, esplora gli elementi archiviati e configura sincronizzazione, backup, temi e altro.",
+	"tourStep8Desc": "Esplora gli elementi archiviati e configura sincronizzazione, backup, temi e altro.",
 	"errorReporting": "Invia segnalazioni di errori",
 	"errorReportingDesc": "Invia automaticamente la diagnostica di arresti anomali ed errori per migliorare WeekToDo."
 }
