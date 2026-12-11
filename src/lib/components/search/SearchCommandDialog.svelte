@@ -7,6 +7,7 @@
 	import Search from 'lucide-svelte/icons/search';
 	import X from 'lucide-svelte/icons/x';
 	import type { SearchResults, SearchTaskMatch } from '$lib/db';
+	import { pushBackLayer } from '$lib/domain/back-navigation';
 	import { formatMinutes, todayDateKey } from '$lib/domain/dates';
 	import { formatRecurrenceSummary } from '$lib/domain/recurrence';
 	import type { RecurrenceRule, TaskList } from '$lib/domain/types';
@@ -142,6 +143,11 @@
 			uiStore.closeSearch();
 		}
 	}
+
+	$effect(() => {
+		if (!uiStore.searchOpen) return;
+		return pushBackLayer('search-dialog', () => uiStore.closeSearch());
+	});
 
 	function handleInputKeydown(event: KeyboardEvent) {
 		if (event.key === 'ArrowDown') {

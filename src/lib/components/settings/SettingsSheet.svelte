@@ -14,6 +14,7 @@
 	import { Button } from '$lib/components/ui/button';
 	import ConfirmDialog from '$lib/components/ui/ConfirmDialog.svelte';
 	import { APP_INFO } from '$lib/domain/app-info';
+	import { pushBackLayer } from '$lib/domain/back-navigation';
 	import { t, type TranslationKey } from '$lib/i18n';
 	import { plannerStore } from '$lib/stores/planner.svelte';
 	import { uiStore, type SettingsSectionId } from '$lib/stores/ui.svelte';
@@ -49,7 +50,13 @@
 	$effect(() => {
 		if (!uiStore.settingsOpen) {
 			confirmClearAllOpen = false;
+			return;
 		}
+		return pushBackLayer('settings-sheet', () => {
+			if (!confirmClearAllOpen) {
+				uiStore.closeSettings();
+			}
+		});
 	});
 
 	function handleWindowKeydown(event: KeyboardEvent) {

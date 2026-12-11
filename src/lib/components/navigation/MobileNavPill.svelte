@@ -7,6 +7,7 @@
 	import Kanban from 'lucide-svelte/icons/kanban';
 	import Search from 'lucide-svelte/icons/search';
 	import Sparkles from 'lucide-svelte/icons/sparkles';
+	import { pushBackLayer } from '$lib/domain/back-navigation';
 	import { t } from '$lib/i18n';
 	import { plannerStore } from '$lib/stores/planner.svelte';
 	import { uiStore } from '$lib/stores/ui.svelte';
@@ -44,6 +45,14 @@
 			mobilePlannerMenuOpen = false;
 			mobileBoardMenuOpen = false;
 		}
+	});
+
+	$effect(() => {
+		if (uiStore.tourOpen || (!mobilePlannerMenuOpen && !mobileBoardMenuOpen)) return;
+		return pushBackLayer('mobile-nav-menu', () => {
+			if (spaceMenuRef?.cancelInline()) return;
+			closeMenus();
+		});
 	});
 
 	function handleWindowPointerDown(event: PointerEvent) {

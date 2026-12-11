@@ -2,6 +2,7 @@
 	import Repeat from 'lucide-svelte/icons/repeat';
 	import X from 'lucide-svelte/icons/x';
 	import { Button } from '$lib/components/ui/button';
+	import { pushBackLayer } from '$lib/domain/back-navigation';
 	import { t } from '$lib/i18n';
 	import { plannerStore } from '$lib/stores/planner.svelte';
 	import { uiStore } from '$lib/stores/ui.svelte';
@@ -19,6 +20,11 @@
 			uiStore.clearRecurringDelete();
 		}
 	}
+
+	$effect(() => {
+		if (uiStore.pendingRecurringDeleteTaskId === null) return;
+		return pushBackLayer('recurring-delete', () => uiStore.clearRecurringDelete());
+	});
 </script>
 
 <svelte:window onkeydown={handleWindowKeydown} />

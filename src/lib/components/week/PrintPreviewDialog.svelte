@@ -12,6 +12,7 @@
 	import { Button } from '$lib/components/ui/button';
 	import WeekPanel from '$lib/components/week/WeekPanel.svelte';
 	import { isTauriRuntime } from '$lib/db';
+	import { pushBackLayer } from '$lib/domain/back-navigation';
 	import {
 		printPreparedView,
 		type PrintOrientation,
@@ -94,6 +95,11 @@
 			uiStore.closePrintPreview();
 		}
 	}
+
+	$effect(() => {
+		if (!uiStore.printPreviewOpen) return;
+		return pushBackLayer('print-preview', () => uiStore.closePrintPreview());
+	});
 
 	function startSplitResize(event: PointerEvent) {
 		event.preventDefault();

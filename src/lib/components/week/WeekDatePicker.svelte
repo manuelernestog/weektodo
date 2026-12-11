@@ -3,6 +3,7 @@
 	import ChevronLeft from 'lucide-svelte/icons/chevron-left';
 	import ChevronRight from 'lucide-svelte/icons/chevron-right';
 	import { Button } from '$lib/components/ui/button';
+	import { pushBackLayer } from '$lib/domain/back-navigation';
 	import {
 		formatMonthYear,
 		getMonthCalendarGrid,
@@ -80,6 +81,13 @@
 			open = false;
 		}
 	}
+
+	$effect(() => {
+		if (!open) return;
+		return pushBackLayer('week-date-picker', () => {
+			open = false;
+		});
+	});
 </script>
 
 <svelte:window onpointerdown={handleWindowPointerDown} onkeydown={handleWindowKeydown} />

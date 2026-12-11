@@ -1,5 +1,6 @@
 <script lang="ts">
 	import { Button } from '$lib/components/ui/button';
+	import { createBackLayerId, pushBackLayer } from '$lib/domain/back-navigation';
 	import { t } from '$lib/i18n';
 	import { cn } from '$lib/utils';
 
@@ -30,6 +31,15 @@
 		onCancel,
 		onConfirm
 	}: Props = $props();
+
+	const backLayerId = createBackLayerId('confirm-dialog');
+
+	$effect(() => {
+		if (!open) return;
+		return pushBackLayer(backLayerId, () => {
+			if (!busy) onCancel();
+		});
+	});
 
 	function handleWindowKeydown(event: KeyboardEvent) {
 		if (!open || busy || event.key !== 'Escape') return;

@@ -21,6 +21,7 @@
 	import { Button } from '$lib/components/ui/button';
 	import { Checkbox } from '$lib/components/ui/checkbox';
 	import { isTauriRuntime } from '$lib/db';
+	import { pushBackLayer } from '$lib/domain/back-navigation';
 	import { formatFriendlyDateLabel, getWeekDays, todayDateKey } from '$lib/domain/dates';
 	import { i18n, t } from '$lib/i18n';
 	import { aiStore } from '$lib/stores/ai.svelte';
@@ -440,6 +441,11 @@
 			uiStore.closeAi();
 		}
 	}
+
+	$effect(() => {
+		if (!uiStore.aiOpen) return;
+		return pushBackLayer('ai-drawer', () => uiStore.closeAi());
+	});
 
 	async function submitPrompt(raw?: string) {
 		if (isListening) stopVoiceInput();

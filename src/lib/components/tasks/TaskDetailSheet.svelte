@@ -20,6 +20,7 @@
 	import X from 'lucide-svelte/icons/x';
 	import LinkifiedText from '$lib/components/ui/LinkifiedText.svelte';
 	import TaskCheckbox from './TaskCheckbox.svelte';
+	import { pushBackLayer } from '$lib/domain/back-navigation';
 	import {
 		formatDurationLabel,
 		formatFriendlyDateLabel,
@@ -173,6 +174,23 @@
 				uiStore.taskDetailFocusSubtasks = false;
 			});
 		}
+	});
+
+	$effect(() => {
+		if (!task) return;
+		return pushBackLayer('task-detail', () => {
+			if (movePopoverOpen) {
+				movePopoverOpen = false;
+			} else if (moreMenuOpen) {
+				moreMenuOpen = false;
+			} else if (activePanel !== null) {
+				activePanel = null;
+			} else if (uiStore.canGoBackTaskDetail) {
+				uiStore.goBackTaskDetail();
+			} else {
+				uiStore.closeTaskDetail();
+			}
+		});
 	});
 
 	function handleWindowKeydown(event: KeyboardEvent) {

@@ -16,6 +16,7 @@
 		SelectTrigger
 	} from '$lib/components/ui/select';
 	import { ACCENT_COLORS } from '$lib/domain/colors';
+	import { pushBackLayer } from '$lib/domain/back-navigation';
 	import { WEEKDAY_TINY } from '$lib/domain/recurrence';
 	import { i18n, isSupportedLocale, LANGUAGE_OPTIONS, t } from '$lib/i18n';
 	import { plannerStore } from '$lib/stores/planner.svelte';
@@ -35,6 +36,7 @@
 	$effect(() => {
 		if (uiStore.onboardingOpen) {
 			step = 0;
+			return pushBackLayer('onboarding-modal', () => uiStore.completeOnboarding());
 		}
 	});
 

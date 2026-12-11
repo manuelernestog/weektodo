@@ -5,6 +5,7 @@
 	import X from 'lucide-svelte/icons/x';
 	import { onDestroy, tick } from 'svelte';
 	import { Button } from '$lib/components/ui/button';
+	import { pushBackLayer } from '$lib/domain/back-navigation';
 	import {
 		cleanupTourSampleData,
 		ensureTourSampleData,
@@ -304,6 +305,13 @@
 			goPrev();
 		}
 	}
+
+	$effect(() => {
+		if (!uiStore.tourOpen) return;
+		return pushBackLayer('interactive-tour', () => {
+			void restoreAndClose();
+		});
+	});
 
 	function schedulePositionUpdates() {
 		clearPositionTimers();

@@ -7,6 +7,7 @@
 	import Trash2 from 'lucide-svelte/icons/trash-2';
 	import X from 'lucide-svelte/icons/x';
 	import { Button } from '$lib/components/ui/button';
+	import { pushBackLayer } from '$lib/domain/back-navigation';
 	import { t } from '$lib/i18n';
 	import { plannerStore } from '$lib/stores/planner.svelte';
 	import { uiStore } from '$lib/stores/ui.svelte';
@@ -19,6 +20,7 @@
 	$effect(() => {
 		if (uiStore.archiveOpen) {
 			void plannerStore.refreshArchive();
+			return pushBackLayer('archive-dialog', () => uiStore.closeArchive());
 		} else {
 			searchQuery = '';
 		}

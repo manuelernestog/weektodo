@@ -16,6 +16,7 @@
 	import ToastHost from '$lib/components/ui/toast/ToastHost.svelte';
 	import PrintPreviewDialog from '$lib/components/week/PrintPreviewDialog.svelte';
 	import WeekPanel from '$lib/components/week/WeekPanel.svelte';
+	import { initBackNavigation } from '$lib/domain/back-navigation';
 	import { todayDateKey } from '$lib/domain/dates';
 	import { syncBackendErrorReporting } from '$lib/domain/error-reporting';
 	import {
@@ -133,10 +134,12 @@
 			cycleBoard(event.shiftKey ? -1 : 1);
 		};
 		window.addEventListener('keydown', handleBoardTabCapture, { capture: true });
+		const cleanupBackNavigation = initBackNavigation();
 		return () => {
 			clearInterval(timer);
 			clearInterval(syncTimer);
 			window.removeEventListener('keydown', handleBoardTabCapture, { capture: true });
+			cleanupBackNavigation();
 			mcpStore.destroy();
 		};
 	});

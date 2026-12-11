@@ -2,6 +2,7 @@
 	import Trash2 from 'lucide-svelte/icons/trash-2';
 	import X from 'lucide-svelte/icons/x';
 	import { Button } from '$lib/components/ui/button';
+	import { pushBackLayer } from '$lib/domain/back-navigation';
 	import { t } from '$lib/i18n';
 	import { plannerStore } from '$lib/stores/planner.svelte';
 	import { uiStore } from '$lib/stores/ui.svelte';
@@ -24,6 +25,13 @@
 			uiStore.clearDeleteSpace();
 		}
 	}
+
+	$effect(() => {
+		if (uiStore.pendingDeleteSpaceId === null) return;
+		return pushBackLayer('delete-space', () => {
+			if (!deleting) uiStore.clearDeleteSpace();
+		});
+	});
 
 	async function handleConfirmDelete() {
 		const spaceId = uiStore.pendingDeleteSpaceId;
