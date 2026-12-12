@@ -6719,7 +6719,7 @@ dependencies = [
 
 [[package]]
 name = "weektodo"
-version = "3.0.0-alpha.0"
+version = "3.0.0-0"
 dependencies = [
  "objc2-app-kit",
  "reqwest 0.12.28",

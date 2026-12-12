@@ -1,6 +1,6 @@
 [package]
 name = "weektodo"
-version = "3.0.0-alpha.0"
+version = "3.0.0-0"
 description = "Minimalist local-first weekly planner and time-blocker"
 authors = ["WeekToDo Contributors"]
 edition = "2021"
