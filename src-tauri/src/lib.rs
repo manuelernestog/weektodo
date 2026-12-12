@@ -167,6 +167,11 @@ pub fn run() {
 
             tray_builder.build(app)?;
 
+            #[cfg(all(desktop, not(target_os = "macos")))]
+            if let Some(window) = app.get_webview_window("main") {
+                let _ = window.set_decorations(false);
+            }
+
             if std::env::args().any(|arg| arg == "--autostart") {
                 if let Some(window) = app.get_webview_window("main") {
                     let _ = window.hide();

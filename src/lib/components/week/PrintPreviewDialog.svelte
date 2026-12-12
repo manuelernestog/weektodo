@@ -11,7 +11,7 @@
 	import ListsPanel from '$lib/components/lists/ListsPanel.svelte';
 	import { Button } from '$lib/components/ui/button';
 	import WeekPanel from '$lib/components/week/WeekPanel.svelte';
-	import { isTauriRuntime } from '$lib/db';
+	import WindowControls from '$lib/components/navigation/WindowControls.svelte';
 	import { pushBackLayer } from '$lib/domain/back-navigation';
 	import {
 		printPreparedView,
@@ -19,7 +19,7 @@
 		type PrintPaperSize
 	} from '$lib/domain/print';
 	import type { LayoutMode } from '$lib/domain/types';
-	import { handleOverlayWindowDrag } from '$lib/domain/window-drag';
+	import { handleOverlayWindowDrag, isMacDesktopPlatform } from '$lib/domain/window-drag';
 	import { t } from '$lib/i18n';
 	import { plannerStore } from '$lib/stores/planner.svelte';
 	import { uiStore } from '$lib/stores/ui.svelte';
@@ -27,9 +27,7 @@
 
 	setContext('printPreview', true);
 
-	const isMac =
-		typeof navigator !== 'undefined' && /Mac|iPhone|iPad/i.test(navigator.platform || navigator.userAgent);
-	const isMacDesktop = isTauriRuntime() && isMac;
+	const isMacDesktop = isMacDesktopPlatform();
 
 	const PAPER_DIMENSIONS: Record<PrintPaperSize, { w: number; h: number }> = {
 		a4: { w: 794, h: 1123 },
@@ -311,6 +309,7 @@
 				>
 					<X class="size-4" />
 				</Button>
+				<WindowControls />
 			</div>
 		</header>
 

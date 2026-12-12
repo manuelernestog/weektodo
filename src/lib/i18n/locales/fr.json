@@ -592,5 +592,8 @@
 	"dailyReminderNotif": "Rappel quotidien",
 	"dailyReminderNotifDesc": "Envoie un rappel à l’heure choisie, les jours visibles du planificateur, pour consulter votre planning.",
 	"dailyReminderTime": "Heure du rappel",
-	"dailyReminderBody": "Il est temps de consulter votre planificateur."
+	"dailyReminderBody": "Il est temps de consulter votre planificateur.",
+	"minimizeWindow": "Réduire",
+	"maximizeWindow": "Agrandir",
+	"restoreWindow": "Restaurer"
 }

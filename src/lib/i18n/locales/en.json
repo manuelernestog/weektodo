@@ -592,5 +592,8 @@
 	"dailyReminderNotif": "Daily reminder",
 	"dailyReminderNotifDesc": "Sends a reminder at your chosen time on visible planner days to check your schedule.",
 	"dailyReminderTime": "Reminder time",
-	"dailyReminderBody": "Time to check your planner."
+	"dailyReminderBody": "Time to check your planner.",
+	"minimizeWindow": "Minimize",
+	"maximizeWindow": "Maximize",
+	"restoreWindow": "Restore"
 }

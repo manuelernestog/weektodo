@@ -13,8 +13,11 @@
 	import Sparkles from 'lucide-svelte/icons/sparkles';
 	import { Button } from '$lib/components/ui/button';
 	import WeekDatePicker from '$lib/components/week/WeekDatePicker.svelte';
-	import { isTauriRuntime } from '$lib/db';
-	import { handleOverlayWindowDrag } from '$lib/domain/window-drag';
+	import {
+		handleOverlayWindowDrag,
+		isMacDesktopPlatform,
+		isMacPlatform
+	} from '$lib/domain/window-drag';
 	import { t } from '$lib/i18n';
 	import { plannerStore } from '$lib/stores/planner.svelte';
 	import { uiStore } from '$lib/stores/ui.svelte';
@@ -22,10 +25,10 @@
 	import MoreOptionsMenuContent from './MoreOptionsMenuContent.svelte';
 	import PlannerMenuContent from './PlannerMenuContent.svelte';
 	import SpaceMenuContent from './SpaceMenuContent.svelte';
+	import WindowControls from './WindowControls.svelte';
 
-	const isMac =
-		typeof navigator !== 'undefined' && /Mac|iPhone|iPad/i.test(navigator.platform || navigator.userAgent);
-	const isMacDesktop = isTauriRuntime() && isMac;
+	const isMac = isMacPlatform();
+	const isMacDesktop = isMacDesktopPlatform();
 	const modPrefix = isMac ? '⌘' : 'Ctrl+';
 
 	let plannerMenuOpen = $state(false);
@@ -376,5 +379,7 @@
 				<MoreOptionsMenuContent side="bottom" sideOffset={8} />
 			</DropdownMenu.Root>
 		</div>
+
+		<WindowControls />
 	</div>
 </header>

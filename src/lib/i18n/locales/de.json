@@ -592,5 +592,8 @@
 	"dailyReminderNotif": "Tägliche Erinnerung",
 	"dailyReminderNotifDesc": "Sendet zur gewählten Zeit an sichtbaren Planertagen eine Erinnerung, deinen Plan zu prüfen.",
 	"dailyReminderTime": "Erinnerungszeit",
-	"dailyReminderBody": "Zeit, deinen Planer zu prüfen."
+	"dailyReminderBody": "Zeit, deinen Planer zu prüfen.",
+	"minimizeWindow": "Minimieren",
+	"maximizeWindow": "Maximieren",
+	"restoreWindow": "Wiederherstellen"
 }

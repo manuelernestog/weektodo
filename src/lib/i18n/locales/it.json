@@ -592,5 +592,8 @@
 	"dailyReminderNotif": "Promemoria giornaliero",
 	"dailyReminderNotifDesc": "Invia un promemoria all’ora scelta, nei giorni visibili del planner, per controllare la tua agenda.",
 	"dailyReminderTime": "Orario del promemoria",
-	"dailyReminderBody": "È il momento di controllare il tuo planner."
+	"dailyReminderBody": "È il momento di controllare il tuo planner.",
+	"minimizeWindow": "Riduci a icona",
+	"maximizeWindow": "Ingrandisci",
+	"restoreWindow": "Ripristina"
 }

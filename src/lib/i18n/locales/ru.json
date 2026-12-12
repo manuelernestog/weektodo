@@ -592,5 +592,8 @@
 	"dailyReminderNotif": "Ежедневное напоминание",
 	"dailyReminderNotifDesc": "Напоминает в выбранное время в видимые дни планировщика заглянуть в расписание.",
 	"dailyReminderTime": "Время напоминания",
-	"dailyReminderBody": "Время проверить ваш планировщик."
+	"dailyReminderBody": "Время проверить ваш планировщик.",
+	"minimizeWindow": "Свернуть",
+	"maximizeWindow": "Развернуть",
+	"restoreWindow": "Восстановить"
 }

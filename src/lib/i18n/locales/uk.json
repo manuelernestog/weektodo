@@ -592,5 +592,8 @@
 	"dailyReminderNotif": "Щоденне нагадування",
 	"dailyReminderNotifDesc": "Нагадує у вибраний час у видимі дні планувальника переглянути ваш розклад.",
 	"dailyReminderTime": "Час нагадування",
-	"dailyReminderBody": "Час перевірити ваш планувальник."
+	"dailyReminderBody": "Час перевірити ваш планувальник.",
+	"minimizeWindow": "Згорнути",
+	"maximizeWindow": "Розгорнути",
+	"restoreWindow": "Відновити"
 }

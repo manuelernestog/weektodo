@@ -5,6 +5,25 @@ import { isTauriRuntime } from '$lib/db';
 const NON_DRAG_SELECTOR =
 	'button, a, input, select, textarea, [role="button"], [role="menuitem"], [role="menu"], [data-no-drag]';
 
+export function isMacPlatform(): boolean {
+	return (
+		typeof navigator !== 'undefined' &&
+		/Mac|iPhone|iPad/i.test(navigator.platform || navigator.userAgent)
+	);
+}
+
+export function isMobilePlatform(): boolean {
+	return typeof navigator !== 'undefined' && /Android|iPhone|iPad|iPod/i.test(navigator.userAgent);
+}
+
+export function isMacDesktopPlatform(): boolean {
+	return isTauriRuntime() && isMacPlatform();
+}
+
+export function isCustomTitlebarDesktop(): boolean {
+	return isTauriRuntime() && !isMacPlatform() && !isMobilePlatform();
+}
+
 /**
  * Handles dragging and double-click maximize on macOS / Desktop overlay header bars.
  */

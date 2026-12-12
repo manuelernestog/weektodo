@@ -592,5 +592,8 @@
 	"dailyReminderNotif": "Recordatorio diario",
 	"dailyReminderNotifDesc": "Envía un recordatorio a la hora elegida, en los días visibles del planificador, para revisar tu agenda.",
 	"dailyReminderTime": "Hora del recordatorio",
-	"dailyReminderBody": "Hora de revisar tu planificador."
+	"dailyReminderBody": "Hora de revisar tu planificador.",
+	"minimizeWindow": "Minimizar",
+	"maximizeWindow": "Maximizar",
+	"restoreWindow": "Restaurar"
 }

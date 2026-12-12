@@ -592,5 +592,8 @@
 	"dailyReminderNotif": "दैनिक रिमाइंडर",
 	"dailyReminderNotifDesc": "दिखाए गए प्लानर दिनों में चुने गए समय पर अपना शेड्यूल देखने की याद दिलाता है।",
 	"dailyReminderTime": "रिमाइंडर समय",
-	"dailyReminderBody": "अपना प्लानर देखने का समय।"
+	"dailyReminderBody": "अपना प्लानर देखने का समय।",
+	"minimizeWindow": "छोटा करें",
+	"maximizeWindow": "बड़ा करें",
+	"restoreWindow": "पुनर्स्थापित करें"
 }

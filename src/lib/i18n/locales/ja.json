@@ -592,5 +592,8 @@
 	"dailyReminderNotif": "毎日のリマインダー",
 	"dailyReminderNotifDesc": "表示中の曜日の指定時刻に、プランナーを確認するよう通知します。",
 	"dailyReminderTime": "通知時刻",
-	"dailyReminderBody": "プランナーを確認する時間です。"
+	"dailyReminderBody": "プランナーを確認する時間です。",
+	"minimizeWindow": "最小化",
+	"maximizeWindow": "最大化",
+	"restoreWindow": "元に戻す"
 }

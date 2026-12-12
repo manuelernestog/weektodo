@@ -592,5 +592,8 @@
 	"dailyReminderNotif": "매일 알림",
 	"dailyReminderNotifDesc": "표시된 플래너 요일의 설정한 시간에 일정을 확인하도록 알려줍니다.",
 	"dailyReminderTime": "알림 시간",
-	"dailyReminderBody": "플래너를 확인할 시간입니다."
+	"dailyReminderBody": "플래너를 확인할 시간입니다.",
+	"minimizeWindow": "최소화",
+	"maximizeWindow": "최대화",
+	"restoreWindow": "복원"
 }

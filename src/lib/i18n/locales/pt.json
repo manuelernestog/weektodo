@@ -592,5 +592,8 @@
 	"dailyReminderNotif": "Lembrete diário",
 	"dailyReminderNotifDesc": "Envia um lembrete no horário escolhido, nos dias visíveis do planejador, para conferir sua agenda.",
 	"dailyReminderTime": "Horário do lembrete",
-	"dailyReminderBody": "Hora de conferir o seu planejador."
+	"dailyReminderBody": "Hora de conferir o seu planejador.",
+	"minimizeWindow": "Minimizar",
+	"maximizeWindow": "Maximizar",
+	"restoreWindow": "Restaurar"
 }

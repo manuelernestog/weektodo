@@ -592,5 +592,8 @@
 	"dailyReminderNotif": "Günlük hatırlatıcı",
 	"dailyReminderNotifDesc": "Görünür planlayıcı günlerinde seçtiğiniz saatte programınızı kontrol etmenizi hatırlatır.",
 	"dailyReminderTime": "Hatırlatıcı saati",
-	"dailyReminderBody": "Planlayıcınızı kontrol etme zamanı."
+	"dailyReminderBody": "Planlayıcınızı kontrol etme zamanı.",
+	"minimizeWindow": "Küçült",
+	"maximizeWindow": "Büyüt",
+	"restoreWindow": "Geri yükle"
 }
