@@ -120,8 +120,3 @@ pnpm tauri dev
 ```
 
 ---
-
-## Documentation
-
-- [ARCHITECTURE.md](./ARCHITECTURE.md) — Architecture decisions, database schema details, and domain invariants.
-- [AGENTS.md](./AGENTS.md) — AI contributor guidelines and repository conventions.
