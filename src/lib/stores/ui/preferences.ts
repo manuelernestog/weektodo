@@ -132,7 +132,7 @@ export function loadWeekViewMode(): WeekViewMode {
 }
 
 export function loadMobileListScope(): 'week' | 'day' {
-	return readStorage(UI_STORAGE_KEYS.mobileListScope) === 'day' ? 'day' : 'week';
+	return readStorage(UI_STORAGE_KEYS.mobileListScope) === 'week' ? 'week' : 'day';
 }
 
 export function loadUiStyle(): UiStyle {
