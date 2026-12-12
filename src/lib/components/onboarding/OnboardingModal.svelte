@@ -15,6 +15,7 @@
 		SelectItem,
 		SelectTrigger
 	} from '$lib/components/ui/select';
+	import { Switch } from '$lib/components/ui/switch';
 	import { ACCENT_COLORS } from '$lib/domain/colors';
 	import { pushBackLayer } from '$lib/domain/back-navigation';
 	import { WEEKDAY_TINY } from '$lib/domain/recurrence';
@@ -324,6 +325,19 @@
 										</button>
 									{/each}
 								</div>
+							</div>
+
+							<div class="flex items-start justify-between gap-3 rounded-xl border border-border/80 bg-background/60 px-3.5 py-3">
+								<div class="space-y-0.5">
+									<div class="text-xs font-medium">{t('errorReporting')}</div>
+									<p class="text-[11px] leading-relaxed text-muted-foreground">
+										{t('errorReportingDesc')}
+									</p>
+								</div>
+								<Switch
+									checked={uiStore.errorReportingEnabled}
+									onCheckedChange={(val) => uiStore.setErrorReportingEnabled(Boolean(val))}
+								/>
 							</div>
 						</div>
 					</div>

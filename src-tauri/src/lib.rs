@@ -8,7 +8,7 @@ use std::sync::atomic::{AtomicBool, Ordering};
 use tauri::Manager;
 use tauri_plugin_sql::{Migration, MigrationKind};
 
-static ERROR_REPORTING_ENABLED: AtomicBool = AtomicBool::new(true);
+static ERROR_REPORTING_ENABLED: AtomicBool = AtomicBool::new(false);
 
 #[tauri::command]
 fn set_error_reporting_enabled(enabled: bool) {

@@ -95,7 +95,7 @@ class UiStore {
 	dragToSubtask = $state<boolean>(loadBoolean(KEYS.dragToSubtask, true));
 	dailyReminderEnabled = $state<boolean>(loadBoolean(KEYS.dailyReminderEnabled, false));
 	dailyReminderTime = $state<string>(loadDailyReminderTime());
-	errorReportingEnabled = $state<boolean>(loadBoolean(KEYS.errorReportingEnabled, true));
+	errorReportingEnabled = $state<boolean>(loadBoolean(KEYS.errorReportingEnabled, false));
 	autoCheckUpdates = $state<boolean>(loadBoolean(KEYS.autoCheckUpdates, true));
 	weekStartsOn = $state<0 | 1>(loadWeekStartsOn());
 	visibleDays = $state<number[]>(loadVisibleDays());

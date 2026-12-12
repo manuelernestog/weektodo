@@ -3,8 +3,8 @@ import { isTauriRuntime } from '$lib/db';
 export const ERROR_REPORTING_STORAGE_KEY = 'weektodo_error_reporting_enabled';
 
 export function isErrorReportingEnabled(): boolean {
-	if (typeof localStorage === 'undefined') return true;
-	return localStorage.getItem(ERROR_REPORTING_STORAGE_KEY) !== 'false';
+	if (typeof localStorage === 'undefined') return false;
+	return localStorage.getItem(ERROR_REPORTING_STORAGE_KEY) === 'true';
 }
 
 export async function syncBackendErrorReporting(enabled: boolean): Promise<void> {
