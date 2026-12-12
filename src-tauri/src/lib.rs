@@ -15,7 +15,7 @@ fn set_error_reporting_enabled(enabled: bool) {
     ERROR_REPORTING_ENABLED.store(enabled, Ordering::Relaxed);
 }
 
-#[cfg(all(desktop, not(target_os = "macos")))]
+#[cfg(target_os = "windows")]
 fn tray_icon_for_theme(theme: Option<tauri::Theme>) -> tauri::Result<tauri::image::Image<'static>> {
     match theme {
         Some(tauri::Theme::Dark) => {
@@ -157,12 +157,21 @@ pub fn run() {
                 tray_builder = tray_builder.icon(tray_icon).icon_as_template(true);
             }
 
-            #[cfg(not(target_os = "macos"))]
+            #[cfg(target_os = "windows")]
             {
                 let theme = app
                     .get_webview_window("main")
                     .and_then(|window| window.theme().ok());
                 tray_builder = tray_builder.icon(tray_icon_for_theme(theme)?);
+            }
+
+            #[cfg(target_os = "linux")]
+            {
+                // Ubuntu/GNOME top bars stay dark even in light mode, so keep the light tray icon.
+                let tray_icon = tauri::image::Image::from_bytes(include_bytes!(
+                    "../icons/tray-icon-light.png"
+                ))?;
+                tray_builder = tray_builder.icon(tray_icon);
             }
 
             tray_builder.build(app)?;
@@ -191,7 +200,7 @@ pub fn run() {
                     .app_handle()
                     .set_activation_policy(tauri::ActivationPolicy::Accessory);
             }
-            #[cfg(not(target_os = "macos"))]
+            #[cfg(target_os = "windows")]
             tauri::WindowEvent::ThemeChanged(theme) => {
                 if let Some(tray) = window.app_handle().tray_by_id("main-tray") {
                     if let Ok(icon) = tray_icon_for_theme(Some(*theme)) {

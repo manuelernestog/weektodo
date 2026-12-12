@@ -127,12 +127,6 @@
 	)}
 >
 	<div class="flex shrink-0 items-center gap-1 sm:gap-1.5 lg:gap-2">
-		{#if !isMacDesktop}
-			<span class="mr-0.5 hidden text-sm font-semibold tracking-tight lg:inline">
-				{t('appName')}
-			</span>
-		{/if}
-
 		{#if showPlannerDatesDesktop}
 			{@render weekNavControls('hidden sm:inline-flex')}
 		{/if}
