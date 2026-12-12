@@ -1,6 +1,36 @@
-# WeekToDo v3
+<div align="center">
+  <img src="./src/lib/assets/weektodo-logo.png" alt="WeekToDo v3 Logo" width="104" height="104" />
 
-**A minimalist, local-first weekly planner and task manager designed for calm, focused work.**
+  <h1>WeekToDo v3</h1>
+
+  <p>
+    <strong>A minimalist, local-first weekly planner and task manager designed for calm, focused work.</strong>
+  </p>
+
+  <p>
+    <img src="https://img.shields.io/badge/version-3.0.0--alpha.0-18181b?style=flat-square" alt="Version 3.0.0-alpha.0" />
+    <img src="https://img.shields.io/badge/Tauri-v2-24C8DB?style=flat-square&logo=tauri&logoColor=white" alt="Tauri v2" />
+    <img src="https://img.shields.io/badge/Svelte-5-FF3E00?style=flat-square&logo=svelte&logoColor=white" alt="Svelte 5" />
+    <img src="https://img.shields.io/badge/Tailwind_CSS-v4-06B6D4?style=flat-square&logo=tailwindcss&logoColor=white" alt="Tailwind CSS v4" />
+    <img src="https://img.shields.io/badge/SQLite-Local--First-003B57?style=flat-square&logo=sqlite&logoColor=white" alt="SQLite Local-First" />
+    <img src="https://img.shields.io/badge/Platform-Desktop_%26_Mobile-3f3f46?style=flat-square" alt="Desktop and Mobile" />
+  </p>
+
+  <p>
+    <a href="#key-features">Key Features</a> •
+    <a href="#tech-stack">Tech Stack</a> •
+    <a href="#getting-started">Getting Started</a> •
+    <a href="./ARCHITECTURE.md">Architecture</a>
+  </p>
+</div>
+
+<br />
+
+<div align="center">
+  <img src="weektodo-preview.webp" alt="WeekToDo v3 Weekly Planner Preview" width="100%" />
+</div>
+
+<br />
 
 WeekToDo v3 helps you organize your week and personal projects without clutter, mandatory accounts, or cloud lock-in. All tasks, lists, schedules, and recurring series live locally in **SQLite** on your device — fast offline, privacy-respecting, and adaptable to desktop and mobile from one unified codebase.
 
@@ -51,14 +81,16 @@ WeekToDo v3 helps you organize your week and personal projects without clutter, 
 
 ## Tech Stack
 
-- **Frontend**: [Svelte 5](https://svelte.dev/) (Runes) + [SvelteKit](https://kit.svelte.dev/) (static SPA)
-- **Styling & UI**: [Tailwind CSS v4](https://tailwindcss.com/) + [bits-ui](https://bits-ui.com/) (`shadcn-svelte` style primitives) + Lucide icons
-- **Desktop & Mobile Shell**: [Tauri v2](https://v2.tauri.app/) (Rust)
-- **Persistence**: Local **SQLite** via `@tauri-apps/plugin-sql` (with localStorage fallback repository for browser preview)
+| Layer | Technology |
+| :--- | :--- |
+| **Frontend** | [Svelte 5](https://svelte.dev/) (Runes) + [SvelteKit](https://kit.svelte.dev/) (static SPA) |
+| **Styling & UI** | [Tailwind CSS v4](https://tailwindcss.com/) + [bits-ui](https://bits-ui.com/) (`shadcn-svelte` style primitives) + Lucide icons |
+| **Desktop & Mobile** | [Tauri v2](https://v2.tauri.app/) (Rust) |
+| **Persistence** | Local **SQLite** via `@tauri-apps/plugin-sql` (with `localStorage` fallback for browser preview) |
 
 ---
 
-## Getting Started (Development)
+## Getting Started
 
 ### Prerequisites
 
@@ -74,6 +106,9 @@ pnpm install
 # Run SvelteKit sync & TypeScript / Svelte diagnostics
 pnpm check
 
+# Run unit tests
+pnpm test
+
 # Run frontend-only dev server (with localStorage fallback)
 pnpm dev
 
@@ -84,4 +119,9 @@ pnpm build
 pnpm tauri dev
 ```
 
-For architecture decisions, database schema details, and domain invariants, see [ARCHITECTURE.md](./ARCHITECTURE.md). For AI contributor guidelines and repo conventions, see [AGENTS.md](./AGENTS.md).
+---
+
+## Documentation
+
+- [ARCHITECTURE.md](./ARCHITECTURE.md) — Architecture decisions, database schema details, and domain invariants.
+- [AGENTS.md](./AGENTS.md) — AI contributor guidelines and repository conventions.
