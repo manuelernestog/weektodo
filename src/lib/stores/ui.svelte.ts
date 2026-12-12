@@ -15,6 +15,7 @@ import {
 	loadBoolean,
 	loadDailyReminderTime,
 	loadHour,
+	loadLayoutMode,
 	loadMobileListScope,
 	loadSplitRatio,
 	loadTimeFormat,
@@ -53,7 +54,7 @@ export {
 class UiStore {
 	weekViewMode = $state<WeekViewMode>(loadWeekViewMode());
 	mobileListScope = $state<'week' | 'day'>(loadMobileListScope());
-	layoutMode = $state<LayoutMode>('split');
+	layoutMode = $state<LayoutMode>(loadLayoutMode());
 	mobileTab = $state<MobileTab>('week');
 	mobileBlocksDateKey = $state<string | null>(null);
 	activeSpaceId = $state<string | null>(null);
@@ -181,6 +182,7 @@ class UiStore {
 
 	setLayoutMode(mode: LayoutMode) {
 		this.layoutMode = mode;
+		writeStorage(KEYS.layoutMode, mode);
 	}
 
 	openOnboarding() {
@@ -220,17 +222,17 @@ class UiStore {
 
 	togglePlanner() {
 		if (this.layoutMode === 'split') {
-			this.layoutMode = 'lists';
+			this.setLayoutMode('lists');
 		} else if (this.layoutMode === 'lists') {
-			this.layoutMode = 'split';
+			this.setLayoutMode('split');
 		}
 	}
 
 	toggleBoard() {
 		if (this.layoutMode === 'split') {
-			this.layoutMode = 'week';
+			this.setLayoutMode('week');
 		} else if (this.layoutMode === 'week') {
-			this.layoutMode = 'split';
+			this.setLayoutMode('split');
 		}
 	}
 

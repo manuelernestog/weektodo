@@ -1,7 +1,7 @@
 import { isTauriRuntime } from '$lib/db';
 import { isAccentColorId, type AccentColorId } from '$lib/domain/colors';
 import type { TimeFormat } from '$lib/domain/dates';
-import type { WeekViewMode } from '$lib/domain/types';
+import type { LayoutMode, WeekViewMode } from '$lib/domain/types';
 import { isSupportedLocale, type Locale } from '$lib/i18n';
 
 export type MobileTab = 'week' | 'lists';
@@ -71,6 +71,7 @@ export const UI_STORAGE_KEYS = {
 	visibleDays: 'weektodo_visible_days',
 	weekViewMode: 'weektodo_week_view_mode',
 	mobileListScope: 'weektodo_mobile_list_scope',
+	layoutMode: 'weektodo_layout_mode',
 	boardColumnsMode: 'weektodo_board_columns_mode',
 	boardColumnsCount: 'weektodo_board_columns_count',
 	blockStartHour: 'weektodo_block_start_hour',
@@ -133,6 +134,12 @@ export function loadWeekViewMode(): WeekViewMode {
 
 export function loadMobileListScope(): 'week' | 'day' {
 	return readStorage(UI_STORAGE_KEYS.mobileListScope) === 'week' ? 'week' : 'day';
+}
+
+export function loadLayoutMode(): LayoutMode {
+	const val = readStorage(UI_STORAGE_KEYS.layoutMode);
+	if (val === 'week' || val === 'lists') return val;
+	return 'split';
 }
 
 export function loadUiStyle(): UiStyle {
