@@ -24,6 +24,14 @@ export function isCustomTitlebarDesktop(): boolean {
 	return isTauriRuntime() && !isMacPlatform() && !isMobilePlatform();
 }
 
+export function isLinuxDesktopPlatform(): boolean {
+	return (
+		isCustomTitlebarDesktop() &&
+		typeof navigator !== 'undefined' &&
+		/Linux/i.test(navigator.platform || navigator.userAgent)
+	);
+}
+
 /**
  * Handles dragging and double-click maximize on macOS / Desktop overlay header bars.
  */
