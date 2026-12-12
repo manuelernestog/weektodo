@@ -16,20 +16,20 @@ export function isMobilePlatform(): boolean {
 	return typeof navigator !== 'undefined' && /Android|iPhone|iPad|iPod/i.test(navigator.userAgent);
 }
 
+export function isWindowsPlatform(): boolean {
+	return (
+		typeof navigator !== 'undefined' &&
+		!isMobilePlatform() &&
+		/Win/i.test(navigator.platform || navigator.userAgent)
+	);
+}
+
 export function isMacDesktopPlatform(): boolean {
 	return isTauriRuntime() && isMacPlatform();
 }
 
 export function isCustomTitlebarDesktop(): boolean {
-	return isTauriRuntime() && !isMacPlatform() && !isMobilePlatform();
-}
-
-export function isLinuxDesktopPlatform(): boolean {
-	return (
-		isCustomTitlebarDesktop() &&
-		typeof navigator !== 'undefined' &&
-		/Linux/i.test(navigator.platform || navigator.userAgent)
-	);
+	return isTauriRuntime() && isWindowsPlatform();
 }
 
 /**

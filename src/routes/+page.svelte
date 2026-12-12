@@ -24,7 +24,6 @@
 		checkDueReminders,
 		isMobileTauriRuntime
 	} from '$lib/domain/notifications';
-	import { isLinuxDesktopPlatform } from '$lib/domain/window-drag';
 	import { t } from '$lib/i18n';
 	import { plannerStore } from '$lib/stores/planner.svelte';
 	import { aiStore } from '$lib/stores/ai.svelte';
@@ -301,13 +300,7 @@
 	onblur={stopSplitResize}
 />
 
-<div
-	class={cn(
-		'flex flex-col overflow-hidden bg-background print:hidden',
-		isLinuxDesktopPlatform() ? 'h-full' : 'h-dvh',
-		isResizing && 'select-none'
-	)}
->
+<div class={cn('flex h-dvh flex-col overflow-hidden bg-background print:hidden', isResizing && 'select-none')}>
 	<TopNavbar />
 
 	{#if !uiStore.isMobile}

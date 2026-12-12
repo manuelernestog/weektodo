@@ -112,14 +112,6 @@ pub fn run() {
         .plugin(tauri_plugin_notification::init())
         .plugin(tauri_plugin_opener::init());
 
-    #[cfg(mobile)]
-    let builder = builder.setup(|app| {
-        if let Some(window_config) = app.config().app.windows.first() {
-            tauri::WebviewWindowBuilder::from_config(app.handle(), window_config)?.build()?;
-        }
-        Ok(())
-    });
-
     #[cfg(desktop)]
     let builder = builder
         .plugin(tauri_plugin_dialog::init())
@@ -132,21 +124,6 @@ pub fn run() {
         .setup(|app| {
             use tauri::menu::{Menu, MenuItem};
             use tauri::tray::{MouseButton, MouseButtonState, TrayIconBuilder, TrayIconEvent};
-
-            if let Some(window_config) = app.config().app.windows.first() {
-                #[allow(unused_mut)]
-                let mut win_builder =
-                    tauri::WebviewWindowBuilder::from_config(app.handle(), window_config)?;
-                #[cfg(target_os = "linux")]
-                {
-                    win_builder = win_builder.transparent(true).decorations(false);
-                }
-                #[cfg(target_os = "windows")]
-                {
-                    win_builder = win_builder.decorations(false);
-                }
-                win_builder.build()?;
-            }
 
             let show_item = MenuItem::with_id(app, "show", "Abrir WeekToDo", true, None::<&str>)?;
             let quit_item = MenuItem::with_id(app, "quit", "Salir", true, None::<&str>)?;
@@ -189,6 +166,11 @@ pub fn run() {
             }
 
             tray_builder.build(app)?;
+
+            #[cfg(target_os = "windows")]
+            if let Some(window) = app.get_webview_window("main") {
+                let _ = window.set_decorations(false);
+            }
 
             if std::env::args().any(|arg| arg == "--autostart") {
                 if let Some(window) = app.get_webview_window("main") {
