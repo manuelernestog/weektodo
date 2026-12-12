@@ -311,6 +311,7 @@
 
 {#if block.startMinute !== null}
   <div
+    data-time-block-card
     data-print-task
     data-colored={Boolean(block.color && !isCurrentBlock) || undefined}
     data-completed={block.completed || undefined}
@@ -462,74 +463,3 @@
     {@render resizeHandle("bottom")}
   </div>
 {/if}
-
-<style>
-  [data-colored] {
-    border-color: color-mix(in srgb, var(--block-color) 28%, var(--border));
-    border-left-color: var(--block-color);
-    border-left-width: 3px;
-    background-color: color-mix(in srgb, var(--block-color) 13%, color-mix(in srgb, var(--background) 85%, transparent));
-  }
-
-  [data-colored]:hover {
-    border-color: color-mix(in srgb, var(--block-color) 42%, var(--border));
-    border-left-color: var(--block-color);
-    background-color: color-mix(in srgb, var(--block-color) 20%, color-mix(in srgb, var(--background) 92%, transparent));
-  }
-
-  [data-colored][data-overlapping] {
-    background-color: color-mix(in srgb, var(--block-color) 15%, var(--background));
-  }
-
-  [data-colored][data-overlapping]:hover {
-    background-color: color-mix(in srgb, var(--block-color) 22%, var(--background));
-  }
-
-  [data-colored][data-completed] {
-    border-color: color-mix(in srgb, var(--block-color) 18%, var(--border));
-    border-left-color: color-mix(in srgb, var(--block-color) 45%, var(--border));
-    background-color: color-mix(in srgb, var(--block-color) 6%, color-mix(in srgb, var(--muted) 70%, transparent));
-  }
-
-  [data-colored][data-completed]:hover {
-    background-color: color-mix(in srgb, var(--block-color) 10%, color-mix(in srgb, var(--muted) 88%, transparent));
-  }
-
-  [data-colored][data-completed][data-overlapping] {
-    background-color: color-mix(in srgb, var(--block-color) 7%, var(--muted));
-  }
-
-  :global(.dark) [data-colored] {
-    border-color: color-mix(in srgb, var(--block-color) 35%, var(--border));
-    border-left-color: var(--block-color);
-    background-color: color-mix(in srgb, var(--block-color) 18%, color-mix(in srgb, var(--background) 85%, transparent));
-  }
-
-  :global(.dark) [data-colored]:hover {
-    border-color: color-mix(in srgb, var(--block-color) 50%, var(--border));
-    border-left-color: var(--block-color);
-    background-color: color-mix(in srgb, var(--block-color) 26%, color-mix(in srgb, var(--background) 92%, transparent));
-  }
-
-  :global(.dark) [data-colored][data-overlapping] {
-    background-color: color-mix(in srgb, var(--block-color) 20%, var(--background));
-  }
-
-  :global(.dark) [data-colored][data-overlapping]:hover {
-    background-color: color-mix(in srgb, var(--block-color) 28%, var(--background));
-  }
-
-  :global(.dark) [data-colored][data-completed] {
-    border-color: color-mix(in srgb, var(--block-color) 20%, var(--border));
-    border-left-color: color-mix(in srgb, var(--block-color) 45%, var(--border));
-    background-color: color-mix(in srgb, var(--block-color) 8%, color-mix(in srgb, var(--muted) 75%, transparent));
-  }
-
-  :global(.dark) [data-colored][data-completed]:hover {
-    background-color: color-mix(in srgb, var(--block-color) 12%, color-mix(in srgb, var(--muted) 90%, transparent));
-  }
-
-  :global(.dark) [data-colored][data-completed][data-overlapping] {
-    background-color: color-mix(in srgb, var(--block-color) 9%, var(--muted));
-  }
-</style>
