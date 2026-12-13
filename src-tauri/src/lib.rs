@@ -4,11 +4,83 @@ mod sync_fs;
 mod sync_http;
 
 use std::sync::atomic::{AtomicBool, Ordering};
+#[cfg(target_os = "macos")]
+use std::sync::atomic::AtomicU64;
 #[cfg(desktop)]
 use tauri::Manager;
 use tauri_plugin_sql::{Migration, MigrationKind};
 
 static ERROR_REPORTING_ENABLED: AtomicBool = AtomicBool::new(false);
+#[cfg(target_os = "macos")]
+static TRAFFIC_LIGHT_Y_BITS: AtomicU64 = AtomicU64::new(28.0_f64.to_bits());
+
+#[cfg(target_os = "macos")]
+const BASE_TRAFFIC_LIGHT_X: f64 = 18.0;
+#[cfg(target_os = "macos")]
+const BASE_TRAFFIC_LIGHT_Y: f64 = 28.0;
+#[cfg(target_os = "macos")]
+const BASE_TOPBAR_HALF_HEIGHT: f64 = 26.0;
+
+#[cfg(target_os = "macos")]
+fn apply_mac_traffic_light_y(window: tauri::Window, y: f64) {
+    let win = window.clone();
+    let _ = window.run_on_main_thread(move || {
+        let Ok(ns_win_ptr) = win.ns_window() else {
+            return;
+        };
+        if ns_win_ptr.is_null() {
+            return;
+        }
+        unsafe {
+            use objc2_app_kit::{NSView, NSWindow, NSWindowButton};
+            let ns_window = &*(ns_win_ptr as *const NSWindow);
+            let Some(close) = ns_window.standardWindowButton(NSWindowButton::CloseButton) else {
+                return;
+            };
+            let Some(miniaturize) =
+                ns_window.standardWindowButton(NSWindowButton::MiniaturizeButton)
+            else {
+                return;
+            };
+            let Some(zoom) = ns_window.standardWindowButton(NSWindowButton::ZoomButton) else {
+                return;
+            };
+            let Some(title_bar_view) = close.superview() else {
+                return;
+            };
+            let Some(title_bar_container) = title_bar_view.superview() else {
+                return;
+            };
+
+            let close_rect = NSView::frame(&close);
+            let title_bar_frame_height = close_rect.size.height + y;
+            let mut title_bar_rect = NSView::frame(&title_bar_container);
+            title_bar_rect.size.height = title_bar_frame_height;
+            title_bar_rect.origin.y = ns_window.frame().size.height - title_bar_frame_height;
+            title_bar_container.setFrame(title_bar_rect);
+
+            let space_between = NSView::frame(&miniaturize).origin.x - close_rect.origin.x;
+            for (i, button) in [close, miniaturize, zoom].into_iter().enumerate() {
+                let mut rect = NSView::frame(&button);
+                rect.origin.x = BASE_TRAFFIC_LIGHT_X + (i as f64 * space_between);
+                button.setFrameOrigin(rect.origin);
+            }
+        }
+    });
+}
+
+#[tauri::command]
+fn set_traffic_light_zoom(window: tauri::WebviewWindow, zoom_level: f64) {
+    #[cfg(target_os = "macos")]
+    {
+        let scale = (zoom_level / 100.0).clamp(0.5, 3.0);
+        let y = BASE_TRAFFIC_LIGHT_Y + BASE_TOPBAR_HALF_HEIGHT * (scale - 1.0);
+        TRAFFIC_LIGHT_Y_BITS.store(y.to_bits(), Ordering::Relaxed);
+        apply_mac_traffic_light_y(window.as_ref().window().clone(), y);
+    }
+    #[cfg(not(target_os = "macos"))]
+    let _ = (window, zoom_level);
+}
 
 #[tauri::command]
 fn set_error_reporting_enabled(enabled: bool) {
@@ -211,6 +283,13 @@ pub fn run() {
                     }
                 }
             }
+            #[cfg(target_os = "macos")]
+            tauri::WindowEvent::Resized(_) => {
+                let y = f64::from_bits(TRAFFIC_LIGHT_Y_BITS.load(Ordering::Relaxed));
+                if (y - BASE_TRAFFIC_LIGHT_Y).abs() > f64::EPSILON {
+                    apply_mac_traffic_light_y(window.clone(), y);
+                }
+            }
             _ => {}
         });
 
@@ -242,7 +321,8 @@ pub fn run() {
             backup::backup_read_text_file,
             backup::backup_restore_db,
             prepare_print_page,
-            set_error_reporting_enabled
+            set_error_reporting_enabled,
+            set_traffic_light_zoom
         ])
         .build(tauri::generate_context!())
         .expect("error while building tauri application");

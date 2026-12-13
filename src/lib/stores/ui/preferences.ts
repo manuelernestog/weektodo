@@ -237,6 +237,9 @@ export function applyZoomLevel(level: number): void {
 			.catch(() => {
 				document.documentElement.style.zoom = level === 100 ? '' : `${level}%`;
 			});
+		void import('@tauri-apps/api/core')
+			.then(({ invoke }) => invoke('set_traffic_light_zoom', { zoomLevel: level }))
+			.catch(() => {});
 		return;
 	}
 	document.documentElement.style.zoom = level === 100 ? '' : `${level}%`;

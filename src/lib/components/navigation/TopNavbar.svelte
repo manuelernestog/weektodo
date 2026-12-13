@@ -121,6 +121,9 @@
 <!-- svelte-ignore a11y_no_static_element_interactions -->
 <header
 	onmousedown={handleOverlayWindowDrag}
+	style={isMacDesktop && uiStore.zoomLevel < 100
+		? `padding-left: ${Math.round(8600 / uiStore.zoomLevel)}px`
+		: undefined}
 	class={cn(
 		'flex h-14 shrink-0 items-center justify-between gap-2 border-b border-border/60 bg-background/95 print:hidden sm:h-[52px] lg:grid lg:grid-cols-[minmax(max-content,1fr)_auto_minmax(max-content,1fr)]',
 		isMacDesktop ? 'pl-[86px] pr-3.5' : 'px-5 sm:px-4'
