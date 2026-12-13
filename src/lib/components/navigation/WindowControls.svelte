@@ -70,16 +70,13 @@
 </script>
 
 {#if showControls}
-	<div
-		data-no-drag
-		class="inline-flex h-8 shrink-0 items-center gap-0.5 rounded-full border border-border/80 bg-card px-1"
-	>
+	<div data-no-drag class="inline-flex h-8 shrink-0 items-center gap-1 pl-1">
 		<button
 			type="button"
 			onclick={() => void handleMinimize()}
 			aria-label={t('minimizeWindow')}
 			title={t('minimizeWindow')}
-			class="inline-flex size-6 cursor-pointer items-center justify-center rounded-full text-muted-foreground transition-colors hover:bg-muted/70 hover:text-foreground"
+			class="inline-flex h-8 w-9 cursor-pointer items-center justify-center rounded-md text-muted-foreground transition-colors hover:bg-muted/70 hover:text-foreground"
 		>
 			<Minus class="size-3.5" />
 		</button>
@@ -88,7 +85,7 @@
 			onclick={() => void handleToggleMaximize()}
 			aria-label={isMaximized ? t('restoreWindow') : t('maximizeWindow')}
 			title={isMaximized ? t('restoreWindow') : t('maximizeWindow')}
-			class="inline-flex size-6 cursor-pointer items-center justify-center rounded-full text-muted-foreground transition-colors hover:bg-muted/70 hover:text-foreground"
+			class="inline-flex h-8 w-9 cursor-pointer items-center justify-center rounded-md text-muted-foreground transition-colors hover:bg-muted/70 hover:text-foreground"
 		>
 			{#if isMaximized}
 				<Copy class="size-3 -scale-x-100" />
@@ -101,7 +98,7 @@
 			onclick={() => void handleClose()}
 			aria-label={t('close')}
 			title={t('close')}
-			class="inline-flex size-6 cursor-pointer items-center justify-center rounded-full text-muted-foreground transition-colors hover:bg-destructive/15 hover:text-destructive"
+			class="inline-flex h-8 w-9 cursor-pointer items-center justify-center rounded-md text-muted-foreground transition-colors hover:bg-destructive hover:text-white"
 		>
 			<X class="size-3.5" />
 		</button>
