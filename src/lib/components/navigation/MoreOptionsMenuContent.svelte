@@ -32,6 +32,7 @@
 		{side}
 		{sideOffset}
 		collisionPadding={8}
+		preventScroll={false}
 		class="z-50 min-w-[13.5rem] rounded-xl border bg-popover p-1 text-popover-foreground shadow-md outline-none"
 	>
 		<div class="hidden items-center justify-between gap-2 px-2.5 py-1.5 text-xs sm:flex">

@@ -259,6 +259,7 @@
 								align="end"
 								sideOffset={4}
 								collisionPadding={8}
+								preventScroll={false}
 								onCloseAutoFocus={(e) => {
 									if (editingListId !== null) e.preventDefault();
 								}}

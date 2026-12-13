@@ -312,6 +312,7 @@
                   align="end"
                   sideOffset={4}
                   collisionPadding={8}
+                  preventScroll={false}
                   class="z-50 min-w-[12rem] rounded-xl border bg-popover p-1 text-popover-foreground shadow-md outline-none"
                 >
                   <DropdownMenu.Item
