@@ -215,7 +215,7 @@ export function createSqliteRecurrenceOps(ctx: SqliteContext, taskDeps: Recurren
 					 WHERE deleted_at IS NULL
 					   AND parent_id IS NULL
 					   AND recurrence_id = $1
-					   AND occurrence_date >= $2`,
+					   AND (occurrence_date >= $2 OR (scheduled_date IS NOT NULL AND scheduled_date >= $2))`,
 					[ruleId, fromDate]
 				);
 				if (rows.length === 0) return [];

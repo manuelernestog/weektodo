@@ -308,4 +308,34 @@ describe('LocalRepository', () => {
 		const result = await repo.listOverdueTasks('2026-12-08');
 		expect(result.map((t) => t.id)).toEqual([overdueEarly.id, overdueSub.id]);
 	});
+
+	it('deleteTasksForRuleFromDate deletes occurrences matching occurrenceDate or scheduledDate from cutoff', async () => {
+		const repo = new LocalRepository();
+		await repo.init();
+
+		const rule = await repo.createRecurrenceRule({
+			title: 'Standup',
+			rrule: 'FREQ=DAILY',
+			startDate: '2026-12-01'
+		});
+
+		const past = await repo.materializeRecurrenceOccurrence(rule.id, '2026-12-02');
+		const onCutoff = await repo.materializeRecurrenceOccurrence(rule.id, '2026-12-05');
+		const linkedWithoutOccDate = await repo.createTask({
+			title: 'Linked future',
+			scheduledDate: '2026-12-06'
+		});
+		await repo.updateTask(linkedWithoutOccDate.id, {
+			recurrenceId: rule.id,
+			occurrenceDate: null
+		});
+
+		const deletedIds = await repo.deleteTasksForRuleFromDate(rule.id, '2026-12-05');
+		expect(deletedIds).toEqual(expect.arrayContaining([onCutoff.id, linkedWithoutOccDate.id]));
+		expect(deletedIds).not.toContain(past.id);
+
+		expect((await repo.getTaskById(past.id))?.deletedAt).toBeNull();
+		expect((await repo.getTaskById(onCutoff.id))?.deletedAt).not.toBeNull();
+		expect((await repo.getTaskById(linkedWithoutOccDate.id))?.deletedAt).not.toBeNull();
+	});
 });

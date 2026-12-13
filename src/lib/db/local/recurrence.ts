@@ -143,8 +143,8 @@ export function createLocalRecurrenceOps(ctx: LocalContext, taskDeps: LocalRecur
 					t.deletedAt === null &&
 					t.parentId === null &&
 					t.recurrenceId === ruleId &&
-					t.occurrenceDate !== null &&
-					t.occurrenceDate >= fromDate
+					((t.occurrenceDate !== null && t.occurrenceDate >= fromDate) ||
+						(t.scheduledDate !== null && t.scheduledDate >= fromDate))
 				) {
 					rootIds.push(t.id);
 					t.deletedAt = now;

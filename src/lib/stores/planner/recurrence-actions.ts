@@ -256,9 +256,14 @@ export function createRecurrenceActions(ctx: PlannerActionContext) {
 				return;
 			}
 
-			const rule = ctx.getRecurrenceRules().find((r) => r.id === ruleId);
+			const rule =
+				ctx.getRecurrenceRules().find((r) => r.id === ruleId) ??
+				(await commands.listRecurrenceRules()).find((r) => r.id === ruleId) ??
+				null;
 			if (!rule) {
-				await commands.deleteTask(taskId);
+				if (!isVirtualTaskId(taskId)) {
+					await commands.deleteTask(taskId);
+				}
 				await ctx.refreshAllTaskViews();
 				return;
 			}
@@ -278,8 +283,7 @@ export function createRecurrenceActions(ctx: PlannerActionContext) {
 				return;
 			}
 
-			const today = todayDateKey();
-			const cutoffDate = occurrenceDate > today ? occurrenceDate : today;
+			const cutoffDate = occurrenceDate;
 			const previousEndDate = rule.endDate;
 			const deletedIds = await commands.deleteTasksForRuleFromDate(rule.id, cutoffDate);
 			if (rule.startDate >= cutoffDate) {
