@@ -11,7 +11,6 @@
 	import ListsPanel from '$lib/components/lists/ListsPanel.svelte';
 	import { Button } from '$lib/components/ui/button';
 	import WeekPanel from '$lib/components/week/WeekPanel.svelte';
-	import WindowControls from '$lib/components/navigation/WindowControls.svelte';
 	import { pushBackLayer } from '$lib/domain/back-navigation';
 	import {
 		printPreparedView,
@@ -309,7 +308,6 @@
 				>
 					<X class="size-4" />
 				</Button>
-				<WindowControls />
 			</div>
 		</header>
 
