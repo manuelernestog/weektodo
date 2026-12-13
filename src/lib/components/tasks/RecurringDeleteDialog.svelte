@@ -36,7 +36,7 @@
 			type="button"
 			aria-label={t('cancel')}
 			onclick={() => uiStore.clearRecurringDelete()}
-			class="fixed inset-0 bg-black/35 backdrop-blur-[1px]"
+			class="fixed inset-0 bg-black/45"
 		></button>
 
 		<div

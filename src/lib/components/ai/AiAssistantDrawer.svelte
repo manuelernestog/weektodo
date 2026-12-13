@@ -152,7 +152,7 @@
 			onclick={() => uiStore.closeAi()}
 			in:fade={{ duration: uiStore.isMobile ? 200 : 110 }}
 			out:fade={{ duration: uiStore.isMobile ? 170 : 90 }}
-			class="fixed inset-0 bg-black/45 sm:bg-black/35 sm:backdrop-blur-[1px]"
+			class="fixed inset-0 bg-black/45"
 		></button>
 
 		<div

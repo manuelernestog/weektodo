@@ -131,7 +131,7 @@
 {#if uiStore.printPreviewOpen}
 	<div
 		class={cn(
-			'fixed inset-0 z-50 flex flex-col bg-black/45 backdrop-blur-[1px] print:static print:inset-auto print:block print:h-full print:w-full print:overflow-hidden print:bg-transparent print:backdrop-blur-none',
+			'fixed inset-0 z-50 flex flex-col bg-black/45 print:static print:inset-auto print:block print:h-full print:w-full print:overflow-hidden print:bg-transparent',
 			isResizingSplit && 'select-none'
 		)}
 		role="dialog"

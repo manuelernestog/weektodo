@@ -182,7 +182,7 @@
 			type="button"
 			aria-label={t('close')}
 			onclick={() => uiStore.closeSearch()}
-			class="fixed inset-0 bg-black/45 sm:bg-black/35 sm:backdrop-blur-[1px]"
+			class="fixed inset-0 bg-black/45"
 		></button>
 
 		<div

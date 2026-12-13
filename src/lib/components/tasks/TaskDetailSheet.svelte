@@ -299,7 +299,7 @@
 			onclick={() => uiStore.closeTaskDetail()}
 			in:fade={{ duration: isMobile ? 150 : 110 }}
 			out:fade={{ duration: isMobile ? 130 : 90 }}
-			class="fixed inset-0 bg-black/45 sm:bg-black/35 sm:backdrop-blur-[1px]"
+			class="fixed inset-0 bg-black/45"
 		></button>
 
 		<div

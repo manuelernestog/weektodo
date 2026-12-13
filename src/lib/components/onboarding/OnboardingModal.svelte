@@ -61,7 +61,7 @@
 
 {#if uiStore.onboardingOpen}
 	<div
-		class="fixed inset-0 z-50 flex items-center justify-center bg-black/45 p-4 backdrop-blur-[2px]"
+		class="fixed inset-0 z-50 flex items-center justify-center bg-black/45 p-4"
 		role="dialog"
 		aria-modal="true"
 		aria-labelledby="onboarding-title"
