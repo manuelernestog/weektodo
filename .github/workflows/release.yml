@@ -20,13 +20,13 @@ jobs:
           #   args: '--target aarch64-apple-darwin'
           # - platform: macos-latest
           #   args: '--target x86_64-apple-darwin'
-          # - platform: ubuntu-22.04
-          #   args: ''
+          - platform: ubuntu-22.04
+            args: ''
           # Enable once repository is public (ARM runners are not free on private repos)
           # - platform: ubuntu-22.04-arm
           #   args: ''
-          # - platform: windows-latest
-          #   args: ''
+          - platform: windows-latest
+            args: ''
           - platform: windows-latest
             args: '--target aarch64-pc-windows-msvc'
 
@@ -78,74 +78,73 @@ jobs:
           prerelease: false
           args: ${{ matrix.args }}
 
-  # Temporarily disabled while testing Windows ARM build only
-  # publish-android:
-  #   needs: publish-tauri
-  #   runs-on: ubuntu-latest
-  #
-  #   steps:
-  #     - name: Checkout repository
-  #       uses: actions/checkout@v5
-  #
-  #     - name: Setup pnpm
-  #       uses: pnpm/action-setup@v5
-  #
-  #     - name: Setup Node.js
-  #       uses: actions/setup-node@v5
-  #       with:
-  #         node-version: 22
-  #         cache: 'pnpm'
-  #
-  #     - name: Setup Java
-  #       uses: actions/setup-java@v4
-  #       with:
-  #         distribution: 'temurin'
-  #         java-version: '21'
-  #
-  #     - name: Setup Android SDK
-  #       uses: android-actions/setup-android@v3
-  #       with:
-  #         packages: 'platforms;android-36 build-tools;36.1.0 ndk;28.2.13676358'
-  #
-  #     - name: Set NDK_HOME
-  #       run: echo "NDK_HOME=$ANDROID_HOME/ndk/28.2.13676358" >> "$GITHUB_ENV"
-  #
-  #     - name: Setup Rust stable
-  #       uses: dtolnay/rust-toolchain@stable
-  #       with:
-  #         targets: aarch64-linux-android,armv7-linux-androideabi,i686-linux-android,x86_64-linux-android
-  #
-  #     - name: Rust cache
-  #       uses: swatinem/rust-cache@v2
-  #       with:
-  #         workspaces: 'src-tauri -> target'
-  #
-  #     - name: Install JS dependencies
-  #       run: pnpm install --frozen-lockfile
-  #
-  #     - name: Build Android APK
-  #       run: pnpm tauri android build --apk
-  #
-  #     - name: Sign Android APK
-  #       env:
-  #         ANDROID_KEYSTORE_BASE64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
-  #         ANDROID_KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
-  #         ANDROID_KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
-  #         ANDROID_KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
-  #       run: |
-  #         echo "$ANDROID_KEYSTORE_BASE64" | base64 --decode > keystore.jks
-  #         UNSIGNED_APK=$(find src-tauri/gen/android/app/build/outputs/apk -name "*-unsigned.apk" | head -n 1)
-  #         APKSIGNER="$ANDROID_HOME/build-tools/36.1.0/apksigner"
-  #         "$APKSIGNER" sign \
-  #           --ks keystore.jks \
-  #           --ks-key-alias "$ANDROID_KEY_ALIAS" \
-  #           --ks-pass "env:ANDROID_KEYSTORE_PASSWORD" \
-  #           --key-pass "env:ANDROID_KEY_PASSWORD" \
-  #           --out "WeekToDo-${{ github.ref_name }}-android.apk" \
-  #           "$UNSIGNED_APK"
-  #         rm -f keystore.jks
-  #
-  #     - name: Upload APK to GitHub Release
-  #       env:
-  #         GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-  #       run: gh release upload "${{ github.ref_name }}" "WeekToDo-${{ github.ref_name }}-android.apk" --clobber
+  publish-android:
+    needs: publish-tauri
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v5
+
+      - name: Setup pnpm
+        uses: pnpm/action-setup@v5
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v5
+        with:
+          node-version: 22
+          cache: 'pnpm'
+
+      - name: Setup Java
+        uses: actions/setup-java@v4
+        with:
+          distribution: 'temurin'
+          java-version: '21'
+
+      - name: Setup Android SDK
+        uses: android-actions/setup-android@v3
+        with:
+          packages: 'platforms;android-36 build-tools;36.1.0 ndk;28.2.13676358'
+
+      - name: Set NDK_HOME
+        run: echo "NDK_HOME=$ANDROID_HOME/ndk/28.2.13676358" >> "$GITHUB_ENV"
+
+      - name: Setup Rust stable
+        uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: aarch64-linux-android,armv7-linux-androideabi,i686-linux-android,x86_64-linux-android
+
+      - name: Rust cache
+        uses: swatinem/rust-cache@v2
+        with:
+          workspaces: 'src-tauri -> target'
+
+      - name: Install JS dependencies
+        run: pnpm install --frozen-lockfile
+
+      - name: Build Android APK
+        run: pnpm tauri android build --apk
+
+      - name: Sign Android APK
+        env:
+          ANDROID_KEYSTORE_BASE64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
+          ANDROID_KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+          ANDROID_KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
+          ANDROID_KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
+        run: |
+          echo "$ANDROID_KEYSTORE_BASE64" | base64 --decode > keystore.jks
+          UNSIGNED_APK=$(find src-tauri/gen/android/app/build/outputs/apk -name "*-unsigned.apk" | head -n 1)
+          APKSIGNER="$ANDROID_HOME/build-tools/36.1.0/apksigner"
+          "$APKSIGNER" sign \
+            --ks keystore.jks \
+            --ks-key-alias "$ANDROID_KEY_ALIAS" \
+            --ks-pass "env:ANDROID_KEYSTORE_PASSWORD" \
+            --key-pass "env:ANDROID_KEY_PASSWORD" \
+            --out "WeekToDo-${{ github.ref_name }}-android.apk" \
+            "$UNSIGNED_APK"
+          rm -f keystore.jks
+
+      - name: Upload APK to GitHub Release
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: gh release upload "${{ github.ref_name }}" "WeekToDo-${{ github.ref_name }}-android.apk" --clobber
