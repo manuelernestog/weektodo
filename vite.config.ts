@@ -24,7 +24,7 @@ export default defineConfig(({ mode }) => {
 			sveltekit()
 		],
 		define: {
-			'import.meta.env.VITE_APP_VERSION': JSON.stringify(pkg.version ?? '3.0.0-alpha.0')
+			'import.meta.env.VITE_APP_VERSION': JSON.stringify(pkg.version ?? '3.0.0')
 		},
 		optimizeDeps: {
 			exclude: ['@sentry/sveltekit']
