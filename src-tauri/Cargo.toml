@@ -1,0 +1,49 @@
+[package]
+name = "weektodo"
+version = "3.0.0"
+description = "Minimalist local-first weekly planner and time-blocker"
+authors = ["WeekToDo Contributors"]
+edition = "2021"
+
+[lib]
+name = "weektodo_lib"
+crate-type = ["staticlib", "cdylib", "rlib"]
+
+[build-dependencies]
+tauri-build = { version = "2", features = [] }
+
+[dependencies]
+tauri = { version = "2", features = ["tray-icon", "image-png"] }
+tauri-plugin-sql = { version = "2", features = ["sqlite"] }
+tauri-plugin-notification = "2"
+tauri-plugin-opener = "2"
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+reqwest = { version = "0.12", default-features = false, features = ["rustls-tls", "json"] }
+sentry = { version = "0.49.6", default-features = false, features = [
+  "backtrace",
+  "contexts",
+  "debug-images",
+  "logs",
+  "metrics",
+  "panic",
+  "release-health",
+  "reqwest",
+  "rustls",
+] }
+
+[target.'cfg(not(any(target_os = "android", target_os = "ios")))'.dependencies]
+tauri-plugin-autostart = "2"
+tauri-plugin-dialog = "2"
+tauri-plugin-process = "2"
+tauri-plugin-single-instance = "2"
+tauri-plugin-updater = "2"
+
+[target.'cfg(target_os = "macos")'.dependencies]
+objc2-app-kit = { version = "0.3.2", features = ["NSButton", "NSControl", "NSPrintInfo", "NSView", "NSWindow"] }
+
+[profile.release]
+codegen-units = 1
+lto = true
+opt-level = "s"
+strip = true

@@ -1,0 +1,29 @@
+# Dependencies
+node_modules/
+.pnpm-store/
+
+# SvelteKit / Vite
+.svelte-kit/
+build/
+dist/
+
+# Tauri / Rust
+src-tauri/target/
+src-tauri/gen/*
+!src-tauri/gen/android/
+!src-tauri/gen/apple/
+*.keystore
+*.jks
+
+# Environment
+.env
+.env.*
+!.env.example
+
+# OS / Editors
+.DS_Store
+Thumbs.db
+*.swp
+*.swo
+.vscode/*
+!.vscode/extensions.json
