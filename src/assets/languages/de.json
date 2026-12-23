@@ -43,6 +43,7 @@
     "clear": "Löschen",
     "fullscreenToDoModal": "Aufgabendetails im Vollbildmodus",
     "moveCompletedSubTaskToBottom": "Abgeschlossene Unteraufgaben nach unten verschieben",
+    "autoCompleteTaskWhenAllSubtasksAreDone": "Aufgaben automatisch erledigen",
     "weekStartOnMonday": "Die Woche beginnt am Montag"
   },
   "donate": {
@@ -174,8 +175,8 @@
     "maximizeCalendarPanel": "Kalenderbereich maximieren",
     "restorePanel": "Panelgröße wiederherstellen",
     "maximizeListPanel": "Listenfeld maximieren",
-    "open": "Offen",
-    "quit": "Aufhören",
+    "open": "Öffnen",
+    "quit": "Beenden",
     "copyTasks": "Aufgaben kopieren",
     "task": "Aufgabe",
     "Frecuency": "Häufigkeit",
