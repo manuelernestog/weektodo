@@ -78,18 +78,34 @@ fi
 copy_macos_artifacts() {
   local target="$1"
   local arch_dir="$2"
+  local arch_suffix="$3"
   local bundle_dir="$ROOT_DIR/src-tauri/target/${target}/release/bundle"
   local dest="$OUT_DIR/macos/${arch_dir}"
   mkdir -p "$dest"
 
-  find "$bundle_dir" -maxdepth 2 -type f \( -name '*.dmg' -o -name '*.app.tar.gz' -o -name '*.sig' \) -exec cp -f {} "$dest/" \;
+  find "$bundle_dir" -maxdepth 2 -type f -name '*.dmg' -exec cp -f {} "$dest/" \;
+
+  while IFS= read -r file; do
+    local base
+    base="$(basename "$file")"
+    local renamed="${base%.app.tar.gz}_${VERSION}_${arch_suffix}.app.tar.gz"
+    cp -f "$file" "$dest/$renamed"
+  done < <(find "$bundle_dir" -maxdepth 2 -type f -name '*.app.tar.gz')
+
+  while IFS= read -r file; do
+    local base
+    base="$(basename "$file")"
+    local renamed="${base%.app.tar.gz.sig}_${VERSION}_${arch_suffix}.app.tar.gz.sig"
+    cp -f "$file" "$dest/$renamed"
+  done < <(find "$bundle_dir" -maxdepth 2 -type f -name '*.app.tar.gz.sig')
+
   echo "  -> Copied macOS (${arch_dir}) artifacts to $dest"
 }
 
 if [[ "$BUILD_MAC_ARM" == true ]]; then
   echo "==> Building macOS Apple Silicon (aarch64-apple-darwin)..."
   pnpm tauri build --target aarch64-apple-darwin
-  copy_macos_artifacts "aarch64-apple-darwin" "arm64"
+  copy_macos_artifacts "aarch64-apple-darwin" "arm64" "aarch64"
 fi
 
 if [[ "$BUILD_MAC_INTEL" == true ]]; then
@@ -99,7 +115,7 @@ if [[ "$BUILD_MAC_INTEL" == true ]]; then
   fi
   echo "==> Building macOS Intel (x86_64-apple-darwin)..."
   pnpm tauri build --target x86_64-apple-darwin
-  copy_macos_artifacts "x86_64-apple-darwin" "x64"
+  copy_macos_artifacts "x86_64-apple-darwin" "x64" "x64"
 fi
 
 if [[ "$BUILD_ANDROID" == true ]]; then
