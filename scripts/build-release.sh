@@ -161,6 +161,51 @@ if [[ "$BUILD_ANDROID" == true ]]; then
   fi
 fi
 
+generate_macos_latest_snippet() {
+  local snippet_path="$OUT_DIR/latest.macos.json"
+  OUT_DIR="$OUT_DIR" VERSION="$VERSION" node -e '
+const fs = require("fs");
+const path = require("path");
+
+const outDir = process.env.OUT_DIR;
+const version = process.env.VERSION;
+const baseUrl = `https://github.com/manuelernestog/weektodo/releases/download/v${version}`;
+
+const targets = [
+  { dir: "arm64", suffix: "aarch64", keys: ["darwin-aarch64", "darwin-aarch64-app"] },
+  { dir: "x64", suffix: "x64", keys: ["darwin-x86_64", "darwin-x86_64-app"] }
+];
+
+const platforms = {};
+for (const t of targets) {
+  const folder = path.join(outDir, "macos", t.dir);
+  if (!fs.existsSync(folder)) continue;
+  const sigFile = fs.readdirSync(folder).find((f) => f.endsWith(`_${version}_${t.suffix}.app.tar.gz.sig`));
+  if (!sigFile) continue;
+  const archiveFile = sigFile.slice(0, -4);
+  if (!fs.existsSync(path.join(folder, archiveFile))) continue;
+
+  const entry = {
+    signature: fs.readFileSync(path.join(folder, sigFile), "utf8").trim(),
+    url: `${baseUrl}/${archiveFile}`
+  };
+  for (const key of t.keys) {
+    platforms[key] = entry;
+  }
+}
+
+if (Object.keys(platforms).length > 0) {
+  const dest = path.join(outDir, "latest.macos.json");
+  fs.writeFileSync(dest, JSON.stringify(platforms, null, 2) + "\n", "utf8");
+  console.log(`  -> Generated macOS updater snippet at ${dest}`);
+}
+'
+}
+
+if [[ -d "$OUT_DIR/macos" ]]; then
+  generate_macos_latest_snippet
+fi
+
 echo ""
 echo "Done! Artifacts organized in: $OUT_DIR"
 find "$OUT_DIR" -type f | sort
