@@ -190,7 +190,14 @@ export function createSqliteSyncOps(ctx: SqliteContext) {
 			linkedSpaceId,
 			recurrenceId
 		};
-		validateTaskInvariants(sanitized, parentTask);
+		if (sanitized.parentId !== null && sanitized.parentId === sanitized.id) {
+			return false;
+		}
+		// Skip strict parent-depth/event validation for tombstones: moveTask allows nesting a task
+		// that only has soft-deleted historical children, which still appear in full snapshots.
+		if (sanitized.deletedAt === null) {
+			validateTaskInvariants(sanitized, parentTask);
+		}
 
 		if (
 			sanitized.recurrenceId !== null &&

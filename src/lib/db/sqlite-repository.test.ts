@@ -240,6 +240,64 @@ describe('SqliteRepository', () => {
 		).rejects.toThrow();
 	});
 
+	it('allows soft-deleted remote subtasks whose parent was later nested without aborting sync', async () => {
+		const nestedParentRow = {
+			id: 'sub-parent',
+			kind: 'task',
+			parent_id: 'root-1',
+			title: 'Now nested',
+			notes: null,
+			completed: 0,
+			completed_at: null,
+			scheduled_date: null,
+			start_minute: null,
+			duration_minutes: null,
+			color: null,
+			reminder_at: null,
+			list_id: null,
+			linked_list_id: null,
+			linked_space_id: null,
+			recurrence_id: null,
+			occurrence_date: null,
+			is_skipped: 0,
+			sort_order: 1000,
+			updated_at: 2000,
+			deleted_at: null
+		};
+
+		const { db, executed } = createMockDb({
+			onSelect: (sql, params) => {
+				if (sql.includes('SELECT * FROM tasks WHERE id = $1') && params[0] === 'sub-parent') {
+					return [nestedParentRow];
+				}
+				return [];
+			}
+		});
+		const repo = new SqliteRepository(db, 'device-test');
+
+		const applied = await repo.applySyncSnapshot({
+			version: 1,
+			deviceId: 'remote-dev',
+			exportedAt: 3000,
+			spaces: [],
+			lists: [],
+			recurrenceRules: [],
+			tasks: [
+				makeTask({
+					id: 'deleted-old-sub',
+					parentId: 'sub-parent',
+					scheduledDate: null,
+					listId: null,
+					updatedAt: 1500,
+					deletedAt: 1500
+				})
+			]
+		});
+
+		expect(applied).toBe(1);
+		expect(executed.some((q) => q.sql.includes('INSERT INTO tasks'))).toBe(true);
+	});
+
 	it('resolves (recurrence_id, occurrence_date) UNIQUE collision via LWW in applySyncSnapshot', async () => {
 		const remoteTask = makeTask({
 			id: 'remote-occ-id',
