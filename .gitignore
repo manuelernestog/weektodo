@@ -19,6 +19,7 @@ src-tauri/gen/*
 .env
 .env.*
 !.env.example
+!.env.release.example
 
 # OS / Editors
 .DS_Store

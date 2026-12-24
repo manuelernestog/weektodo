@@ -1,0 +1,150 @@
+#!/usr/bin/env bash
+set -euo pipefail
+
+ROOT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
+cd "$ROOT_DIR"
+
+VERSION="$(node -p "require('./package.json').version")"
+OUT_DIR="$ROOT_DIR/dist/releases/v${VERSION}"
+
+BUILD_MAC_ARM=false
+BUILD_MAC_INTEL=false
+BUILD_ANDROID=false
+
+if [[ $# -eq 0 ]]; then
+  BUILD_MAC_ARM=true
+  BUILD_MAC_INTEL=true
+  BUILD_ANDROID=true
+else
+  for arg in "$@"; do
+    case "$arg" in
+      --all)
+        BUILD_MAC_ARM=true
+        BUILD_MAC_INTEL=true
+        BUILD_ANDROID=true
+        ;;
+      --mac-arm)
+        BUILD_MAC_ARM=true
+        ;;
+      --mac-intel)
+        BUILD_MAC_INTEL=true
+        ;;
+      --android)
+        BUILD_ANDROID=true
+        ;;
+      -h|--help)
+        cat <<'EOF'
+Usage: ./scripts/build-release.sh [options]
+
+Builds local release artifacts into dist/releases/v<version>/.
+With no options, builds macOS ARM64, macOS Intel (x64), and Android APK.
+
+Options:
+  --all         Build macOS ARM64, macOS Intel, and Android APK
+  --mac-arm     Build macOS Apple Silicon (aarch64-apple-darwin)
+  --mac-intel   Build macOS Intel (x86_64-apple-darwin)
+  --android     Build Android APK (aarch64)
+  -h, --help    Show this help message
+
+Optional macOS updater signing env vars (required when createUpdaterArtifacts=true):
+  TAURI_SIGNING_PRIVATE_KEY          Private key contents or path to .key file
+  TAURI_SIGNING_PRIVATE_KEY_PASSWORD Key password (if encrypted)
+
+Optional Android signing env vars:
+  ANDROID_KEYSTORE_PATH       Path to .jks/.keystore file
+  ANDROID_KEYSTORE_PASSWORD   Keystore password
+  ANDROID_KEY_ALIAS           Key alias
+  ANDROID_KEY_PASSWORD        Key password (defaults to keystore password)
+EOF
+        exit 0
+        ;;
+      *)
+        echo "Unknown option: $arg" >&2
+        exit 1
+        ;;
+    esac
+  done
+fi
+
+mkdir -p "$OUT_DIR"
+
+if [[ ("$BUILD_MAC_ARM" == true || "$BUILD_MAC_INTEL" == true) && -z "${TAURI_SIGNING_PRIVATE_KEY:-}" ]]; then
+  echo "Warning: TAURI_SIGNING_PRIVATE_KEY is not set." >&2
+  echo "Because createUpdaterArtifacts is true in src-tauri/tauri.conf.json, macOS builds require it to generate .sig updater files." >&2
+  echo "Export TAURI_SIGNING_PRIVATE_KEY (and TAURI_SIGNING_PRIVATE_KEY_PASSWORD if applicable), then re-run." >&2
+  exit 1
+fi
+
+copy_macos_artifacts() {
+  local target="$1"
+  local arch_dir="$2"
+  local bundle_dir="$ROOT_DIR/src-tauri/target/${target}/release/bundle"
+  local dest="$OUT_DIR/macos/${arch_dir}"
+  mkdir -p "$dest"
+
+  find "$bundle_dir" -maxdepth 2 -type f \( -name '*.dmg' -o -name '*.app.tar.gz' -o -name '*.sig' \) -exec cp -f {} "$dest/" \;
+  echo "  -> Copied macOS (${arch_dir}) artifacts to $dest"
+}
+
+if [[ "$BUILD_MAC_ARM" == true ]]; then
+  echo "==> Building macOS Apple Silicon (aarch64-apple-darwin)..."
+  pnpm tauri build --target aarch64-apple-darwin
+  copy_macos_artifacts "aarch64-apple-darwin" "arm64"
+fi
+
+if [[ "$BUILD_MAC_INTEL" == true ]]; then
+  echo "==> Checking Rust target x86_64-apple-darwin..."
+  if ! rustup target list --installed | grep -qx "x86_64-apple-darwin"; then
+    rustup target add x86_64-apple-darwin
+  fi
+  echo "==> Building macOS Intel (x86_64-apple-darwin)..."
+  pnpm tauri build --target x86_64-apple-darwin
+  copy_macos_artifacts "x86_64-apple-darwin" "x64"
+fi
+
+if [[ "$BUILD_ANDROID" == true ]]; then
+  export ANDROID_HOME="${ANDROID_HOME:-$HOME/Library/Android/sdk}"
+  if [[ -z "${NDK_HOME:-}" && -d "$ANDROID_HOME/ndk" ]]; then
+    NDK_HOME="$(find "$ANDROID_HOME/ndk" -mindepth 1 -maxdepth 1 -type d | sort -V | tail -n 1)"
+    export NDK_HOME
+  fi
+
+  echo "==> Building Android APK (aarch64)..."
+  pnpm tauri android build --apk --target aarch64
+
+  ANDROID_DEST="$OUT_DIR/android"
+  mkdir -p "$ANDROID_DEST"
+
+  APK_PATH="$(find "$ROOT_DIR/src-tauri/gen/android/app/build/outputs/apk" -type f -name '*.apk' | sort | head -n 1)"
+  if [[ -z "$APK_PATH" ]]; then
+    echo "Error: APK not found after build." >&2
+    exit 1
+  fi
+
+  if [[ -n "${ANDROID_KEYSTORE_PATH:-}" && -n "${ANDROID_KEYSTORE_PASSWORD:-}" && -n "${ANDROID_KEY_ALIAS:-}" ]]; then
+    APKSIGNER="$(find "$ANDROID_HOME/build-tools" -name apksigner 2>/dev/null | sort -V | tail -n 1)"
+    if [[ -z "$APKSIGNER" ]]; then
+      echo "Error: apksigner not found under $ANDROID_HOME/build-tools" >&2
+      exit 1
+    fi
+    KEY_PASS="${ANDROID_KEY_PASSWORD:-$ANDROID_KEYSTORE_PASSWORD}"
+    OUT_APK="$ANDROID_DEST/WeekToDo-v${VERSION}-android.apk"
+    echo "==> Signing Android APK..."
+    "$APKSIGNER" sign \
+      --ks "$ANDROID_KEYSTORE_PATH" \
+      --ks-key-alias "$ANDROID_KEY_ALIAS" \
+      --ks-pass "pass:${ANDROID_KEYSTORE_PASSWORD}" \
+      --key-pass "pass:${KEY_PASS}" \
+      --out "$OUT_APK" \
+      "$APK_PATH"
+    echo "  -> Signed APK saved to $OUT_APK"
+  else
+    OUT_APK="$ANDROID_DEST/WeekToDo-v${VERSION}-android-unsigned.apk"
+    cp -f "$APK_PATH" "$OUT_APK"
+    echo "  -> Unsigned APK copied to $OUT_APK (set ANDROID_KEYSTORE_PATH/PASSWORD/ALIAS to sign automatically)"
+  fi
+fi
+
+echo ""
+echo "Done! Artifacts organized in: $OUT_DIR"
+find "$OUT_DIR" -type f | sort
