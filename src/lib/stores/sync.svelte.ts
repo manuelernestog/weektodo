@@ -1,5 +1,5 @@
 import { commands, registerMutationListener } from '$lib/commands';
-import { runSyncCycle } from '$lib/sync/engine';
+import { runSyncCycle, type SyncProgress } from '$lib/sync/engine';
 import {
 	authorizeGoogleDrive,
 	DEFAULT_GOOGLE_CLIENT_ID,
@@ -110,6 +110,7 @@ class SyncStore {
 	passphrase = $state<string>(readStoredPassphrase());
 
 	isSyncing = $state<boolean>(false);
+	syncProgress = $state<SyncProgress | null>(null);
 	lastSyncedAt = $state<number | null>(null);
 	pendingOps = $state<number>(0);
 	lastError = $state<string | null>(null);
@@ -314,14 +315,19 @@ class SyncStore {
 		if (!adapter) return false;
 
 		this.isSyncing = true;
+		this.syncProgress = { phase: 'starting' };
 		this.lastError = null;
 		try {
 			const res = await runSyncCycle(adapter, {
-				passphrase: this.passphrase.trim() || null
+				passphrase: this.passphrase.trim() || null,
+				onProgress: (progress) => {
+					this.syncProgress = progress;
+				}
 			});
 			this.lastSyncedAt = res.syncedAt;
 			await this.refreshPendingOps();
 			if ((res.pulledOps > 0 || res.appliedSnapshot) && this.onRemoteApplied) {
+				this.syncProgress = { phase: 'refreshing_ui' };
 				await this.onRemoteApplied();
 			}
 			return true;
@@ -330,6 +336,7 @@ class SyncStore {
 			return false;
 		} finally {
 			this.isSyncing = false;
+			this.syncProgress = null;
 			if (this.pendingResync && this.enabled) {
 				this.pendingResync = false;
 				this.notifyLocalMutation();

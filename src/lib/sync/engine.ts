@@ -12,6 +12,24 @@ export interface SyncDeltaFile {
 	ops: SyncOp[];
 }
 
+export type SyncProgressPhase =
+	| 'starting'
+	| 'reading_snapshot'
+	| 'applying_snapshot'
+	| 'listing_deltas'
+	| 'applying_delta'
+	| 'pushing_ops'
+	| 'uploading_snapshot'
+	| 'pruning_deltas'
+	| 'refreshing_ui';
+
+export interface SyncProgress {
+	phase: SyncProgressPhase;
+	count?: number;
+	current?: number;
+	total?: number;
+}
+
 export interface SyncRunResult {
 	pulledOps: number;
 	pushedOps: number;
@@ -53,10 +71,15 @@ function parseIntMeta(raw: string | null, fallback = 0): number {
 
 export async function runSyncCycle(
 	adapter: SyncAdapter,
-	options: { passphrase?: string | null; commands?: AppCommands } = {}
+	options: {
+		passphrase?: string | null;
+		commands?: AppCommands;
+		onProgress?: (progress: SyncProgress) => void;
+	} = {}
 ): Promise<SyncRunResult> {
 	const passphrase = options.passphrase ?? null;
 	const cmd = options.commands ?? commands;
+	const report = options.onProgress;
 	const deviceId = await cmd.getDeviceId();
 
 	const [rawApplied, rawLastSnapTs, rawDeltasSince] = await Promise.all([
@@ -72,12 +95,14 @@ export async function runSyncCycle(
 	let appliedSnapshot = false;
 	let pulledOps = 0;
 
+	report?.({ phase: 'reading_snapshot' });
 	const remoteSnapshotBytes = await adapter.read(SNAPSHOT_PATH);
 	const hadRemoteSnapshot = remoteSnapshotBytes !== null;
 	if (remoteSnapshotBytes) {
 		const snapshot = await decodeSyncPayload<SyncSnapshotPayload>(remoteSnapshotBytes, passphrase);
 		if (snapshot && snapshot.version === 1 && snapshot.exportedAt > lastSnapshotTs) {
 			if (snapshot.deviceId !== deviceId) {
+				report?.({ phase: 'applying_snapshot', count: snapshot.tasks?.length ?? 0 });
 				pulledOps += await cmd.applySyncSnapshot(snapshot);
 				appliedSnapshot = true;
 			}
@@ -85,6 +110,7 @@ export async function runSyncCycle(
 		}
 	}
 
+	report?.({ phase: 'listing_deltas' });
 	const remoteFiles = await adapter.list('deltas');
 	const remoteFileSet = new Set(remoteFiles);
 	const pendingDeltaFiles = remoteFiles
@@ -97,7 +123,9 @@ export async function runSyncCycle(
 		})
 		.sort();
 
-	for (const path of pendingDeltaFiles) {
+	for (let i = 0; i < pendingDeltaFiles.length; i++) {
+		const path = pendingDeltaFiles[i];
+		report?.({ phase: 'applying_delta', current: i + 1, total: pendingDeltaFiles.length });
 		const bytes = await adapter.read(path);
 		if (!bytes) continue;
 		const delta = await decodeSyncPayload<SyncDeltaFile>(bytes, passphrase);
@@ -112,6 +140,7 @@ export async function runSyncCycle(
 		const localPendingOps = await cmd.listPendingSyncOps(PUSH_BATCH_SIZE);
 		if (localPendingOps.length === 0) break;
 
+		report?.({ phase: 'pushing_ops', count: localPendingOps.length });
 		const now = nowUtcMs();
 		const delta: SyncDeltaFile = {
 			version: 1,
@@ -133,24 +162,44 @@ export async function runSyncCycle(
 	}
 
 	if (!hadRemoteSnapshot || deltasSinceSnapshot >= COMPACT_EVERY_DELTAS) {
+		report?.({ phase: 'uploading_snapshot' });
 		const snapshot = await cmd.exportSyncSnapshot();
 		const encodedSnapshot = await encodeSyncPayload(snapshot, passphrase);
 		await adapter.write(SNAPSHOT_PATH, encodedSnapshot);
 		lastSnapshotTs = snapshot.exportedAt;
 		deltasSinceSnapshot = 0;
 
+		// Persist compaction progress before pruning so an interrupted cleanup won't force another snapshot upload.
+		await Promise.all([
+			cmd.setMeta(META_LAST_SNAPSHOT_TS, String(lastSnapshotTs)),
+			cmd.setMeta(META_DELTAS_SINCE_SNAPSHOT, '0')
+		]);
+
 		const ownPrefix = `deltas/${deviceId}/`;
-		for (const path of remoteFiles) {
-			if (!path.startsWith(ownPrefix)) continue;
+		const toPrune = remoteFiles.filter((path) => {
+			if (!path.startsWith(ownPrefix)) return false;
 			const ts = extractDeltaTimestamp(path);
-			if (ts !== null && ts < snapshot.exportedAt) {
-				try {
-					await adapter.delete(path);
-					remoteFileSet.delete(path);
-				} catch {
-					// Ignore pruning errors on adapters with strict retention
-				}
-			}
+			return ts !== null && ts < snapshot.exportedAt;
+		});
+
+		const PRUNE_BATCH_SIZE = 5;
+		for (let i = 0; i < toPrune.length; i += PRUNE_BATCH_SIZE) {
+			const batch = toPrune.slice(i, i + PRUNE_BATCH_SIZE);
+			report?.({
+				phase: 'pruning_deltas',
+				current: Math.min(i + batch.length, toPrune.length),
+				total: toPrune.length
+			});
+			await Promise.all(
+				batch.map(async (path) => {
+					try {
+						await adapter.delete(path);
+						remoteFileSet.delete(path);
+					} catch {
+						// Ignore pruning errors on adapters with strict retention
+					}
+				})
+			);
 		}
 	}
 

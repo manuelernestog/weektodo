@@ -56,13 +56,15 @@ async function httpRequest(
 	method: string,
 	url: string,
 	headers: [string, string][] = [],
-	body?: Uint8Array
+	body?: Uint8Array,
+	timeoutSecs = 30
 ): Promise<{ status: number; bytes: Uint8Array }> {
 	const resp = await invoke<HttpResponsePayload>('sync_http_request', {
 		method,
 		url,
 		headers,
-		body: body ? Array.from(body) : null
+		body: body ? Array.from(body) : null,
+		timeoutSecs
 	});
 	return {
 		status: resp.status,
@@ -265,9 +267,13 @@ export class GoogleDriveSyncAdapter implements SyncAdapter {
 		const fileId = await this.findFileId(path);
 		if (!fileId) return null;
 		const token = await this.ensureAccessToken();
-		const resp = await httpRequest('GET', `${DRIVE_FILES_ENDPOINT}/${encodeURIComponent(fileId)}?alt=media`, [
-			['Authorization', `Bearer ${token}`]
-		]);
+		const resp = await httpRequest(
+			'GET',
+			`${DRIVE_FILES_ENDPOINT}/${encodeURIComponent(fileId)}?alt=media`,
+			[['Authorization', `Bearer ${token}`]],
+			undefined,
+			60
+		);
 		if (resp.status === 404) {
 			this.fileIdCache.delete(path);
 			return null;
@@ -292,7 +298,8 @@ export class GoogleDriveSyncAdapter implements SyncAdapter {
 					['Authorization', `Bearer ${token}`],
 					['Content-Type', 'application/octet-stream']
 				],
-				data
+				data,
+				60
 			);
 			if (resp.status >= 200 && resp.status < 300) return;
 			if (resp.status !== 404) {
@@ -325,7 +332,8 @@ export class GoogleDriveSyncAdapter implements SyncAdapter {
 				['Authorization', `Bearer ${token}`],
 				['Content-Type', `multipart/related; boundary=${boundary}`]
 			],
-			body
+			body,
+			60
 		);
 		if (resp.status < 200 || resp.status >= 300) {
 			throw new Error(

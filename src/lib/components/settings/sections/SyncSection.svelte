@@ -10,6 +10,7 @@
 	import { isTauriRuntime } from '$lib/db';
 	import { t } from '$lib/i18n';
 	import { syncStore, type SyncProviderId } from '$lib/stores/sync.svelte';
+	import type { SyncProgress } from '$lib/sync/engine';
 	import { pickSyncFolder } from '$lib/sync/local-folder-adapter';
 	import { cn } from '$lib/utils';
 
@@ -37,6 +38,33 @@
 	function formatSyncTimestamp(ts: number | null): string {
 		if (!ts) return t('syncNever');
 		return new Date(ts).toLocaleString();
+	}
+
+	function formatSyncProgress(progress: SyncProgress): string {
+		switch (progress.phase) {
+			case 'starting':
+				return t('syncProgressStarting');
+			case 'reading_snapshot':
+				return t('syncProgressReadingSnapshot');
+			case 'applying_snapshot':
+				return t('syncProgressApplyingSnapshot').replace('{count}', String(progress.count ?? 0));
+			case 'listing_deltas':
+				return t('syncProgressListingDeltas');
+			case 'applying_delta':
+				return t('syncProgressApplyingDelta')
+					.replace('{current}', String(progress.current ?? 0))
+					.replace('{total}', String(progress.total ?? 0));
+			case 'pushing_ops':
+				return t('syncProgressPushingOps').replace('{count}', String(progress.count ?? 0));
+			case 'uploading_snapshot':
+				return t('syncProgressUploadingSnapshot');
+			case 'pruning_deltas':
+				return t('syncProgressPruningDeltas')
+					.replace('{current}', String(progress.current ?? 0))
+					.replace('{total}', String(progress.total ?? 0));
+			case 'refreshing_ui':
+				return t('syncProgressRefreshingUi');
+		}
 	}
 
 	async function handlePickSyncFolder() {
@@ -115,6 +143,11 @@
 			<p class="text-[11px] text-muted-foreground">
 				{t('syncPendingOps')}: {syncStore.pendingOps}
 			</p>
+			{#if syncStore.isSyncing && syncStore.syncProgress}
+				<p class="text-[11px] text-primary">
+					{formatSyncProgress(syncStore.syncProgress)}
+				</p>
+			{/if}
 		</div>
 
 		{#if syncStore.enabled}
