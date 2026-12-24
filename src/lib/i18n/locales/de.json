@@ -604,5 +604,21 @@
 	"dailyReminderBody": "Zeit, deinen Planer zu prüfen.",
 	"minimizeWindow": "Minimieren",
 	"maximizeWindow": "Maximieren",
-	"restoreWindow": "Wiederherstellen"
+	"restoreWindow": "Wiederherstellen",
+	"aiInvalidJsonResponse": "Ungültige JSON-Antwort vom KI-Anbieter (HTTP {status}): {snippet}",
+	"aiEmptyJsonResponse": "Leere oder ungültige JSON-Antwort vom KI-Anbieter (HTTP {status}).",
+	"valDefaultTitleLabel": "Titel",
+	"valTitleEmpty": "{label} darf nicht leer sein.",
+	"valDurationPositive": "Die Dauer muss eine ganze Zahl größer als 0 Minuten sein.",
+	"valEventCannotBeSubtask": "Ein Termin kann keine Unteraufgabe sein.",
+	"valEventRequiresDate": "Ein Termin muss für einen Tag geplant sein und darf keiner Liste angehören.",
+	"valEventNoSubtasks": "Ein Termin kann keine Unteraufgaben haben.",
+	"valSubtaskMaxDepth": "Unteraufgaben haben eine maximale Tiefe von 1 Ebene.",
+	"valSubtaskNoContainer": "Eine Unteraufgabe erbt den Container ihrer Hauptaufgabe und darf keine Liste, kein Datum, keine Startzeit und keine Verknüpfungen haben.",
+	"valRootTaskXor": "Jede Hauptaufgabe muss genau einer Liste ODER einem Datum angehören (nicht beidem).",
+	"valLinkedMutuallyExclusive": "linkedListId und linkedSpaceId schließen sich gegenseitig aus.",
+	"valLinkedRequiresDate": "Verknüpfte Blöcke gelten nur für Hauptaufgaben an einem bestimmten Tag.",
+	"valStartMinuteRequiresDate": "startMinute kann nur gesetzt werden, wenn die Aufgabe ein geplantes Datum hat.",
+	"valStartMinuteRange": "startMinute muss zwischen 0 und 1439 liegen.",
+	"valStartMinuteRequiresDuration": "Eine Aufgabe mit Startzeit erfordert durationMinutes > 0."
 }

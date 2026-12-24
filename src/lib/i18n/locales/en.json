@@ -604,5 +604,21 @@
 	"dailyReminderBody": "Time to check your planner.",
 	"minimizeWindow": "Minimize",
 	"maximizeWindow": "Maximize",
-	"restoreWindow": "Restore"
+	"restoreWindow": "Restore",
+	"aiInvalidJsonResponse": "Invalid JSON response from AI provider (HTTP {status}): {snippet}",
+	"aiEmptyJsonResponse": "Empty or invalid JSON response from AI provider (HTTP {status}).",
+	"valDefaultTitleLabel": "title",
+	"valTitleEmpty": "The {label} cannot be empty.",
+	"valDurationPositive": "Duration must be an integer greater than 0 minutes.",
+	"valEventCannotBeSubtask": "An event cannot be a subtask.",
+	"valEventRequiresDate": "An event must be scheduled on a day and cannot belong to a list.",
+	"valEventNoSubtasks": "An event cannot have subtasks.",
+	"valSubtaskMaxDepth": "Subtasks have a maximum depth of 1 level.",
+	"valSubtaskNoContainer": "A subtask inherits its parent container and cannot have a list, date, start time, or links.",
+	"valRootTaskXor": "Every root task must belong to exactly one list OR one date (not both).",
+	"valLinkedMutuallyExclusive": "linkedListId and linkedSpaceId are mutually exclusive.",
+	"valLinkedRequiresDate": "Linked blocks only apply to root tasks scheduled on a day.",
+	"valStartMinuteRequiresDate": "startMinute can only be set when the task has a scheduled date.",
+	"valStartMinuteRange": "startMinute must be between 0 and 1439.",
+	"valStartMinuteRequiresDuration": "A task with a start time requires durationMinutes > 0."
 }

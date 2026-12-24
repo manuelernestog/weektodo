@@ -604,5 +604,21 @@
 	"dailyReminderBody": "Время проверить ваш планировщик.",
 	"minimizeWindow": "Свернуть",
 	"maximizeWindow": "Развернуть",
-	"restoreWindow": "Восстановить"
+	"restoreWindow": "Восстановить",
+	"aiInvalidJsonResponse": "Недопустимый ответ JSON от провайдера ИИ (HTTP {status}): {snippet}",
+	"aiEmptyJsonResponse": "Пустой или недопустимый ответ JSON от провайдера ИИ (HTTP {status}).",
+	"valDefaultTitleLabel": "название",
+	"valTitleEmpty": "Поле «{label}» не может быть пустым.",
+	"valDurationPositive": "Длительность должна быть целым числом больше 0 минут.",
+	"valEventCannotBeSubtask": "Событие не может быть подзадачей.",
+	"valEventRequiresDate": "Событие должно быть запланировано на день и не может принадлежать списку.",
+	"valEventNoSubtasks": "У события не может быть подзадач.",
+	"valSubtaskMaxDepth": "Максимальная глубина подзадач — 1 уровень.",
+	"valSubtaskNoContainer": "Подзадача наследует контейнер родителя и не может иметь список, дату, время начала или ссылки.",
+	"valRootTaskXor": "Каждая корневая задача должна принадлежать ровно одному списку ИЛИ одной дате (не обоим).",
+	"valLinkedMutuallyExclusive": "linkedListId и linkedSpaceId взаимоисключающие.",
+	"valLinkedRequiresDate": "Связанные блоки применимы только к корневым задачам, запланированным на день.",
+	"valStartMinuteRequiresDate": "startMinute можно задать только при наличии даты задачи.",
+	"valStartMinuteRange": "startMinute должно быть в диапазоне от 0 до 1439.",
+	"valStartMinuteRequiresDuration": "Для задачи со временем начала требуется durationMinutes > 0."
 }

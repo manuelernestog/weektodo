@@ -604,5 +604,21 @@
 	"dailyReminderBody": "プランナーを確認する時間です。",
 	"minimizeWindow": "最小化",
 	"maximizeWindow": "最大化",
-	"restoreWindow": "元に戻す"
+	"restoreWindow": "元に戻す",
+	"aiInvalidJsonResponse": "AIプロバイダーから無効なJSON応答が返されました (HTTP {status}): {snippet}",
+	"aiEmptyJsonResponse": "AIプロバイダーから空または無効なJSON応答が返されました (HTTP {status})。",
+	"valDefaultTitleLabel": "タイトル",
+	"valTitleEmpty": "{label}は空にできません。",
+	"valDurationPositive": "所要時間は0分より大きい整数である必要があります。",
+	"valEventCannotBeSubtask": "予定はサブタスクにできません。",
+	"valEventRequiresDate": "予定は日付に設定する必要があり、リストに所属できません。",
+	"valEventNoSubtasks": "予定にはサブタスクを追加できません。",
+	"valSubtaskMaxDepth": "サブタスクの深さは最大1階層です。",
+	"valSubtaskNoContainer": "サブタスクは親のコンテナを継承するため、リスト・日付・開始時刻・リンクは持てません。",
+	"valRootTaskXor": "すべてのルートタスクはリストまたは日付のどちらか一方にのみ所属する必要があります。",
+	"valLinkedMutuallyExclusive": "linkedListIdとlinkedSpaceIdは同時に指定できません。",
+	"valLinkedRequiresDate": "リンクされたブロックは日付に設定されたルートタスクにのみ適用されます。",
+	"valStartMinuteRequiresDate": "startMinuteはタスクに日付が設定されている場合のみ指定できます。",
+	"valStartMinuteRange": "startMinuteは0〜1439の範囲である必要があります。",
+	"valStartMinuteRequiresDuration": "開始時刻のあるタスクにはdurationMinutes > 0が必要です。"
 }

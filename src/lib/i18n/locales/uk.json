@@ -604,5 +604,21 @@
 	"dailyReminderBody": "Час перевірити ваш планувальник.",
 	"minimizeWindow": "Згорнути",
 	"maximizeWindow": "Розгорнути",
-	"restoreWindow": "Відновити"
+	"restoreWindow": "Відновити",
+	"aiInvalidJsonResponse": "Неприпустима відповідь JSON від провайдера ШІ (HTTP {status}): {snippet}",
+	"aiEmptyJsonResponse": "Порожня або неприпустима відповідь JSON від провайдера ШІ (HTTP {status}).",
+	"valDefaultTitleLabel": "назва",
+	"valTitleEmpty": "Поле «{label}» не може бути порожнім.",
+	"valDurationPositive": "Тривалість має бути цілим числом, більшим за 0 хвилин.",
+	"valEventCannotBeSubtask": "Подія не може бути підзадачею.",
+	"valEventRequiresDate": "Подія має бути запланована на день і не може належати до списку.",
+	"valEventNoSubtasks": "Подія не може мати підзадач.",
+	"valSubtaskMaxDepth": "Максимальна глибина підзадач — 1 рівень.",
+	"valSubtaskNoContainer": "Підзадача успадковує контейнер батьківської задачі й не може мати список, дату, час початку чи посилання.",
+	"valRootTaskXor": "Кожна коренева задача має належати рівно одному списку АБО одній даті (не обом).",
+	"valLinkedMutuallyExclusive": "linkedListId і linkedSpaceId взаємовиключні.",
+	"valLinkedRequiresDate": "Пов'язані блоки застосовуються лише до кореневих задач, запланованих на день.",
+	"valStartMinuteRequiresDate": "startMinute можна задати лише тоді, коли задача має заплановану дату.",
+	"valStartMinuteRange": "startMinute має бути в діапазоні від 0 до 1439.",
+	"valStartMinuteRequiresDuration": "Задача з часом початку потребує durationMinutes > 0."
 }

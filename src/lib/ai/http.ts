@@ -1,5 +1,6 @@
 import { invoke } from '@tauri-apps/api/core';
 import { isTauriRuntime } from '$lib/db';
+import { t } from '$lib/i18n';
 import type { AiProviderId } from './types';
 
 export const PROVIDER_DEFAULTS: Record<
@@ -106,8 +107,10 @@ export function safeParseJsonResponse<T>(resp: { status: number; text: string })
 		const snippet = resp.text.trim().slice(0, 180);
 		throw new Error(
 			snippet
-				? `Respuesta JSON inválida del proveedor IA (HTTP ${resp.status}): ${snippet}`
-				: `Respuesta JSON vacía o inválida del proveedor IA (HTTP ${resp.status}).`
+				? t('aiInvalidJsonResponse')
+						.replace('{status}', String(resp.status))
+						.replace('{snippet}', snippet)
+				: t('aiEmptyJsonResponse').replace('{status}', String(resp.status))
 		);
 	}
 }

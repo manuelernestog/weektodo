@@ -67,7 +67,7 @@ const AI_READ_TOOLS = [
 	{
 		name: 'search_tasks',
 		description:
-			'Search across ALL tasks, recurrence rules, and lists in the WeekToDo database by keyword (e.g. "cumpleaños", "dentista", "proyecto").',
+			'Search across ALL tasks, recurrence rules, and lists in the WeekToDo database by keyword (e.g. "birthday", "dentist", "project").',
 		parameters: {
 			type: 'object',
 			properties: {

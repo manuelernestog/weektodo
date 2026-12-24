@@ -1,4 +1,5 @@
 import type { Task } from '$lib/domain/types';
+import { t } from '$lib/i18n';
 
 export interface TaskInvariantShape {
 	kind?: 'task' | 'event';
@@ -11,10 +12,10 @@ export interface TaskInvariantShape {
 	linkedSpaceId: string | null;
 }
 
-export function normalizeTitle(title: string, label = 'título'): string {
+export function normalizeTitle(title: string, label?: string): string {
 	const trimmed = title.trim();
 	if (!trimmed) {
-		throw new Error(`El ${label} no puede estar vacío.`);
+		throw new Error(t('valTitleEmpty').replace('{label}', label ?? t('valDefaultTitleLabel')));
 	}
 	return trimmed;
 }
@@ -35,24 +36,24 @@ export function validateTaskInvariants(
 	} = shape;
 
 	if (durationMinutes !== null && (!Number.isInteger(durationMinutes) || durationMinutes <= 0)) {
-		throw new Error('La duración debe ser un entero mayor que 0 minutos.');
+		throw new Error(t('valDurationPositive'));
 	}
 
 	if (kind === 'event') {
 		if (parentId !== null) {
-			throw new Error('Un evento no puede ser una subtarea.');
+			throw new Error(t('valEventCannotBeSubtask'));
 		}
 		if (scheduledDate === null || listId !== null) {
-			throw new Error('Un evento debe estar programado en un día y no puede pertenecer a una lista.');
+			throw new Error(t('valEventRequiresDate'));
 		}
 	}
 
 	if (parentId !== null) {
 		if (parentTask?.kind === 'event') {
-			throw new Error('Un evento no puede tener subtareas.');
+			throw new Error(t('valEventNoSubtasks'));
 		}
 		if (parentTask && parentTask.parentId !== null) {
-			throw new Error('Las subtareas tienen profundidad máxima de 1 nivel.');
+			throw new Error(t('valSubtaskMaxDepth'));
 		}
 		if (
 			listId !== null ||
@@ -61,9 +62,7 @@ export function validateTaskInvariants(
 			linkedListId !== null ||
 			linkedSpaceId !== null
 		) {
-			throw new Error(
-				'Una subtarea hereda el contenedor del padre y no puede tener listId, scheduledDate, startMinute ni enlaces.'
-			);
+			throw new Error(t('valSubtaskNoContainer'));
 		}
 		return;
 	}
@@ -71,26 +70,26 @@ export function validateTaskInvariants(
 	const hasList = listId !== null;
 	const hasDate = scheduledDate !== null;
 	if (hasList === hasDate) {
-		throw new Error('Toda tarea raíz debe pertenecer exactamente a una lista O a una fecha (XOR).');
+		throw new Error(t('valRootTaskXor'));
 	}
 
 	if (linkedListId !== null && linkedSpaceId !== null) {
-		throw new Error('linkedListId y linkedSpaceId son mutuamente excluyentes.');
+		throw new Error(t('valLinkedMutuallyExclusive'));
 	}
 
 	if ((linkedListId !== null || linkedSpaceId !== null) && !hasDate) {
-		throw new Error('Los bloques vinculados solo aplican a tareas raíz programadas en un día.');
+		throw new Error(t('valLinkedRequiresDate'));
 	}
 
 	if (startMinute !== null) {
 		if (!hasDate) {
-			throw new Error('startMinute solo puede asignarse cuando la tarea tiene fecha programada.');
+			throw new Error(t('valStartMinuteRequiresDate'));
 		}
 		if (!Number.isInteger(startMinute) || startMinute < 0 || startMinute > 1439) {
-			throw new Error('startMinute debe estar entre 0 y 1439.');
+			throw new Error(t('valStartMinuteRange'));
 		}
 		if (durationMinutes === null || durationMinutes <= 0) {
-			throw new Error('Una tarea con hora de inicio requiere durationMinutes > 0.');
+			throw new Error(t('valStartMinuteRequiresDuration'));
 		}
 	}
 }

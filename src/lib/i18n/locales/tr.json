@@ -604,5 +604,21 @@
 	"dailyReminderBody": "Planlayıcınızı kontrol etme zamanı.",
 	"minimizeWindow": "Küçült",
 	"maximizeWindow": "Büyüt",
-	"restoreWindow": "Geri yükle"
+	"restoreWindow": "Geri yükle",
+	"aiInvalidJsonResponse": "Yapay zeka sağlayıcısından geçersiz JSON yanıtı (HTTP {status}): {snippet}",
+	"aiEmptyJsonResponse": "Yapay zeka sağlayıcısından boş veya geçersiz JSON yanıtı (HTTP {status}).",
+	"valDefaultTitleLabel": "başlık",
+	"valTitleEmpty": "{label} boş olamaz.",
+	"valDurationPositive": "Süre 0 dakikadan büyük bir tam sayı olmalıdır.",
+	"valEventCannotBeSubtask": "Bir etkinlik alt görev olamaz.",
+	"valEventRequiresDate": "Bir etkinlik bir güne planlanmalı ve bir listeye ait olmamalıdır.",
+	"valEventNoSubtasks": "Bir etkinliğin alt görevleri olamaz.",
+	"valSubtaskMaxDepth": "Alt görevler en fazla 1 düzey derinliğe sahip olabilir.",
+	"valSubtaskNoContainer": "Bir alt görev üst görevin kapsayıcısını devralır; liste, tarih, başlangıç saati veya bağlantı içeremez.",
+	"valRootTaskXor": "Her kök görev tam olarak bir listeye VEYA bir tarihe ait olmalıdır (ikisine birden değil).",
+	"valLinkedMutuallyExclusive": "linkedListId ve linkedSpaceId birbirini dışlar.",
+	"valLinkedRequiresDate": "Bağlantılı bloklar yalnızca bir güne planlanmış kök görevlere uygulanır.",
+	"valStartMinuteRequiresDate": "startMinute yalnızca görevin planlanmış bir tarihi olduğunda ayarlanabilir.",
+	"valStartMinuteRange": "startMinute 0 ile 1439 arasında olmalıdır.",
+	"valStartMinuteRequiresDuration": "Başlangıç saati olan bir görev durationMinutes > 0 gerektirir."
 }

@@ -604,5 +604,21 @@
 	"dailyReminderBody": "È il momento di controllare il tuo planner.",
 	"minimizeWindow": "Riduci a icona",
 	"maximizeWindow": "Ingrandisci",
-	"restoreWindow": "Ripristina"
+	"restoreWindow": "Ripristina",
+	"aiInvalidJsonResponse": "Risposta JSON non valida dal provider IA (HTTP {status}): {snippet}",
+	"aiEmptyJsonResponse": "Risposta JSON vuota o non valida dal provider IA (HTTP {status}).",
+	"valDefaultTitleLabel": "titolo",
+	"valTitleEmpty": "Il {label} non può essere vuoto.",
+	"valDurationPositive": "La durata deve essere un intero maggiore di 0 minuti.",
+	"valEventCannotBeSubtask": "Un evento non può essere una sottoattività.",
+	"valEventRequiresDate": "Un evento deve essere programmato in un giorno e non può appartenere a una lista.",
+	"valEventNoSubtasks": "Un evento non può avere sottoattività.",
+	"valSubtaskMaxDepth": "Le sottoattività hanno una profondità massima di 1 livello.",
+	"valSubtaskNoContainer": "Una sottoattività eredita il contenitore principale e non può avere lista, data, ora di inizio o collegamenti.",
+	"valRootTaskXor": "Ogni attività principale deve appartenere esattamente a una lista O a una data (non entrambe).",
+	"valLinkedMutuallyExclusive": "linkedListId e linkedSpaceId sono mutuamente esclusivi.",
+	"valLinkedRequiresDate": "I blocchi collegati si applicano solo alle attività principali programmate in un giorno.",
+	"valStartMinuteRequiresDate": "startMinute può essere impostato solo quando l'attività ha una data programmata.",
+	"valStartMinuteRange": "startMinute deve essere compreso tra 0 e 1439.",
+	"valStartMinuteRequiresDuration": "Un'attività con ora di inizio richiede durationMinutes > 0."
 }

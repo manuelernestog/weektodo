@@ -604,5 +604,21 @@
 	"dailyReminderBody": "Il est temps de consulter votre planificateur.",
 	"minimizeWindow": "Réduire",
 	"maximizeWindow": "Agrandir",
-	"restoreWindow": "Restaurer"
+	"restoreWindow": "Restaurer",
+	"aiInvalidJsonResponse": "Réponse JSON invalide du fournisseur IA (HTTP {status}) : {snippet}",
+	"aiEmptyJsonResponse": "Réponse JSON vide ou invalide du fournisseur IA (HTTP {status}).",
+	"valDefaultTitleLabel": "titre",
+	"valTitleEmpty": "Le {label} ne peut pas être vide.",
+	"valDurationPositive": "La durée doit être un entier supérieur à 0 minute.",
+	"valEventCannotBeSubtask": "Un événement ne peut pas être une sous-tâche.",
+	"valEventRequiresDate": "Un événement doit être planifié sur un jour et ne peut pas appartenir à une liste.",
+	"valEventNoSubtasks": "Un événement ne peut pas avoir de sous-tâches.",
+	"valSubtaskMaxDepth": "Les sous-tâches ont une profondeur maximale de 1 niveau.",
+	"valSubtaskNoContainer": "Une sous-tâche hérite du conteneur parent et ne peut pas avoir de liste, de date, d'heure de début ni de liens.",
+	"valRootTaskXor": "Chaque tâche principale doit appartenir exactement à une liste OU à une date (pas les deux).",
+	"valLinkedMutuallyExclusive": "linkedListId et linkedSpaceId sont mutuellement exclusifs.",
+	"valLinkedRequiresDate": "Les blocs liés s'appliquent uniquement aux tâches principales planifiées sur un jour.",
+	"valStartMinuteRequiresDate": "startMinute ne peut être défini que si la tâche a une date planifiée.",
+	"valStartMinuteRange": "startMinute doit être compris entre 0 et 1439.",
+	"valStartMinuteRequiresDuration": "Une tâche avec une heure de début requiert durationMinutes > 0."
 }

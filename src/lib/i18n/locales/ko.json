@@ -604,5 +604,21 @@
 	"dailyReminderBody": "플래너를 확인할 시간입니다.",
 	"minimizeWindow": "최소화",
 	"maximizeWindow": "최대화",
-	"restoreWindow": "복원"
+	"restoreWindow": "복원",
+	"aiInvalidJsonResponse": "AI 제공업체의 잘못된 JSON 응답입니다 (HTTP {status}): {snippet}",
+	"aiEmptyJsonResponse": "AI 제공업체의 비어 있거나 잘못된 JSON 응답입니다 (HTTP {status}).",
+	"valDefaultTitleLabel": "제목",
+	"valTitleEmpty": "{label}은(는) 비어 있을 수 없습니다.",
+	"valDurationPositive": "기간은 0분보다 큰 정수여야 합니다.",
+	"valEventCannotBeSubtask": "일정은 하위 작업이 될 수 없습니다.",
+	"valEventRequiresDate": "일정은 날짜에 예약되어야 하며 목록에 속할 수 없습니다.",
+	"valEventNoSubtasks": "일정에는 하위 작업을 가질 수 없습니다.",
+	"valSubtaskMaxDepth": "하위 작업은 최대 1단계 깊이까지만 허용됩니다.",
+	"valSubtaskNoContainer": "하위 작업은 상위 작업의 컨테이너를 상속하므로 목록, 날짜, 시작 시간 또는 링크를 가질 수 없습니다.",
+	"valRootTaskXor": "모든 상위 작업은 정확히 하나의 목록 또는 하나의 날짜에만 속해야 합니다.",
+	"valLinkedMutuallyExclusive": "linkedListId와 linkedSpaceId는 함께 사용할 수 없습니다.",
+	"valLinkedRequiresDate": "연결된 블록은 날짜에 예약된 상위 작업에만 적용됩니다.",
+	"valStartMinuteRequiresDate": "startMinute는 작업에 예약된 날짜가 있을 때만 설정할 수 있습니다.",
+	"valStartMinuteRange": "startMinute는 0에서 1439 사이여야 합니다.",
+	"valStartMinuteRequiresDuration": "시작 시간이 있는 작업에는 durationMinutes > 0이 필요합니다."
 }

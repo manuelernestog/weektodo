@@ -604,5 +604,21 @@
 	"dailyReminderBody": "अपना प्लानर देखने का समय।",
 	"minimizeWindow": "छोटा करें",
 	"maximizeWindow": "बड़ा करें",
-	"restoreWindow": "पुनर्स्थापित करें"
+	"restoreWindow": "पुनर्स्थापित करें",
+	"aiInvalidJsonResponse": "AI प्रदाता से अमान्य JSON प्रतिक्रिया (HTTP {status}): {snippet}",
+	"aiEmptyJsonResponse": "AI प्रदाता से खाली या अमान्य JSON प्रतिक्रिया (HTTP {status})।",
+	"valDefaultTitleLabel": "शीर्षक",
+	"valTitleEmpty": "{label} खाली नहीं हो सकता।",
+	"valDurationPositive": "अवधि 0 मिनट से अधिक का पूर्णांक होनी चाहिए।",
+	"valEventCannotBeSubtask": "कोई इवेंट उपकार्य नहीं हो सकता।",
+	"valEventRequiresDate": "कोई इवेंट किसी दिन पर शेड्यूल होना चाहिए और किसी सूची से संबंधित नहीं हो सकता।",
+	"valEventNoSubtasks": "किसी इवेंट में उपकार्य नहीं हो सकते।",
+	"valSubtaskMaxDepth": "उपकार्यों की अधिकतम गहराई 1 स्तर है।",
+	"valSubtaskNoContainer": "उपकार्य अपने मूल कंटेनर को विरासत में लेता है और इसमें सूची, तिथि, प्रारंभ समय या लिंक नहीं हो सकते।",
+	"valRootTaskXor": "प्रत्येक मूल कार्य को ठीक एक सूची या एक तिथि से संबंधित होना चाहिए (दोनों नहीं)।",
+	"valLinkedMutuallyExclusive": "linkedListId और linkedSpaceId परस्पर अनन्य हैं।",
+	"valLinkedRequiresDate": "लिंक किए गए ब्लॉक केवल किसी दिन पर शेड्यूल किए गए मूल कार्यों पर लागू होते हैं।",
+	"valStartMinuteRequiresDate": "startMinute केवल तभी सेट किया जा सकता है जब कार्य की कोई शेड्यूल की गई तिथि हो।",
+	"valStartMinuteRange": "startMinute 0 और 1439 के बीच होना चाहिए।",
+	"valStartMinuteRequiresDuration": "प्रारंभ समय वाले कार्य के लिए durationMinutes > 0 आवश्यक है।"
 }

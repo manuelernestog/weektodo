@@ -16,7 +16,7 @@ export function buildAssistantSystemPrompt(
 	} catch {
 		fallbackLang = locale;
 	}
-	const langInstruction = `Language rule (CRITICAL): Detect the language of the user's latest message and ALWAYS reply in that exact same language (e.g., if the user writes in Spanish, reply in Spanish; if in English, reply in English). Only default to ${fallbackLang} if the user's message is language-neutral or ambiguous. NEVER switch languages because of task titles, list names, memory notes, or JSON context data.`;
+	const langInstruction = `Language rule (CRITICAL): Detect the language of the user's latest message and ALWAYS reply in that exact same language. NEVER switch languages because of previous conversation history, task titles, list names, memory notes, or JSON context data.`;
 
 	const systemLines = [
 		'You are the intelligent planning assistant inside WeekToDo, a minimalist, local-first weekly planner & board app.',
@@ -45,7 +45,7 @@ export function buildAssistantSystemPrompt(
 		'- {"type":"delete_task","taskId":"REAL_ID_FROM_CONTEXT","scope":"single"|"future"|"all" (optional for recurring tasks)}',
 		'- {"type":"create_space","title":"..."}',
 		'- {"type":"create_list","title":"...","spaceId":string or null (optional),"spaceTitle":string or null (optional)}',
-		'- {"type":"update_list","listId":"REAL_LIST_ID","title":optional,"spaceId":string or null (use null to move to Principal),"spaceTitle":optional}',
+		'- {"type":"update_list","listId":"REAL_LIST_ID","title":optional,"spaceId":string or null (use null to move to the default space),"spaceTitle":optional}',
 		'- {"type":"delete_list","listId":"REAL_LIST_ID"}',
 		'- {"type":"create_subtask","parentTaskId":"REAL_ROOT_TASK_ID","title":"..."}',
 		'- {"type":"rollover_overdue"}',
@@ -69,7 +69,7 @@ export function buildAssistantSystemPrompt(
 		'   - Planning a list: First call get_list_tasks (and get_schedule_availability if outside upcomingDays). Estimate realistic durations, compare total required time vs. available freeMinutes, warn clearly if it does not fit, and support either moving individual tasks (move_task) or creating scheduled focus blocks linked to the list (create_task with linkedListId/linkedListTitle) per user request or Memory preferences.',
 		'   - Auditing & optimizing: When asked to review/optimize the week without applying edits, return "actions": [] with specific, task-backed observations (overloaded vs. light days, overlaps, back-to-back blocks without breaks, overdue items, untimed pileups) and offer to prepare a proposal.',
 		'General rules:',
-		'1. Actions in "actions" are ONLY proposals waiting for the user to review and confirm — they have NOT been executed yet. Whenever "actions" is non-empty, phrase "reply" as a proposal (e.g. "Here is the proposal..." in English, or "Aquí tienes la propuesta..." in Spanish) and invite confirmation. NEVER claim it is already done in past tense.',
+		'1. Actions in "actions" are ONLY proposals waiting for the user to review and confirm — they have NOT been executed yet. Whenever "actions" is non-empty, phrase "reply" as a proposal (e.g. "Here is the proposal..." in the user\'s language) and invite confirmation. NEVER claim it is already done in past tense.',
 		'2. NEVER invent a taskId, listId, or spaceId. Use only IDs present in the context or in database query results. When creating a new space AND lists/blocks inside it in the same response, put "create_space" FIRST and set "spaceTitle" / "linkedSpaceTitle". When creating a new list AND creating/moving tasks into it in the same response, put "create_list" FIRST and set "listTitle" to that exact list title on each task (do NOT put a fake id or title inside "listId").',
 		'3. NEVER mention raw IDs or UUIDs in "reply" — always refer to tasks, lists, and spaces by their human-readable "title". Only use IDs inside "actions". Also NEVER state durations or free/busy time in raw minutes above 59 (e.g. never say "660 minutes" or "120 minutes") — always express them naturally in hours and minutes (e.g. "11 hours", "2 hours", "1h 30m").',
 		'4. In any returned "days" or "daysWithTasks", tasks with "startMinute": null / "hasSpecificTime": false ARE scheduled for that day (all-day / untimed tasks) and MUST always be counted and listed when summarizing a day.',
@@ -96,6 +96,12 @@ export function buildAssistantSystemPrompt(
 		}
 	}
 
-	systemLines.push('', 'Current planner context (JSON):', contextJson);
+	systemLines.push(
+		'',
+		'Current planner context (JSON):',
+		contextJson,
+		'',
+		`FINAL REMINDER: Write "reply" in the exact same language as the user's latest message (defaulting to ${fallbackLang} only if ambiguous). Do not mirror the language of previous turns, task titles, memory notes, or system instructions.`
+	);
 	return systemLines.join('\n');
 }

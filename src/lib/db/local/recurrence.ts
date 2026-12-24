@@ -2,6 +2,7 @@ import { nowUtcMs, uuidv7 } from '$lib/domain/id';
 import { computeReminderEpochMs } from '$lib/domain/notifications';
 import type { RecurrenceRule, Task, TaskKind } from '$lib/domain/types';
 import { normalizeTitle, validateTaskInvariants } from '$lib/domain/validation';
+import { t } from '$lib/i18n';
 import type {
 	CreateRecurrenceRuleInput,
 	MaterializeRecurrenceOverrides,
@@ -29,7 +30,7 @@ export function createLocalRecurrenceOps(ctx: LocalContext, taskDeps: LocalRecur
 			const linkedListId = input.linkedListId ?? null;
 			const linkedSpaceId = input.linkedSpaceId ?? null;
 			if (linkedListId && linkedSpaceId) {
-				throw new Error('linkedListId y linkedSpaceId son mutuamente excluyentes.');
+				throw new Error(t('valLinkedMutuallyExclusive'));
 			}
 			const now = nowUtcMs();
 			const kind: TaskKind = input.kind === 'event' ? 'event' : 'task';
@@ -79,7 +80,7 @@ export function createLocalRecurrenceOps(ctx: LocalContext, taskDeps: LocalRecur
 			const linkedSpaceId =
 				patch.linkedSpaceId !== undefined ? patch.linkedSpaceId : current.linkedSpaceId;
 			if (linkedListId && linkedSpaceId) {
-				throw new Error('linkedListId y linkedSpaceId son mutuamente excluyentes.');
+				throw new Error(t('valLinkedMutuallyExclusive'));
 			}
 			const updated: RecurrenceRule = {
 				...current,

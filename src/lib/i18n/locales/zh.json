@@ -604,5 +604,21 @@
 	"dailyReminderBody": "该查看您的日程安排了。",
 	"minimizeWindow": "最小化",
 	"maximizeWindow": "最大化",
-	"restoreWindow": "还原"
+	"restoreWindow": "还原",
+	"aiInvalidJsonResponse": "AI 提供商返回了无效的 JSON 响应 (HTTP {status}): {snippet}",
+	"aiEmptyJsonResponse": "AI 提供商返回了空或无效的 JSON 响应 (HTTP {status})。",
+	"valDefaultTitleLabel": "标题",
+	"valTitleEmpty": "{label}不能为空。",
+	"valDurationPositive": "持续时间必须是大于 0 分钟的整数。",
+	"valEventCannotBeSubtask": "日程不能作为子任务。",
+	"valEventRequiresDate": "日程必须安排在某一天，且不能属于列表。",
+	"valEventNoSubtasks": "日程不能包含子任务。",
+	"valSubtaskMaxDepth": "子任务的最大层级为 1 级。",
+	"valSubtaskNoContainer": "子任务继承父任务的容器，不能设置列表、日期、开始时间或链接。",
+	"valRootTaskXor": "每个根任务必须且只能属于一个列表或一个日期。",
+	"valLinkedMutuallyExclusive": "linkedListId 和 linkedSpaceId 互斥。",
+	"valLinkedRequiresDate": "关联块仅适用于安排在某一天的根任务。",
+	"valStartMinuteRequiresDate": "仅当任务设置了计划日期时才能设置 startMinute。",
+	"valStartMinuteRange": "startMinute 必须介于 0 和 1439 之间。",
+	"valStartMinuteRequiresDuration": "设置了开始时间的任务需要 durationMinutes > 0。"
 }
