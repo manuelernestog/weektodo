@@ -232,6 +232,7 @@ fi
 
 upload_to_github_release() {
   local tag="v${VERSION}"
+  local repo="${GITHUB_REPO:-manuelernestog/weektodo}"
   if ! command -v gh >/dev/null 2>&1; then
     echo "Error: GitHub CLI (gh) is required for --upload. Install it with: brew install gh" >&2
     exit 1
@@ -254,14 +255,14 @@ upload_to_github_release() {
     exit 1
   fi
 
-  echo "==> Checking GitHub release ${tag}..."
-  if ! gh release view "$tag" >/dev/null 2>&1; then
+  echo "==> Checking GitHub release ${tag} on ${repo}..."
+  if ! gh release view "$tag" --repo "$repo" >/dev/null 2>&1; then
     echo "  -> Release ${tag} not found; creating draft release..."
-    gh release create "$tag" --draft --title "WeekToDo ${tag}" --notes "Instaladores de WeekToDo ${tag}."
+    gh release create "$tag" --repo "$repo" --draft --title "WeekToDo ${tag}" --notes "Instaladores de WeekToDo ${tag}."
   fi
 
   echo "==> Uploading ${#files[@]} artifact(s) to GitHub release ${tag}..."
-  gh release upload "$tag" "${files[@]}" --clobber
+  gh release upload "$tag" "${files[@]}" --repo "$repo" --clobber
 
   local snippet_path="$OUT_DIR/latest.macos.json"
   if [[ -f "$snippet_path" ]]; then
@@ -269,7 +270,7 @@ upload_to_github_release() {
     tmp_dir="$(mktemp -d)"
 
     echo "==> Updating latest.json on GitHub release ${tag}..."
-    gh release download "$tag" --pattern "latest.json" --dir "$tmp_dir" --clobber >/dev/null 2>&1 || true
+    gh release download "$tag" --repo "$repo" --pattern "latest.json" --dir "$tmp_dir" --clobber >/dev/null 2>&1 || true
 
     TMP_DIR="$tmp_dir" SNIPPET_PATH="$snippet_path" VERSION="$VERSION" node -e '
 const fs = require("fs");
@@ -297,7 +298,7 @@ if (fs.existsSync(latestPath)) {
 fs.writeFileSync(latestPath, JSON.stringify(latest, null, 2) + "\n", "utf8");
 '
 
-    gh release upload "$tag" "$tmp_dir/latest.json" --clobber
+    gh release upload "$tag" "$tmp_dir/latest.json" --repo "$repo" --clobber
     rm -rf "$tmp_dir"
     echo "  -> Merged macOS updater entries into latest.json and uploaded."
   fi
