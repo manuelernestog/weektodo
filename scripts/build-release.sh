@@ -10,41 +10,60 @@ OUT_DIR="$ROOT_DIR/dist/releases/v${VERSION}"
 BUILD_MAC_ARM=false
 BUILD_MAC_INTEL=false
 BUILD_ANDROID=false
+DO_UPLOAD=false
+UPLOAD_ONLY=false
+TARGETS_SPECIFIED=false
 
-if [[ $# -eq 0 ]]; then
-  BUILD_MAC_ARM=true
-  BUILD_MAC_INTEL=true
-  BUILD_ANDROID=true
-else
-  for arg in "$@"; do
-    case "$arg" in
-      --all)
-        BUILD_MAC_ARM=true
-        BUILD_MAC_INTEL=true
-        BUILD_ANDROID=true
-        ;;
-      --mac-arm)
-        BUILD_MAC_ARM=true
-        ;;
-      --mac-intel)
-        BUILD_MAC_INTEL=true
-        ;;
-      --android)
-        BUILD_ANDROID=true
-        ;;
-      -h|--help)
-        cat <<'EOF'
+for arg in "$@"; do
+  case "$arg" in
+    --all)
+      BUILD_MAC_ARM=true
+      BUILD_MAC_INTEL=true
+      BUILD_ANDROID=true
+      TARGETS_SPECIFIED=true
+      ;;
+    --mac)
+      BUILD_MAC_ARM=true
+      BUILD_MAC_INTEL=true
+      TARGETS_SPECIFIED=true
+      ;;
+    --mac-arm)
+      BUILD_MAC_ARM=true
+      TARGETS_SPECIFIED=true
+      ;;
+    --mac-intel)
+      BUILD_MAC_INTEL=true
+      TARGETS_SPECIFIED=true
+      ;;
+    --android)
+      BUILD_ANDROID=true
+      TARGETS_SPECIFIED=true
+      ;;
+    --upload)
+      DO_UPLOAD=true
+      ;;
+    --upload-only)
+      DO_UPLOAD=true
+      UPLOAD_ONLY=true
+      TARGETS_SPECIFIED=true
+      ;;
+    -h|--help)
+      cat <<'EOF'
 Usage: ./scripts/build-release.sh [options]
 
 Builds local release artifacts into dist/releases/v<version>/.
-With no options, builds macOS ARM64, macOS Intel (x64), and Android APK.
+With no target options, builds macOS ARM64, macOS Intel (x64), and Android APK.
 
 Options:
-  --all         Build macOS ARM64, macOS Intel, and Android APK
-  --mac-arm     Build macOS Apple Silicon (aarch64-apple-darwin)
-  --mac-intel   Build macOS Intel (x86_64-apple-darwin)
-  --android     Build Android APK (aarch64)
-  -h, --help    Show this help message
+  --all           Build macOS ARM64, macOS Intel, and Android APK
+  --mac           Build macOS ARM64 and macOS Intel (x64)
+  --mac-arm       Build macOS Apple Silicon (aarch64-apple-darwin)
+  --mac-intel     Build macOS Intel (x86_64-apple-darwin)
+  --android       Build Android APK (aarch64)
+  --upload        After building, upload artifacts to GitHub draft release v<version>
+                  and merge latest.macos.json into latest.json (requires gh CLI)
+  --upload-only   Skip building and only upload existing artifacts from dist/releases/v<version>/
+  -h, --help      Show this help message
 
 Optional macOS updater signing env vars (required when createUpdaterArtifacts=true):
   TAURI_SIGNING_PRIVATE_KEY          Private key contents or path to .key file
@@ -56,14 +75,19 @@ Optional Android signing env vars:
   ANDROID_KEY_ALIAS           Key alias
   ANDROID_KEY_PASSWORD        Key password (defaults to keystore password)
 EOF
-        exit 0
-        ;;
-      *)
-        echo "Unknown option: $arg" >&2
-        exit 1
-        ;;
-    esac
-  done
+      exit 0
+      ;;
+    *)
+      echo "Unknown option: $arg" >&2
+      exit 1
+      ;;
+  esac
+done
+
+if [[ "$TARGETS_SPECIFIED" == false ]]; then
+  BUILD_MAC_ARM=true
+  BUILD_MAC_INTEL=true
+  BUILD_ANDROID=true
 fi
 
 mkdir -p "$OUT_DIR"
@@ -202,8 +226,85 @@ if (Object.keys(platforms).length > 0) {
 '
 }
 
-if [[ -d "$OUT_DIR/macos" ]]; then
+if [[ "$UPLOAD_ONLY" == false && -d "$OUT_DIR/macos" ]]; then
   generate_macos_latest_snippet
+fi
+
+upload_to_github_release() {
+  local tag="v${VERSION}"
+  if ! command -v gh >/dev/null 2>&1; then
+    echo "Error: GitHub CLI (gh) is required for --upload. Install it with: brew install gh" >&2
+    exit 1
+  fi
+
+  local files=()
+  if [[ -d "$OUT_DIR/macos" ]]; then
+    while IFS= read -r file; do
+      files+=("$file")
+    done < <(find "$OUT_DIR/macos" -type f \( -name '*.dmg' -o -name '*.app.tar.gz' -o -name '*.app.tar.gz.sig' \) | sort)
+  fi
+  if [[ -d "$OUT_DIR/android" ]]; then
+    while IFS= read -r file; do
+      files+=("$file")
+    done < <(find "$OUT_DIR/android" -type f -name '*.apk' | sort)
+  fi
+
+  if [[ ${#files[@]} -eq 0 ]]; then
+    echo "Error: No release artifacts found under $OUT_DIR to upload." >&2
+    exit 1
+  fi
+
+  echo "==> Checking GitHub release ${tag}..."
+  if ! gh release view "$tag" >/dev/null 2>&1; then
+    echo "  -> Release ${tag} not found; creating draft release..."
+    gh release create "$tag" --draft --title "WeekToDo ${tag}" --notes "Instaladores de WeekToDo ${tag}."
+  fi
+
+  echo "==> Uploading ${#files[@]} artifact(s) to GitHub release ${tag}..."
+  gh release upload "$tag" "${files[@]}" --clobber
+
+  local snippet_path="$OUT_DIR/latest.macos.json"
+  if [[ -f "$snippet_path" ]]; then
+    local tmp_dir
+    tmp_dir="$(mktemp -d)"
+
+    echo "==> Updating latest.json on GitHub release ${tag}..."
+    gh release download "$tag" --pattern "latest.json" --dir "$tmp_dir" --clobber >/dev/null 2>&1 || true
+
+    TMP_DIR="$tmp_dir" SNIPPET_PATH="$snippet_path" VERSION="$VERSION" node -e '
+const fs = require("fs");
+const path = require("path");
+
+const tmpDir = process.env.TMP_DIR;
+const snippetPath = process.env.SNIPPET_PATH;
+const version = process.env.VERSION;
+const latestPath = path.join(tmpDir, "latest.json");
+
+const macPlatforms = JSON.parse(fs.readFileSync(snippetPath, "utf8"));
+let latest;
+if (fs.existsSync(latestPath)) {
+  latest = JSON.parse(fs.readFileSync(latestPath, "utf8"));
+  latest.platforms = Object.assign({}, latest.platforms, macPlatforms);
+} else {
+  latest = {
+    version,
+    notes: `WeekToDo v${version}`,
+    pub_date: new Date().toISOString(),
+    platforms: macPlatforms
+  };
+}
+
+fs.writeFileSync(latestPath, JSON.stringify(latest, null, 2) + "\n", "utf8");
+'
+
+    gh release upload "$tag" "$tmp_dir/latest.json" --clobber
+    rm -rf "$tmp_dir"
+    echo "  -> Merged macOS updater entries into latest.json and uploaded."
+  fi
+}
+
+if [[ "$DO_UPLOAD" == true ]]; then
+  upload_to_github_release
 fi
 
 echo ""
