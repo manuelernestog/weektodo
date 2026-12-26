@@ -45,7 +45,6 @@ for arg in "$@"; do
     --upload-only)
       DO_UPLOAD=true
       UPLOAD_ONLY=true
-      TARGETS_SPECIFIED=true
       ;;
     -h|--help)
       cat <<'EOF'
@@ -92,7 +91,7 @@ fi
 
 mkdir -p "$OUT_DIR"
 
-if [[ ("$BUILD_MAC_ARM" == true || "$BUILD_MAC_INTEL" == true) && -z "${TAURI_SIGNING_PRIVATE_KEY:-}" ]]; then
+if [[ "$UPLOAD_ONLY" == false && ("$BUILD_MAC_ARM" == true || "$BUILD_MAC_INTEL" == true) && -z "${TAURI_SIGNING_PRIVATE_KEY:-}" ]]; then
   echo "Warning: TAURI_SIGNING_PRIVATE_KEY is not set." >&2
   echo "Because createUpdaterArtifacts is true in src-tauri/tauri.conf.json, macOS builds require it to generate .sig updater files." >&2
   echo "Export TAURI_SIGNING_PRIVATE_KEY (and TAURI_SIGNING_PRIVATE_KEY_PASSWORD if applicable), then re-run." >&2
@@ -126,13 +125,13 @@ copy_macos_artifacts() {
   echo "  -> Copied macOS (${arch_dir}) artifacts to $dest"
 }
 
-if [[ "$BUILD_MAC_ARM" == true ]]; then
+if [[ "$UPLOAD_ONLY" == false && "$BUILD_MAC_ARM" == true ]]; then
   echo "==> Building macOS Apple Silicon (aarch64-apple-darwin)..."
   pnpm tauri build --target aarch64-apple-darwin
   copy_macos_artifacts "aarch64-apple-darwin" "arm64" "aarch64"
 fi
 
-if [[ "$BUILD_MAC_INTEL" == true ]]; then
+if [[ "$UPLOAD_ONLY" == false && "$BUILD_MAC_INTEL" == true ]]; then
   echo "==> Checking Rust target x86_64-apple-darwin..."
   if ! rustup target list --installed | grep -qx "x86_64-apple-darwin"; then
     rustup target add x86_64-apple-darwin
@@ -142,7 +141,7 @@ if [[ "$BUILD_MAC_INTEL" == true ]]; then
   copy_macos_artifacts "x86_64-apple-darwin" "x64" "x64"
 fi
 
-if [[ "$BUILD_ANDROID" == true ]]; then
+if [[ "$UPLOAD_ONLY" == false && "$BUILD_ANDROID" == true ]]; then
   export ANDROID_HOME="${ANDROID_HOME:-$HOME/Library/Android/sdk}"
   if [[ -z "${NDK_HOME:-}" && -d "$ANDROID_HOME/ndk" ]]; then
     NDK_HOME="$(find "$ANDROID_HOME/ndk" -mindepth 1 -maxdepth 1 -type d | sort -V | tail -n 1)"
@@ -239,12 +238,17 @@ upload_to_github_release() {
   fi
 
   local files=()
-  if [[ -d "$OUT_DIR/macos" ]]; then
+  if [[ "$BUILD_MAC_ARM" == true && -d "$OUT_DIR/macos/arm64" ]]; then
     while IFS= read -r file; do
       files+=("$file")
-    done < <(find "$OUT_DIR/macos" -type f \( -name '*.dmg' -o -name '*.app.tar.gz' -o -name '*.app.tar.gz.sig' \) | sort)
+    done < <(find "$OUT_DIR/macos/arm64" -type f \( -name '*.dmg' -o -name '*.app.tar.gz' -o -name '*.app.tar.gz.sig' \) | sort)
   fi
-  if [[ -d "$OUT_DIR/android" ]]; then
+  if [[ "$BUILD_MAC_INTEL" == true && -d "$OUT_DIR/macos/x64" ]]; then
+    while IFS= read -r file; do
+      files+=("$file")
+    done < <(find "$OUT_DIR/macos/x64" -type f \( -name '*.dmg' -o -name '*.app.tar.gz' -o -name '*.app.tar.gz.sig' \) | sort)
+  fi
+  if [[ "$BUILD_ANDROID" == true && -d "$OUT_DIR/android" ]]; then
     while IFS= read -r file; do
       files+=("$file")
     done < <(find "$OUT_DIR/android" -type f -name '*.apk' | sort)
@@ -261,11 +265,28 @@ upload_to_github_release() {
     gh release create "$tag" --repo "$repo" --draft --title "WeekToDo ${tag}" --notes "Instaladores de WeekToDo ${tag}."
   fi
 
-  echo "==> Uploading ${#files[@]} artifact(s) to GitHub release ${tag}..."
-  gh release upload "$tag" "${files[@]}" --repo "$repo" --clobber
+  echo "==> Uploading ${#files[@]} artifact(s) to GitHub release ${tag} (sequentially with retry)..."
+  for file in "${files[@]}"; do
+    local base
+    base="$(basename "$file")"
+    local attempt=1
+    local max_attempts=3
+    while true; do
+      echo "  -> Uploading ${base} (attempt ${attempt}/${max_attempts})..."
+      if gh release upload "$tag" "$file" --repo "$repo" --clobber; then
+        break
+      fi
+      if [[ "$attempt" -ge "$max_attempts" ]]; then
+        echo "Error: Failed to upload ${base} after ${max_attempts} attempts." >&2
+        exit 1
+      fi
+      attempt=$((attempt + 1))
+      sleep 3
+    done
+  done
 
   local snippet_path="$OUT_DIR/latest.macos.json"
-  if [[ -f "$snippet_path" ]]; then
+  if [[ ("$BUILD_MAC_ARM" == true || "$BUILD_MAC_INTEL" == true) && -f "$snippet_path" ]]; then
     local tmp_dir
     tmp_dir="$(mktemp -d)"
 
