@@ -262,7 +262,7 @@ upload_to_github_release() {
   echo "==> Checking GitHub release ${tag} on ${repo}..."
   if ! gh release view "$tag" --repo "$repo" >/dev/null 2>&1; then
     echo "  -> Release ${tag} not found; creating draft release..."
-    gh release create "$tag" --repo "$repo" --draft --title "WeekToDo ${tag}" --notes "Instaladores de WeekToDo ${tag}."
+    gh release create "$tag" --repo "$repo" --draft --title "WeekToDo ${tag}" --notes "WeekToDo ${tag}."
   fi
 
   echo "==> Uploading ${#files[@]} artifact(s) to GitHub release ${tag} (sequentially with retry)..."

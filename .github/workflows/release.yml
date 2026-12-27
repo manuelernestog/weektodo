@@ -67,7 +67,7 @@ jobs:
         with:
           tagName: ${{ github.ref_name }}
           releaseName: 'WeekToDo ${{ github.ref_name }}'
-          releaseBody: 'Instaladores de WeekToDo ${{ github.ref_name }} generados automáticamente.'
+          releaseBody: 'WeekToDo ${{ github.ref_name }}.'
           releaseDraft: true
           prerelease: false
           args: ${{ matrix.args }}
