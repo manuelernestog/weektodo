@@ -102,174 +102,186 @@
 
 <div
 	class={cn(
-		'hover-scrollbar flex flex-1 min-h-0 flex-col overflow-auto print:overflow-hidden',
+		'hover-scrollbar isolate flex flex-1 min-h-0 flex-col overflow-auto print:overflow-hidden',
 		!isPaper && 'rounded-xl border border-border/80 bg-card shadow-xs'
 	)}
 >
 	<div
-		style="grid-template-columns: {timeGutterWidth} minmax(0, 1fr);"
-		class={cn('grid min-w-[680px]', !isPaper && 'border-b border-border/70')}
-	>
-		<div
-			class={cn(
-				'flex items-center whitespace-nowrap font-mono text-[10px] text-muted-foreground',
-				isPaper
-					? 'justify-end pb-2 pr-2'
-					: 'justify-center border-r border-border/50 px-1.5 py-2'
-			)}
-		>
-			{gmtLabel}
-		</div>
-		<div
-			style="grid-template-columns: repeat({dayCount}, minmax(0, 1fr));"
-			class={cn('grid', isPaper && 'gap-3')}
-		>
-			{#each plannerStore.weekDays as day (day.dateKey)}
-				{@const dayData = dayBlockDataByDate.get(day.dateKey)}
-				{@const dayCompletableCount = dayData?.completableCount ?? 0}
-				{@const completedCount = dayData?.completedCount ?? 0}
-				<div
-					class={cn(
-						'group/day flex items-center justify-between gap-1',
-						isPaper
-							? cn('border-b px-1.5 pb-2', !isPrintMode && day.isToday ? 'border-foreground' : 'border-(--paper-line)')
-							: cn(
-									'border-l border-border/40 px-2.5 py-2 first:border-l-0',
-									!isPrintMode && day.isToday && 'bg-muted/35'
-								)
-					)}
-				>
-					<DayHeaderTitle {day} />
-					{#if !uiStore.hideCompleted}
-						<span
-							data-print-task-count
-							class={cn(
-								'shrink-0 font-mono text-[11px] tabular-nums',
-								!isPrintMode && day.isToday ? 'font-medium text-foreground' : 'text-muted-foreground'
-							)}
-						>
-							{completedCount}/{dayCompletableCount}
-						</span>
-					{:else if completedCount > 0}
-						{@const isPeeking = Boolean(showCompletedByDay[day.dateKey])}
-						<button
-							type="button"
-							data-print-hide
-							title={t(isPeeking ? 'hideCompleted' : 'showCompleted')}
-							onclick={() => onToggleShowCompleted(day.dateKey)}
-							class={cn(
-								'inline-flex shrink-0 items-center rounded px-1 py-0.5 font-mono text-[11px] tabular-nums transition-opacity hover:bg-accent hover:text-foreground cursor-pointer print:hidden',
-								isPeeking
-									? 'bg-accent text-foreground opacity-100'
-									: 'text-muted-foreground sm:opacity-0 sm:group-hover/day:opacity-100'
-							)}
-						>
-							{completedCount} ✓
-						</button>
-					{/if}
-				</div>
-			{/each}
-		</div>
-	</div>
-
-	<div
-		style="grid-template-columns: {timeGutterWidth} minmax(0, 1fr);"
 		class={cn(
-			'grid min-w-[680px] border-b',
-			isPaper ? 'border-(--paper-line)' : 'border-border/70 bg-muted/20'
+			'min-w-[680px] shrink-0',
+			!isPrintMode && 'sticky top-0 z-[60] print:static',
+			isPaper ? 'bg-background' : 'bg-card'
 		)}
 	>
 		<div
+			style="grid-template-columns: {timeGutterWidth} minmax(0, 1fr);"
+			class={cn('grid min-w-[680px]', !isPaper && 'border-b border-border/70')}
+		>
+			<div
+				class={cn(
+					'flex items-center whitespace-nowrap font-mono text-[10px] text-muted-foreground',
+					isPaper
+						? 'justify-end pb-2 pr-2'
+						: 'justify-center border-r border-border/50 px-1.5 py-2'
+				)}
+			>
+				{gmtLabel}
+			</div>
+			<div
+				style="grid-template-columns: repeat({dayCount}, minmax(0, 1fr));"
+				class={cn('grid', isPaper && 'gap-3')}
+			>
+				{#each plannerStore.weekDays as day (day.dateKey)}
+					{@const dayData = dayBlockDataByDate.get(day.dateKey)}
+					{@const dayCompletableCount = dayData?.completableCount ?? 0}
+					{@const completedCount = dayData?.completedCount ?? 0}
+					<div
+						class={cn(
+							'group/day flex items-center justify-between gap-1',
+							isPaper
+								? cn('border-b px-1.5 pb-2', !isPrintMode && day.isToday ? 'border-foreground' : 'border-(--paper-line)')
+								: cn(
+										'border-l border-border/40 px-2.5 py-2 first:border-l-0',
+										!isPrintMode && day.isToday && 'bg-muted/35'
+									)
+						)}
+					>
+						<DayHeaderTitle {day} />
+						{#if !uiStore.hideCompleted}
+							<span
+								data-print-task-count
+								class={cn(
+									'shrink-0 font-mono text-[11px] tabular-nums',
+									!isPrintMode && day.isToday ? 'font-medium text-foreground' : 'text-muted-foreground'
+								)}
+							>
+								{completedCount}/{dayCompletableCount}
+							</span>
+						{:else if completedCount > 0}
+							{@const isPeeking = Boolean(showCompletedByDay[day.dateKey])}
+							<button
+								type="button"
+								data-print-hide
+								title={t(isPeeking ? 'hideCompleted' : 'showCompleted')}
+								onclick={() => onToggleShowCompleted(day.dateKey)}
+								class={cn(
+									'inline-flex shrink-0 items-center rounded px-1 py-0.5 font-mono text-[11px] tabular-nums transition-opacity hover:bg-accent hover:text-foreground cursor-pointer print:hidden',
+									isPeeking
+										? 'bg-accent text-foreground opacity-100'
+										: 'text-muted-foreground sm:opacity-0 sm:group-hover/day:opacity-100'
+								)}
+							>
+								{completedCount} ✓
+							</button>
+						{/if}
+					</div>
+				{/each}
+			</div>
+		</div>
+
+		<div
+			style="grid-template-columns: {timeGutterWidth} minmax(0, 1fr);"
 			class={cn(
-				'flex items-center text-[11px] text-muted-foreground',
-				isPaper
-					? 'justify-end py-1.5 pr-2'
-					: 'justify-center border-r border-border/50 px-1.5 py-1.5'
+				'grid min-w-[680px] border-b',
+				isPaper ? 'border-(--paper-line)' : 'border-border/70 bg-muted/20',
+				// Only cap long lists: a scroll container would clip the TaskItem hover card on short ones.
+				!isPrintMode &&
+					maxUntimedRows > 4 &&
+					'max-h-36 overflow-y-auto [scrollbar-width:none] [&::-webkit-scrollbar]:hidden print:max-h-none'
 			)}
 		>
-			{t('untimed')}
-		</div>
-		<div
-			style="grid-template-columns: repeat({dayCount}, minmax(0, 1fr));"
-			class={cn('grid', isPaper && 'gap-3')}
-		>
-			{#each plannerStore.weekDays as day (day.dateKey)}
-				{@const untimed = dayBlockDataByDate.get(day.dateKey)?.untimed ?? []}
-				<div
-					role="region"
-					aria-label={`${t('untimed')} ${day.weekdayLabel} ${day.dayNumber}`}
-					data-drop-untimed-day={day.dateKey}
-					ondragenter={(e) => {
-						if (!uiStore.draggingTaskId) return;
-						e.preventDefault();
-						if (e.dataTransfer) e.dataTransfer.dropEffect = 'move';
-						onDragOverUntimedDayChange(day.dateKey);
-					}}
-					ondragover={(e) => {
-						if (!uiStore.draggingTaskId) return;
-						e.preventDefault();
-						if (e.dataTransfer) e.dataTransfer.dropEffect = 'move';
-						onDragOverUntimedDayChange(day.dateKey);
-					}}
-					ondragleave={(e) => {
-						if (
-							e.currentTarget instanceof HTMLElement &&
-							e.currentTarget.contains(e.relatedTarget as Node | null)
-						) {
-							return;
-						}
-						if (dragOverUntimedDay === day.dateKey) onDragOverUntimedDayChange(null);
-					}}
-					ondrop={(e) => {
-						onDragOverUntimedDayChange(null);
-						onTaskDrop(e, day.dateKey, null);
-					}}
-					class={cn(
-						'min-h-7 transition-colors',
-						!isPaper && 'min-h-8 border-l border-border/40 px-1.5 py-1 first:border-l-0',
-						!isPaper && !isPrintMode && day.isToday && 'bg-muted/25',
-						(dragOverUntimedDay === day.dateKey ||
-							(uiStore.touchDropTarget?.type === 'day' &&
-								uiStore.touchDropTarget.untimed &&
-								uiStore.touchDropTarget.dateKey === day.dateKey)) &&
-							'rounded bg-primary/10'
-					)}
-				>
-					{#if isPaper}
-						<div class="flex flex-col">
-							{#each Array.from({ length: maxUntimedRows }, (_, i) => i) as rowIdx (rowIdx)}
-								{@const rowTask = untimed[rowIdx]}
-								<div
-									class={cn(
-										'flex h-7 items-center',
-										rowIdx < maxUntimedRows - 1 && 'border-b border-(--paper-line)'
-									)}
-								>
-									{#if rowTask}
-										<div data-print-task class="w-full min-w-0">
-											<TaskItem
-												task={rowTask}
-												subtasks={plannerStore.getSubtasksFromCache(rowTask.id)}
-												compact={true}
-											/>
-										</div>
-									{/if}
-								</div>
-							{/each}
-						</div>
-					{:else}
-						<div data-print-task class="space-y-0.5">
-							{#each untimed as task (task.id)}
-								<TaskItem
-									{task}
-									subtasks={plannerStore.getSubtasksFromCache(task.id)}
-									compact={true}
-								/>
-							{/each}
-						</div>
-					{/if}
-				</div>
-			{/each}
+			<div
+				class={cn(
+					'flex items-center text-[11px] text-muted-foreground',
+					isPaper
+						? 'justify-end py-1.5 pr-2'
+						: 'justify-center border-r border-border/50 px-1.5 py-1.5'
+				)}
+			>
+				{t('untimed')}
+			</div>
+			<div
+				style="grid-template-columns: repeat({dayCount}, minmax(0, 1fr));"
+				class={cn('grid', isPaper && 'gap-3')}
+			>
+				{#each plannerStore.weekDays as day (day.dateKey)}
+					{@const untimed = dayBlockDataByDate.get(day.dateKey)?.untimed ?? []}
+					<div
+						role="region"
+						aria-label={`${t('untimed')} ${day.weekdayLabel} ${day.dayNumber}`}
+						data-drop-untimed-day={day.dateKey}
+						ondragenter={(e) => {
+							if (!uiStore.draggingTaskId) return;
+							e.preventDefault();
+							if (e.dataTransfer) e.dataTransfer.dropEffect = 'move';
+							onDragOverUntimedDayChange(day.dateKey);
+						}}
+						ondragover={(e) => {
+							if (!uiStore.draggingTaskId) return;
+							e.preventDefault();
+							if (e.dataTransfer) e.dataTransfer.dropEffect = 'move';
+							onDragOverUntimedDayChange(day.dateKey);
+						}}
+						ondragleave={(e) => {
+							if (
+								e.currentTarget instanceof HTMLElement &&
+								e.currentTarget.contains(e.relatedTarget as Node | null)
+							) {
+								return;
+							}
+							if (dragOverUntimedDay === day.dateKey) onDragOverUntimedDayChange(null);
+						}}
+						ondrop={(e) => {
+							onDragOverUntimedDayChange(null);
+							onTaskDrop(e, day.dateKey, null);
+						}}
+						class={cn(
+							'min-h-7 transition-colors',
+							!isPaper && 'min-h-8 border-l border-border/40 px-1.5 py-1 first:border-l-0',
+							!isPaper && !isPrintMode && day.isToday && 'bg-muted/25',
+							(dragOverUntimedDay === day.dateKey ||
+								(uiStore.touchDropTarget?.type === 'day' &&
+									uiStore.touchDropTarget.untimed &&
+									uiStore.touchDropTarget.dateKey === day.dateKey)) &&
+								'rounded bg-primary/10'
+						)}
+					>
+						{#if isPaper}
+							<div class="flex flex-col">
+								{#each Array.from({ length: maxUntimedRows }, (_, i) => i) as rowIdx (rowIdx)}
+									{@const rowTask = untimed[rowIdx]}
+									<div
+										class={cn(
+											'flex h-7 items-center',
+											rowIdx < maxUntimedRows - 1 && 'border-b border-(--paper-line)'
+										)}
+									>
+										{#if rowTask}
+											<div data-print-task class="w-full min-w-0">
+												<TaskItem
+													task={rowTask}
+													subtasks={plannerStore.getSubtasksFromCache(rowTask.id)}
+													compact={true}
+												/>
+											</div>
+										{/if}
+									</div>
+								{/each}
+							</div>
+						{:else}
+							<div data-print-task class="space-y-0.5">
+								{#each untimed as task (task.id)}
+									<TaskItem
+										{task}
+										subtasks={plannerStore.getSubtasksFromCache(task.id)}
+										compact={true}
+									/>
+								{/each}
+							</div>
+						{/if}
+					</div>
+				{/each}
+			</div>
 		</div>
 	</div>
 
@@ -297,6 +309,14 @@
 						<div style="height: {desktopHourHeight}px;" class="border-b border-(--paper-line)"></div>
 					{/each}
 				</div>
+			{/if}
+
+			{#if showNowLine && plannerStore.weekDays.some((day) => day.isToday)}
+				<div
+					data-print-hide
+					style="top: {nowLineTopPx}px;"
+					class="pointer-events-none absolute inset-x-0 z-[45] h-px -translate-y-1/2 bg-destructive/30"
+				></div>
 			{/if}
 
 			{#each plannerStore.weekDays as day (day.dateKey)}
@@ -365,10 +385,10 @@
 						<div
 							data-print-hide
 							style="top: {nowLineTopPx}px;"
-							class="pointer-events-none absolute inset-x-0 z-10 flex items-center"
+							class="pointer-events-none absolute inset-x-0 z-[45] flex -translate-y-1/2 items-center border-0!"
 						>
-							<span class="-ml-1 size-2 rounded-full bg-primary"></span>
-							<span class="h-[1.5px] flex-1 bg-primary/80"></span>
+							<span class="-ml-[5px] size-2.5 rounded-full bg-destructive"></span>
+							<span class="h-0.5 flex-1 bg-destructive/50"></span>
 						</div>
 					{/if}
 
