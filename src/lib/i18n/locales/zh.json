@@ -78,6 +78,7 @@
 	"weekStartsOn": "每周起始日",
 	"monday": "星期一",
 	"sunday": "星期日",
+	"saturday": "星期六",
 	"hideWeekends": "隐藏周末",
 	"plannerView": "周计划视图",
 	"visibleWeekdays": "显示日期",

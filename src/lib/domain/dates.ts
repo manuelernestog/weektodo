@@ -1,5 +1,11 @@
 import type { Locale } from '$lib/i18n';
 
+export type WeekStartDay = 0 | 1 | 6;
+
+export function getOrderedWeekdays(weekStartsOn: WeekStartDay): number[] {
+	return Array.from({ length: 7 }, (_, offset) => (weekStartsOn + offset) % 7);
+}
+
 export type TimeFormat = '24h' | '12h';
 
 export interface WeekDayInfo {
@@ -109,7 +115,7 @@ export function addDays(dateKey: string, deltaDays: number): string {
 	return toDateKey(d);
 }
 
-export function getWeekStartKey(anchorDateKey: string, weekStartsOn: 0 | 1 = 1): string {
+export function getWeekStartKey(anchorDateKey: string, weekStartsOn: WeekStartDay = 1): string {
 	const d = parseDateKey(anchorDateKey);
 	const day = d.getDay();
 	const diff = (day - weekStartsOn + 7) % 7;
@@ -134,7 +140,7 @@ function buildWeekDayInfo(dateKey: string, todayKey: string, locale: Locale): We
 
 export function getWeekDays(
 	anchorDateKey: string,
-	weekStartsOn: 0 | 1 = 1,
+	weekStartsOn: WeekStartDay = 1,
 	locale: Locale = 'es',
 	visibleDays?: number[]
 ): WeekDayInfo[] {
@@ -170,7 +176,7 @@ export function getDaysInRange(
 	return days;
 }
 
-export function getWeekQueryBounds(anchorDateKey: string, weekStartsOn: 0 | 1 = 1): {
+export function getWeekQueryBounds(anchorDateKey: string, weekStartsOn: WeekStartDay = 1): {
 	startDate: string;
 	endDate: string;
 } {
@@ -348,10 +354,9 @@ export interface CalendarCell {
 	isToday: boolean;
 }
 
-export function getWeekdayHeaders(weekStartsOn: 0 | 1 = 1, locale: Locale = 'es'): string[] {
+export function getWeekdayHeaders(weekStartsOn: WeekStartDay = 1, locale: Locale = 'es'): string[] {
 	const labels = WEEKDAY_SHORT[locale] ?? WEEKDAY_SHORT.en;
-	if (weekStartsOn === 0) return [...labels];
-	return [...labels.slice(1), labels[0]];
+	return getOrderedWeekdays(weekStartsOn).map((day) => labels[day]);
 }
 
 export function formatMonthYear(year: number, monthIndex: number, locale: Locale = 'es'): string {
@@ -362,7 +367,7 @@ export function formatMonthYear(year: number, monthIndex: number, locale: Locale
 export function getMonthCalendarGrid(
 	year: number,
 	monthIndex: number,
-	weekStartsOn: 0 | 1 = 1
+	weekStartsOn: WeekStartDay = 1
 ): CalendarCell[] {
 	const firstOfMonth = new Date(year, monthIndex, 1, 12, 0, 0, 0);
 	const startKey = getWeekStartKey(toDateKey(firstOfMonth), weekStartsOn);

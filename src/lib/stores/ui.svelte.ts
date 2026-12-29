@@ -1,6 +1,6 @@
 import { isTauriRuntime } from '$lib/db';
 import type { AccentColorId } from '$lib/domain/colors';
-import { todayDateKey, type TimeFormat } from '$lib/domain/dates';
+import { todayDateKey, type TimeFormat, type WeekStartDay } from '$lib/domain/dates';
 import type { LayoutMode, TaskKind, WeekViewMode } from '$lib/domain/types';
 import type { Locale } from '$lib/i18n';
 import {
@@ -98,7 +98,7 @@ class UiStore {
 	dailyReminderTime = $state<string>(loadDailyReminderTime());
 	errorReportingEnabled = $state<boolean>(loadBoolean(KEYS.errorReportingEnabled, false));
 	autoCheckUpdates = $state<boolean>(loadBoolean(KEYS.autoCheckUpdates, true));
-	weekStartsOn = $state<0 | 1>(loadWeekStartsOn());
+	weekStartsOn = $state<WeekStartDay>(loadWeekStartsOn());
 	visibleDays = $state<number[]>(loadVisibleDays());
 	boardColumnsMode = $state<BoardColumnsMode>(loadBoardColumnsMode());
 	boardColumnsCount = $state<number>(loadBoardColumnsCount());
@@ -553,7 +553,7 @@ class UiStore {
 		writeStorage(KEYS.autoCheckUpdates, String(enabled));
 	}
 
-	setWeekStartsOn(day: 0 | 1) {
+	setWeekStartsOn(day: WeekStartDay) {
 		this.weekStartsOn = day;
 		writeStorage(KEYS.weekStartsOn, String(day));
 	}

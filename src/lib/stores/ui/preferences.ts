@@ -1,6 +1,6 @@
 import { isTauriRuntime } from '$lib/db';
 import { isAccentColorId, type AccentColorId } from '$lib/domain/colors';
-import type { TimeFormat } from '$lib/domain/dates';
+import type { TimeFormat, WeekStartDay } from '$lib/domain/dates';
 import type { LayoutMode, WeekViewMode } from '$lib/domain/types';
 import { isSupportedLocale, type Locale } from '$lib/i18n';
 
@@ -28,7 +28,7 @@ export interface AppPreferencesPayload {
 	uiStyle?: UiStyle;
 	compactTasks?: boolean;
 	compactBlocks?: boolean;
-	weekStartsOn: 0 | 1;
+	weekStartsOn: WeekStartDay;
 	visibleDays: number[];
 	weekViewMode: WeekViewMode;
 	boardColumnsMode?: BoardColumnsMode;
@@ -106,8 +106,10 @@ export function loadBoolean(key: string, fallback: boolean): boolean {
 	return fallback;
 }
 
-export function loadWeekStartsOn(): 0 | 1 {
-	return readStorage(UI_STORAGE_KEYS.weekStartsOn) === '0' ? 0 : 1;
+export function loadWeekStartsOn(): WeekStartDay {
+	const stored = readStorage(UI_STORAGE_KEYS.weekStartsOn);
+	if (stored === '6') return 6;
+	return stored === '0' ? 0 : 1;
 }
 
 export function loadTimeFormat(): TimeFormat {
@@ -251,7 +253,7 @@ export interface PreferencesImportTarget {
 	setUiStyle(style: UiStyle): void;
 	setCompactTasks(enabled: boolean): void;
 	setCompactBlocks(enabled: boolean): void;
-	setWeekStartsOn(day: 0 | 1): void;
+	setWeekStartsOn(day: WeekStartDay): void;
 	setVisibleDays(days: number[]): void;
 	setWeekViewMode(mode: WeekViewMode): void;
 	setBoardColumnsMode(mode: BoardColumnsMode): void;
@@ -293,7 +295,7 @@ export function applyImportedPreferences(
 	if (parsed.uiStyle === 'paper' || parsed.uiStyle === 'cards') target.setUiStyle(parsed.uiStyle);
 	if (typeof parsed.compactTasks === 'boolean') target.setCompactTasks(parsed.compactTasks);
 	if (typeof parsed.compactBlocks === 'boolean') target.setCompactBlocks(parsed.compactBlocks);
-	if (parsed.weekStartsOn === 0 || parsed.weekStartsOn === 1) {
+	if (parsed.weekStartsOn === 0 || parsed.weekStartsOn === 1 || parsed.weekStartsOn === 6) {
 		target.setWeekStartsOn(parsed.weekStartsOn);
 	}
 	if (Array.isArray(parsed.visibleDays)) {
