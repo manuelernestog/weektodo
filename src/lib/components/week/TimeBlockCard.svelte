@@ -318,6 +318,7 @@
     data-overlapping={isOverlapping || undefined}
     role="button"
     tabindex="0"
+    title={`${formatTimeRange(displayStart, displayDur, uiStore.timeFormat)} · ${block.title}`}
     draggable={!isResizing && !hoveringHandle && !isEditing}
     onpointerdown={(e) => {
       if (e.pointerType !== "mouse" && !isEditing) {
@@ -416,7 +417,9 @@
                 isCurrentBlock ? "text-primary-foreground/80" : "text-muted-foreground",
               )}
             >
-              <span>{formatMinutes(displayStart, uiStore.timeFormat)}</span>
+              {#if isResizing || isPrintMode || uiStore.isMobile}
+                <span>{formatMinutes(displayStart, uiStore.timeFormat)}</span>
+              {/if}
               {@render blockIcons()}
             </div>
             {@render blockActions()}
