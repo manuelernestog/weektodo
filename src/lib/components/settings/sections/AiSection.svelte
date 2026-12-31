@@ -10,7 +10,7 @@
 	import { Button } from '$lib/components/ui/button';
 	import { Switch } from '$lib/components/ui/switch';
 	import { isTauriRuntime } from '$lib/db';
-	import { formatHourLabel } from '$lib/domain/dates';
+	import { formatHourLabel, getOrderedWeekdays } from '$lib/domain/dates';
 	import { WEEKDAY_TINY } from '$lib/domain/recurrence';
 	import { i18n, t } from '$lib/i18n';
 	import { aiStore } from '$lib/stores/ai.svelte';
@@ -26,9 +26,7 @@
 
 	const isDesktop = isTauriRuntime();
 	const providers: AiProviderId[] = ['lmstudio', 'ollama', 'openai', 'gemini', 'anthropic'];
-	const orderedWeekdays = $derived(
-		uiStore.weekStartsOn === 0 ? [0, 1, 2, 3, 4, 5, 6] : [1, 2, 3, 4, 5, 6, 0]
-	);
+	const orderedWeekdays = $derived(getOrderedWeekdays(uiStore.weekStartsOn));
 	const dayChips = $derived(WEEKDAY_TINY[i18n.locale]);
 
 	let aiPreviewCloud = $state(false);

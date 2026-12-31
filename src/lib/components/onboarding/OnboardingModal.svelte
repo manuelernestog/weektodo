@@ -18,6 +18,7 @@
 	import { Switch } from '$lib/components/ui/switch';
 	import { ACCENT_COLORS } from '$lib/domain/colors';
 	import { pushBackLayer } from '$lib/domain/back-navigation';
+	import { getOrderedWeekdays } from '$lib/domain/dates';
 	import { WEEKDAY_TINY } from '$lib/domain/recurrence';
 	import { i18n, isSupportedLocale, LANGUAGE_OPTIONS, t } from '$lib/i18n';
 	import { plannerStore } from '$lib/stores/planner.svelte';
@@ -26,9 +27,7 @@
 
 	let step = $state<0 | 1 | 2>(0);
 
-	const orderedWeekdays = $derived(
-		uiStore.weekStartsOn === 0 ? [0, 1, 2, 3, 4, 5, 6] : [1, 2, 3, 4, 5, 6, 0]
-	);
+	const orderedWeekdays = $derived(getOrderedWeekdays(uiStore.weekStartsOn));
 	const dayChips = $derived(WEEKDAY_TINY[i18n.locale]);
 	const activeLanguageLabel = $derived(
 		LANGUAGE_OPTIONS.find((lang) => lang.id === i18n.locale)?.label ?? 'English'
@@ -298,6 +297,17 @@
 										}}
 									>
 										{t('sunday')}
+									</Button>
+									<Button
+										variant={uiStore.weekStartsOn === 6 ? 'secondary' : 'ghost'}
+										size="sm"
+										class="h-7 px-2.5 text-xs"
+										onclick={() => {
+											uiStore.setWeekStartsOn(6);
+											void plannerStore.refreshWeek();
+										}}
+									>
+										{t('saturday')}
 									</Button>
 								</div>
 							</div>

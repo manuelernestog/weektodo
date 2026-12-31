@@ -78,6 +78,7 @@
 	"weekStartsOn": "Primer día de la semana",
 	"monday": "Lunes",
 	"sunday": "Domingo",
+	"saturday": "Sábado",
 	"hideWeekends": "Ocultar fines de semana",
 	"plannerView": "Vista del Planificador",
 	"visibleWeekdays": "Días visibles",
